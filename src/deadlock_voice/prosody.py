@@ -4,6 +4,8 @@ The game's subtitles punctuate for readers, not for timing. Measured on Rat
 King (scripts/gsv_prosody.py): words with nothing between them sit 0.08 s
 apart and a period is a 0.56 s pause, but commas range from no pause at all to
 half a second, and "!" only loosely tracks how forcefully a line is said.
+Other heroes differ in pace (Vyper's full stop is 0.32 s, Drifter's 0.78 s)
+but not in this: their commas are just as unreliable.
 
 A model trained on that learns that punctuation means little. So before
 training, each mark is made to agree with the recording:
@@ -23,10 +25,17 @@ import statistics
 
 from .dataset import dataset_dir
 
-# Seconds of silence between two words. From the measured distributions:
-# unpunctuated gaps are under 0.16 s nine times in ten; sentence breaks have a
-# median of 0.56 s and are over 0.38 s three times in four.
-SPOKEN_THROUGH = 0.08  # a written comma with less than this was not a pause
+# Seconds of silence between two words. From Rat King's measured
+# distributions: unpunctuated gaps are under 0.16 s nine times in ten; sentence
+# breaks have a median of 0.56 s and are over 0.38 s three times in four.
+#
+# A written comma survives only where there is a pause you can hear. That
+# threshold started at 0.08 s (Rat King, whose commas then came out at 0.22 s).
+# Fast talkers showed it was too low: more than half of Vyper's commas sat
+# between 0.08 and 0.15 s, and her model learned that a comma is next to
+# nothing (0.07 s). Unwritten pauses are only promoted to a comma from 0.25 s:
+# below that, the closure of a "k" or "t" can pass for a pause.
+SPOKEN_THROUGH = 0.15  # a written comma with less than this was not a pause
 SHORT_PAUSE = 0.25  # unmarked silence this long earns a comma
 LONG_PAUSE = 0.45  # silence this long is a full stop, whatever was written
 

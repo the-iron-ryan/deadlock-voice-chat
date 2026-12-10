@@ -20,7 +20,9 @@ it is meant to produce. The number before each clip's text is its arousal:
 0 is the hero's average, +1 one standard deviation more forceful.
 
 `sentence_pause` is set so that the gap at a full stop matches the hero's own
-(measured by `dlv-eval`, which prints the value to use).
+(measured by `dlv-eval`, which prints the value to use). Synthesised
+sentences are trimmed of their own leading and trailing quiet first, so this
+is nearly the whole gap.
 
 docs/heroes/<codename>.md records who each hero is and why these were chosen.
 """
@@ -34,6 +36,26 @@ HEROES: dict[str, dict] = {
         "forceful_reference": "ratking_use_power2_09",
         # +2.11: "I'm leading the charge baby!"
         "shouted_reference": "ratking_use_power4_15",
-        "sentence_pause": 0.22,
+        "sentence_pause": 0.26,
+    },
+    "viper": {
+        "name": "Vyper",
+        # -0.35: "Well isn't this the beginning of a story book romance. a lady, down on her
+        # luck, meets a handsome prince."
+        "default_reference": "viper_match_start_fencer_viper_convo02_01",
+        # +1.17: "Everything's comin' up V!"
+        "forceful_reference": "viper_happy_02",
+        # +1.73: "That lady needs to get off my ass! Come back any time pal!"
+        "shouted_reference": ["viper_kill_werewolf_05", "viper_near_miss_02"],
+        "sentence_pause": 0.10,
+    },
+    "drifter": {
+        "name": "Drifter",
+        # -0.19: "First comes the darkness. then comes the terror."
+        "default_reference": "drifter_upgrade_power4_03",
+        # +0.86: "It's over Geist. Set Oathkeeper free!"
+        "forceful_reference": "drifter_kill_ghost_04",
+        "shouted_reference": "drifter_kill_ghost_04",
+        "sentence_pause": 0.45,
     },
 }

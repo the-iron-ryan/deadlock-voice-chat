@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import io
 import math
+from array import array
 import random
 import re
 import subprocess
@@ -40,10 +41,11 @@ _LEVEL_KEYS = ("default_reference", "forceful_reference", "shouted_reference")
 _COMPOSITE_GAP_SECONDS = 0.15
 
 # Silence inserted between sentences when a hero has no `sentence_pause`.
-# Synthesised sentences carry about a third of a second of their own leading
-# and trailing quiet; this much more lands on Rat King's real full-stop pause
-# (0.56 s between words).
-_SENTENCE_PAUSE_SECONDS = 0.22
+_SENTENCE_PAUSE_SECONDS = 0.45
+# Synthesised sentences come with a variable quarter second or so of quiet at
+# each end. It is cut back to this much, so that the pause between sentences
+# is the inserted silence and nothing else.
+_EDGE_SECONDS = 0.04
 _SENTENCE = re.compile(r"[^.!?]+(?:[.!?]+|$)")
 
 # (text, reference wav, reference text, seed) -> wav bytes; seed -1 means random
@@ -84,6 +86,36 @@ def convert_wav(source: Path | bytes, rate: int, start: float = 0.0, end: float 
         w.setsampwidth(2)
         w.setframerate(rate)
         w.writeframes(frames)
+    return out.getvalue()
+
+
+def trim_silence(wav: bytes, keep_seconds: float = _EDGE_SECONDS) -> bytes:
+    """`wav` (16-bit mono) without its leading and trailing quiet, bar `keep_seconds` at each end.
+
+    Quiet is anything 40 dB below the clip's peak, judged in 10 ms steps.
+    """
+    with wave.open(io.BytesIO(wav), "rb") as w:
+        params, frames = w.getparams(), w.readframes(w.getnframes())
+    if params.sampwidth != 2 or params.nchannels != 1:
+        return wav
+    samples = array("h", frames)
+    step = params.framerate // 100
+    threshold = max(max(samples, default=0), -min(samples, default=0)) / 100
+    loud = [
+        max(samples[i : i + step]) > threshold or -min(samples[i : i + step]) > threshold
+        for i in range(0, len(samples), step)
+    ]
+    if threshold == 0 or True not in loud:
+        return wav
+    keep = int(keep_seconds * params.framerate)
+    start = max(0, loud.index(True) * step - keep)
+    end = min(len(samples), (len(loud) - loud[::-1].index(True)) * step + keep)
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(params.framerate)
+        w.writeframes(samples[start:end].tobytes())
     return out.getvalue()
 
 
@@ -280,7 +312,8 @@ class HeroVoice:
         One sentence at a time. The hero's clips are almost all single
         sentences, so given several the model tends to stop at the first full
         stop and drop or cram the rest. Separately, each sentence comes out
-        whole, gets its own mood, and the pause between them is exact.
+        whole, gets its own mood, and the pause between them is exact: each
+        is trimmed of its own quiet, then the hero's `sentence_pause` goes in.
         """
         clips, parts = [], []
         for raw in split_sentences(text):
@@ -290,7 +323,7 @@ class HeroVoice:
             sentence = speakable(raw)
             clip = self.pick_reference(sentence, level)
             clips.append(clip)
-            parts.append(self._synthesise(sentence, clip["wav"], clip["tts_text"], seed))
+            parts.append(trim_silence(self._synthesise(sentence, clip["wav"], clip["tts_text"], seed)))
         return join_wavs(parts, self.sentence_pause), clips
 
     def pick_reference(self, sentence: str, level: int = 0) -> dict:

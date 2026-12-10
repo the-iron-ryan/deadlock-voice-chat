@@ -147,7 +147,8 @@ def speakable(text: str) -> str:
         # and stays. Shouting is a long capital word or a run of capital words.
         def lower(match: re.Match[str]) -> str:
             nonlocal shouted
-            if sum(c.isalpha() for c in match.group()) < 4 or match.group() in INITIALISMS:
+            # ("OSIC's" matches as "OSIC'": the possessive s is lower case.)
+            if sum(c.isalpha() for c in match.group()) < 4 or match.group().strip("'") in INITIALISMS:
                 return match.group()
             shouted = True
             return match.group().lower()

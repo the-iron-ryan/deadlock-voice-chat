@@ -222,14 +222,30 @@ def _latest(directory: Path, pattern: str) -> Path:
     return matches[-1]
 
 
-def train(hero: str, sovits_epochs: int = 8, gpt_epochs: int = 15, batch_size: int = 12) -> Path:
-    """Label, prepare, fine-tune both halves, and collect the weights in models/<hero>/."""
+def train(hero: str, sovits_epochs: int = 8, gpt_epochs: int = 15, batch_size: int = 12,
+          gpt_only: bool = False) -> Path:
+    """Label, prepare, fine-tune both halves, and collect the weights in models/<hero>/.
+
+    `gpt_only` redoes the labels and the GPT half (text -> prosody, a few
+    minutes) and keeps the trained SoVITS half: enough when only the
+    transcripts' punctuation or pronunciations changed.
+    """
     # Relabel transcripts from how the clips are actually delivered, so that
     # punctuation is a dependable control (see prosody.py).
     from . import prosody
 
-    prosody.measure(hero)
+    if not (dataset_dir(hero) / "prosody.jsonl").is_file() or not gpt_only:
+        prosody.measure(hero)
     prosody.build_labels(hero)
+    if gpt_only:
+        prepare(hero, text_only=True)
+        gpt = train_gpt(hero, gpt_epochs, batch_size)
+        out = MODELS_DIR / hero
+        if not (out / "sovits.pth").is_file():
+            raise SystemExit(f"{hero} has no trained SoVITS half yet - train without --gpt-only")
+        shutil.copy2(gpt, out / "gpt.ckpt")
+        print(f"-> {out / 'gpt.ckpt'}")
+        return out
     prepare(hero)
     sovits = train_sovits(hero, sovits_epochs, batch_size)
     gpt = train_gpt(hero, gpt_epochs, batch_size)
@@ -350,8 +366,10 @@ def main() -> None:
     parser.add_argument("--sovits-epochs", type=int, default=8)
     parser.add_argument("--gpt-epochs", type=int, default=15)
     parser.add_argument("--batch-size", type=int, default=12)
+    parser.add_argument("--gpt-only", action="store_true",
+                        help="relabel and retrain only the GPT half (prosody); keeps the SoVITS half")
     args = parser.parse_args()
-    train(args.hero, args.sovits_epochs, args.gpt_epochs, args.batch_size)
+    train(args.hero, args.sovits_epochs, args.gpt_epochs, args.batch_size, args.gpt_only)
 
 
 if __name__ == "__main__":
