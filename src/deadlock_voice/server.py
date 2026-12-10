@@ -21,7 +21,8 @@ from pydantic import BaseModel
 
 from .dataset import dataset_dir
 from .gsv import GsvServer
-from .voice import HEROES, HeroVoice
+from .heroes import HEROES
+from .voice import HeroVoice
 
 _PAGE = Path(__file__).parent / "web" / "index.html"
 

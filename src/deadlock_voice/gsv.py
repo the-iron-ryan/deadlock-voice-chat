@@ -83,12 +83,16 @@ def install_pronunciations() -> None:
 
 
 def write_train_list(hero: str) -> Path:
-    """Write the `wav|speaker|lang|text` file GPT-SoVITS trains from; holdout clips excluded."""
+    """Write the `wav|speaker|lang|text` file GPT-SoVITS trains from.
+
+    Left out: the holdout clips, and clips with a laugh or sigh in among the
+    words, whose audio holds more than their transcript says.
+    """
     path = dataset_dir(hero) / "train.list"
     lines = [
         f"{clip['wav']}|{hero}|en|{clip['tts_text'].replace('|', ' ')}"
         for clip in load_manifest(hero)
-        if not is_holdout(clip["id"])
+        if not is_holdout(clip["id"]) and not clip.get("sound")
     ]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path

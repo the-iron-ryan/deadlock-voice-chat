@@ -145,3 +145,65 @@ def build_labels(hero: str) -> dict[str, dict]:
         json.dumps(labels, ensure_ascii=False, indent=1), encoding="utf-8"
     )
     return labels
+
+
+def fastest_stretch(item: dict) -> float:
+    """Letters per second over the fastest three consecutive words of an aligned item."""
+    words = item["words"]
+    best = 0.0
+    for k in range(len(words) - 2):
+        window = words[k : k + 3]
+        seconds = max(window[-1]["end"] - window[0]["start"], 0.01)
+        best = max(best, sum(len(w["w"]) for w in window) / seconds)
+    return best
+
+
+def _quantile(values: list[float], q: float) -> float:
+    ordered = sorted(values)
+    return ordered[min(len(ordered) - 1, int(q * len(ordered)))]
+
+
+def profile(hero: str) -> dict:
+    """How the hero really speaks, from the measured clips: the yardstick for synthesis.
+
+        gap_unmarked, gap_comma, gap_stop   median silence between words, by what is written there
+        arousal_calm, arousal_exclaimed     median arousal of lines relabelled "." and "!"
+        arousal_exclaimed_p90, arousal_max  how forceful the forceful lines get
+        rate                                median letters per second, pauses included
+        glitch_rate                         a three-word stretch faster than this is not speech
+                                            the hero produces: 98.5% of real clips stay under it
+    """
+    items = load_measurements(hero)
+    score = arousal_scale(items)
+    labels = json.loads((dataset_dir(hero) / "labels.json").read_text(encoding="utf-8"))
+
+    gaps: dict[str, list[float]] = {"unmarked": [], "comma": [], "stop": []}
+    for item in items:
+        for between, gap in word_gaps(item):
+            kind = "stop" if any(m in between for m in ".!?") else "comma" if "," in between else "unmarked"
+            gaps[kind].append(gap)
+
+    by_mark: dict[str, list[float]] = {".": [], "!": []}
+    for item in items:
+        arousal, mark = score(item), labels[item["id"]]["text"][-1:]
+        if arousal is not None and mark in by_mark:
+            by_mark[mark].append(arousal)
+
+    rates = [
+        sum(len(w["w"]) for w in i["words"]) / (i["words"][-1]["end"] - i["words"][0]["start"])
+        for i in items
+        if len(i["words"]) >= 3 and i["words"][-1]["end"] > i["words"][0]["start"]
+    ]
+    return {
+        "clips": len(items),
+        "unaligned": sum(not word_gaps(i) and len(i["words"]) != 1 for i in items),
+        "gap_unmarked": statistics.median(gaps["unmarked"]),
+        "gap_comma": statistics.median(gaps["comma"]),
+        "gap_stop": statistics.median(gaps["stop"]),
+        "arousal_calm": statistics.median(by_mark["."]),
+        "arousal_exclaimed": statistics.median(by_mark["!"]),
+        "arousal_exclaimed_p90": _quantile(by_mark["!"], 0.9),
+        "arousal_max": _quantile([a for a in map(score, items) if a is not None], 0.995),
+        "rate": statistics.median(rates),
+        "glitch_rate": _quantile([fastest_stretch(i) for i in items if len(i["words"]) >= 3], 0.985),
+    }

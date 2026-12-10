@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 
 from symspellpy import SymSpell, Verbosity
 
+from .dataset import unstretch
+
 # Chat shorthand -> what should be said. Checked before the spell checker,
 # which would otherwise "fix" these into unrelated words ("gg" -> "go").
 SHORTHAND = {
@@ -21,13 +23,54 @@ SHORTHAND = {
     "mia": "missing", "inc": "incoming",
     "u": "you", "ur": "your", "r": "are", "k": "okay", "kk": "okay",
     "ez": "easy", "tho": "though", "bc": "because", "cuz": "because",
-    "wtf": "what the hell", "omg": "oh my god", "lol": "ha ha", "lmao": "ha ha ha",
+    "wtf": "what the hell", "omg": "oh my god",
     "dont": "don't", "cant": "can't", "wont": "won't", "didnt": "didn't",
     "doesnt": "doesn't", "isnt": "isn't", "wasnt": "wasn't", "im": "I'm",
     "ive": "I've", "youre": "you're", "thats": "that's", "whats": "what's",
 }
 
 _TOKEN = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)*")
+
+# Typed laughter: "haha", "hahaha", "ahahaha", "bwahaha", "mwahaha", "hehehe",
+# "hohoho", "lol", "lolol", "lmao", "lmfao", "rofl", "kek", "xd". A lone "ha"
+# or "heh" is a word, not a laugh.
+_LAUGH = re.compile(
+    r"(?:[abm]?[uw]?a?(?:h[aeo]h?){2,}h?|[bm][uw]+a(?:h[aeo]){1,}h?"
+    r"|l+(?:o+l+)+z?|lu+lz?|lmf?ao+|rofl+|kek+w?|xd+|ja(?:ja)+|ha(?:ha)+s?)",
+    re.IGNORECASE,
+)
+SPOKEN_LAUGH = "ha ha ha"
+
+
+def is_laugh(word: str) -> bool:
+    return _LAUGH.fullmatch(word) is not None
+
+
+def split_laughs(text: str) -> list[tuple[str, bool]]:
+    """Cut `text` into [(piece, is it laughter)], in order.
+
+        "hahaha you fool lol"  ->  [("hahaha", True), ("you fool", False), ("lol", True)]
+
+    Laughs next to each other (and the punctuation around them) merge into
+    one piece. Pieces that hold no words are dropped.
+    """
+    pieces: list[tuple[str, bool]] = []
+    end = 0
+
+    def add(piece: str, laugh: bool) -> None:
+        if laugh and pieces and pieces[-1][1]:
+            return  # one laugh is enough
+        if laugh or re.search(r"[A-Za-z0-9]", piece):
+            pieces.append((piece.strip(" ,;:-"), laugh))
+
+    for match in _TOKEN.finditer(text):
+        if is_laugh(match.group()):
+            add(text[end : match.start()], False)
+            add(match.group(), True)
+            end = match.end()
+    add(text[end:], False)
+    # Punctuation left behind by a removed laugh ("lol. nice" -> ". nice").
+    return [(piece.lstrip(".!? "), laugh) if not laugh else (piece, laugh) for piece, laugh in pieces]
 
 
 @dataclass
@@ -76,6 +119,10 @@ class ChatNormalizer:
             return word
         if lower in SHORTHAND:
             return SHORTHAND[lower]
+        if is_laugh(lower):
+            return SPOKEN_LAUGH
+        if unstretch(lower) != lower:  # "noooo": speakable() cuts it back to "no"
+            return word
         if lower in self._spell.words or "'" in word or len(word) < 3:
             return word
         # Short words have many neighbours one edit away; only trust a single

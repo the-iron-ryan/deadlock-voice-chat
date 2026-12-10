@@ -1,0 +1,50 @@
+# Hero notes
+
+One page per hero the mod can speak as: who they are, how they talk, and what
+was set up in the mod because of it.
+
+| Hero | Codename | Page |
+|---|---|---|
+| Rat King | `ratking` | [research.md, section 7](../research.md) (the first hero; the method was worked out on him) |
+
+## Where the information comes from
+
+- **The Deadlock wiki** (<https://deadlock.wiki>): each hero's main page, its
+  `/Lore` page (biography, personality, relationships) and its `/Quotes` page.
+  Read on 2026-12-09.
+- **The game's own files**: every subtitled voice line (`dlv-extract`), and
+  the hero biographies in `resource/localization/citadel_heroes/`.
+- **Measurement of the recordings** (`prosody.py`): how long the hero pauses
+  at commas and full stops, how fast they talk, and how forceful each line is.
+
+"Signature words" in each page are counted, not guessed: words and phrases
+the hero says several times that the rest of the cast rarely or never says
+(pings left out, since every hero shares those).
+
+## What a hero's character turns into
+
+The model is trained on all of a hero's lines, so accent and vocabulary come
+from the recordings themselves. What is chosen by hand, per hero:
+
+- **Three reference clips** (`heroes.py`): the synthesiser imitates the
+  delivery of a real clip, one for ordinary sentences, one for "!" and one
+  for "!!" or ALL CAPS. The ordinary one is picked to sound like the hero's
+  usual self as the wiki describes it, not merely to be average. Candidates
+  are tried with `dlv-eval --audition` and the choice checked with `dlv-eval`.
+- **The pause between sentences**, set to the hero's own measured pause at a
+  full stop. A fast talker gets a short one.
+- **Pronunciations** of names and invented words in their lines
+  (`pronunciations.rep`), checked against the recordings.
+- **Catch phrases**: a message that matches one of the hero's recorded lines
+  plays the original recording, so these are heard exactly as in the game.
+
+## Reading the numbers
+
+Each page ends with a table from `dlv-eval`. "Arousal" is how forcefully a
+line is delivered, relative to that hero: 0 is their average line, +1 is one
+standard deviation more forceful (higher pitch, brighter voice). The target
+for each row is the same figure measured on the hero's real recordings.
+
+No number here says the voice sounds right. They say the model pauses where
+asked, raises its voice when asked, stays intelligible to a speech
+recogniser, and is closer to the hero's real voice than another hero is.

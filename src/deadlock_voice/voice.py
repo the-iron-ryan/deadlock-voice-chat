@@ -5,6 +5,9 @@
         no  -> split into sentences; for each one pick a reference clip
                (matching mood, shared game-only words) and synthesise it
                -> join the sentences with a measured pause
+
+A hero with a recorded laugh (see heroes.py) plays it wherever the message
+laughs ("hahaha", "lol"); the words either side go through the steps above.
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ import io
 import math
 import random
 import re
+import subprocess
 import time
 import wave
 from collections import Counter
@@ -20,44 +24,25 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from .dataset import load_manifest, speakable
-from .text import ChatNormalizer
+from .dataset import dataset_dir, load_game_terms, load_manifest, load_sounds, speakable
+from .heroes import HEROES
+from .text import ChatNormalizer, split_laughs
 
 _WORD = re.compile(r"[a-z]+(?:'[a-z]+)*")
-
-# Hero codename (as in game files) -> display name and the reference clips that
-# set the delivery of synthesised sentences, one per intensity level:
-#
-#   default_reference    ordinary sentences
-#   forceful_reference   "!"                 a raised voice
-#   shouted_reference    "!!" or ALL CAPS    a full shout
-#
-# Choose them by measured arousal (data/dataset/<hero>/labels.json), then check
-# with `dlv-eval`. Output comes out calmer than its reference, so each clip
-# sits above the level it is meant to produce. Rat King's real lines: "."
-# median -0.46, "!" median +0.85 with a 90th percentile of +1.38.
-HEROES = {
-    "ratking": {
-        "name": "Rat King",
-        # -0.31: "Look on the bright side Talon. you lived long enough to be killed by a king."
-        "default_reference": "ratking_kill_orion_01",
-        # +1.18: "I'm throwin' these bad boys all night!"
-        "forceful_reference": "ratking_use_power2_09",
-        # +2.11: "I'm leading the charge baby!"
-        "shouted_reference": "ratking_use_power4_15",
-    },
-}
 
 # GPT-SoVITS rejects reference clips outside 3-10 s; stay clear of the edges.
 _REFERENCE_SECONDS = (3.2, 9.5)
 # Arousal (see prosody.arousal_scale) to aim for when a hero has no clip
 # configured for an intensity level: calm, "!", and "!!" / ALL CAPS.
 _LEVEL_AROUSAL = (-0.3, 1.2, 2.0)
+_LEVEL_KEYS = ("default_reference", "forceful_reference", "shouted_reference")
+# Silence between the clips of a joined reference (see HeroVoice.reference).
+_COMPOSITE_GAP_SECONDS = 0.15
 
-# The hero's real pause at a sentence break has a median of 0.56 s, measured
-# between words. Synthesised sentences carry about a third of a second of
-# their own leading and trailing quiet, so this much inserted silence lands on
-# the same total (measured with dlv-eval).
+# Silence inserted between sentences when a hero has no `sentence_pause`.
+# Synthesised sentences carry about a third of a second of their own leading
+# and trailing quiet; this much more lands on Rat King's real full-stop pause
+# (0.56 s between words).
 _SENTENCE_PAUSE_SECONDS = 0.22
 _SENTENCE = re.compile(r"[^.!?]+(?:[.!?]+|$)")
 
@@ -76,6 +61,30 @@ def intensity(sentence: str) -> int:
     if "!!" in sentence or capitals:
         return 2
     return 1 if "!" in sentence else 0
+
+
+def _sample_rate(wav: bytes) -> int:
+    with wave.open(io.BytesIO(wav), "rb") as w:
+        return w.getframerate()
+
+
+def convert_wav(source: Path | bytes, rate: int, start: float = 0.0, end: float | None = None) -> bytes:
+    """`source` (a wav file or its bytes) as 16-bit mono at `rate`, optionally cut to start..end seconds."""
+    command = ["ffmpeg", "-v", "error", "-i", "pipe:0" if isinstance(source, bytes) else str(source)]
+    if start:
+        command += ["-ss", f"{start:.3f}"]
+    if end is not None:
+        command += ["-to", f"{end:.3f}"]
+    command += ["-ac", "1", "-ar", str(rate), "-f", "s16le", "pipe:1"]
+    frames = subprocess.run(command, input=source if isinstance(source, bytes) else None,
+                            capture_output=True, check=True).stdout
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(frames)
+    return out.getvalue()
 
 
 def join_wavs(parts: list[bytes], pause_seconds: float) -> bytes:
@@ -108,6 +117,18 @@ class Utterance:
     seconds: float  # time spent producing the audio
 
 
+@dataclass
+class _Piece:
+    """One stretch of a message: a replayed recording, a laugh, or synthesised speech."""
+
+    spoken: str
+    changes: list[tuple[str, str]]
+    source: str
+    clip_ids: list[str]
+    clip_text: str
+    audio: bytes
+
+
 def _words(text: str) -> list[str]:
     return _WORD.findall(text.lower())
 
@@ -118,8 +139,12 @@ class HeroVoice:
         self.hero = hero
         self._synthesise = synthesise
         self._mood_references = mood_references
+        config = HEROES.get(hero, {})
         clips = load_manifest(hero)
-        self._normalise = ChatNormalizer({w for c in clips for w in _words(c["text"])})
+        # The hero's own vocabulary plus the game's common terms: hero names,
+        # items, and words most heroes say.
+        own_words = {w for c in clips for w in _words(c["text"])}
+        self._normalise = ChatNormalizer(own_words | load_game_terms())
 
         self._lines: dict[str, list[dict]] = {}
         for clip in clips:
@@ -129,40 +154,125 @@ class HeroVoice:
         self._idf = {w: math.log(len(clips) / n) for w, n in document_frequency.items()}
 
         low, high = _REFERENCE_SECONDS
+        self._clips = {c["id"]: c for c in clips}
         # Pings are flat by design, so they make poor delivery references.
+        # Clips with a laugh or sigh in them say more than their transcript.
         self._references = [
-            c for c in clips if low <= c["duration_s"] <= high and c["category"] != "ping_2d"
+            c for c in clips
+            if low <= c["duration_s"] <= high and c["category"] != "ping_2d" and not c.get("sound")
         ]
-        config = HEROES.get(hero, {})
         # One reference per intensity level. Without a configured clip, take
         # the candidate whose measured arousal is nearest the level's target.
         self.level_references = [
-            self._named(config.get(key))
+            self.reference(config.get(key))
             or min(self._references, key=lambda c: abs((c["arousal"] or 0.0) - target))
-            for key, target in zip(
-                ("default_reference", "forceful_reference", "shouted_reference"), _LEVEL_AROUSAL
-            )
+            for key, target in zip(_LEVEL_KEYS, _LEVEL_AROUSAL)
         ]
         self.default_reference = self.level_references[0]
+        self.sentence_pause = config.get("sentence_pause", _SENTENCE_PAUSE_SECONDS)
 
-    def _named(self, clip_id: str | None) -> dict | None:
-        return next((c for c in self._references if c["id"] == clip_id), None)
+        # A recorded laugh, if the hero has one configured: a wordless clip
+        # from sounds.jsonl, optionally trimmed to (start, end) seconds.
+        self._laugh: dict | None = None
+        if config.get("laugh"):
+            sounds = load_sounds(hero)
+            self._laugh = sounds.get(config["laugh"]) or next(
+                (c for c in clips if c["id"] == config["laugh"]), None)
+            if self._laugh is None:
+                raise ValueError(f"{hero}: laugh clip '{config['laugh']}' is not in the dataset")
+        self._laugh_trim: tuple[float, float | None] = config.get("laugh_trim", (0.0, None))
+
+    def reference(self, named: str | list[str] | tuple[str, ...] | None) -> dict | None:
+        """The reference clip a hero's config names: one clip id, or several to be joined.
+
+        A hero's most forceful lines are often short shouts, under the three
+        seconds a reference needs. Several of them played back to back make a
+        reference that is long enough and still all shout.
+        """
+        if not named:
+            return None
+        if isinstance(named, str):
+            return next((c for c in self._references if c["id"] == named), None)
+        parts = [self._clips[i] for i in named]
+        seconds = sum(c["duration_s"] for c in parts) + _COMPOSITE_GAP_SECONDS * (len(parts) - 1)
+        if not _REFERENCE_SECONDS[0] <= seconds <= _REFERENCE_SECONDS[1]:
+            raise ValueError(f"{self.hero}: joined reference {'+'.join(named)} is {seconds:.1f} s; "
+                             f"it must be {_REFERENCE_SECONDS[0]}-{_REFERENCE_SECONDS[1]} s")
+        wav = dataset_dir(self.hero) / "references" / ("+".join(named) + ".wav")
+        if not wav.is_file():
+            wav.parent.mkdir(exist_ok=True)
+            wav.write_bytes(join_wavs([c["wav"].read_bytes() for c in parts], _COMPOSITE_GAP_SECONDS))
+        arousal = [c["arousal"] for c in parts if c["arousal"] is not None]
+        return {
+            "id": "+".join(named),
+            "wav": wav,
+            "text": " ".join(c["text"] for c in parts),
+            "tts_text": " ".join(c["tts_text"] for c in parts),
+            "duration_s": round(seconds, 3),
+            "arousal": sum(arousal) / len(arousal) if arousal else None,
+            "category": "joined",
+        }
 
     def say(self, typed: str, seed: int = -1) -> Utterance:
         start = time.perf_counter()
+        # A hero with a recorded laugh plays it wherever the message laughs,
+        # and the words around it are spoken as separate pieces. Once per
+        # message: the laugh can be long.
+        cut = split_laughs(typed) if self._laugh else []
+        if not any(laugh for _, laugh in cut):
+            pieces = [self._speak(typed, seed)]
+        else:
+            pieces, laughed = [], False
+            for text, laugh in cut:
+                if not laugh:
+                    pieces.append(self._speak(text, seed))
+                elif not laughed:
+                    pieces.append(self._laugh_piece())
+                    laughed = True
+
+        audio = pieces[0].audio
+        if len(pieces) > 1:
+            # Recordings are 44.1 kHz and synthesis is not; join at the rate of
+            # the synthesised speech, or of the first piece if nothing was.
+            rate = _sample_rate(next((p.audio for p in pieces if p.source == "tts"), audio))
+            audio = join_wavs(
+                [p.audio if _sample_rate(p.audio) == rate else convert_wav(p.audio, rate)
+                 for p in pieces],
+                self.sentence_pause,
+            )
+        return Utterance(
+            typed,
+            " ".join(p.spoken for p in pieces),
+            [change for p in pieces for change in p.changes],
+            "replay" if all(p.source != "tts" for p in pieces) else "tts",
+            " + ".join(dict.fromkeys(i for p in pieces for i in p.clip_ids)),
+            next((p.clip_text for p in pieces if p.source != "laugh"), pieces[0].clip_text),
+            audio,
+            time.perf_counter() - start,
+        )
+
+    def _speak(self, typed: str, seed: int) -> _Piece:
+        """Words: the original recording if the hero has this very line, else synthesis."""
         corrected = self._normalise(typed)
         spoken = corrected.text
 
         recorded = self._lines.get(" ".join(_words(spoken)))
         if recorded:
             clip = random.choice(recorded)  # some lines have several takes
-            return Utterance(typed, clip["text"], corrected.changes, "replay", clip["id"],
-                             clip["text"], clip["wav"].read_bytes(), time.perf_counter() - start)
+            return _Piece(clip["text"], corrected.changes, "replay", [clip["id"]],
+                          clip["text"], clip["wav"].read_bytes())
 
         audio, clips = self.synthesise(spoken, seed)
-        used = list(dict.fromkeys(c["id"] for c in clips))
-        return Utterance(typed, speakable(spoken), corrected.changes, "tts", " + ".join(used),
-                         clips[0]["text"], audio, time.perf_counter() - start)
+        return _Piece(speakable(spoken), corrected.changes, "tts", [c["id"] for c in clips],
+                      clips[0]["text"], audio)
+
+    def _laugh_piece(self) -> _Piece:
+        clip = self._laugh
+        audio = clip["wav"].read_bytes()
+        start, end = self._laugh_trim
+        if start or end is not None:
+            audio = convert_wav(audio, _sample_rate(audio), start, end)
+        return _Piece("(laughs)", [], "laugh", [clip["id"]], f"<{clip.get('sound', 'laughs')}>", audio)
 
     def synthesise(self, text: str, seed: int = -1) -> tuple[bytes, list[dict]]:
         """Synthesise `text` as is (no spelling fixes, no replay): (wav, reference clips used).
@@ -181,7 +291,7 @@ class HeroVoice:
             clip = self.pick_reference(sentence, level)
             clips.append(clip)
             parts.append(self._synthesise(sentence, clip["wav"], clip["tts_text"], seed))
-        return join_wavs(parts, _SENTENCE_PAUSE_SECONDS), clips
+        return join_wavs(parts, self.sentence_pause), clips
 
     def pick_reference(self, sentence: str, level: int = 0) -> dict:
         """The clip whose delivery the synthesis should imitate.

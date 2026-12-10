@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+import functools
 import hashlib
+import importlib.resources
+import itertools
 import json
 import re
 from pathlib import Path
 
 from .paths import DATA_DIR
+
+# Initialisms the game says letter by letter. Written in capitals they are not
+# shouting, and the TTS front end spells capitalised words out, which is right.
+INITIALISMS = {"OSIC"}
 
 
 def dataset_dir(hero: str) -> Path:
@@ -40,6 +47,71 @@ def load_manifest(hero: str) -> list[dict]:
     return clips
 
 
+def load_sounds(hero: str) -> dict[str, dict]:
+    """The hero's wordless clips ("<laughs>", "*sigh*") by id: wav (absolute Path), sound, ..."""
+    root = dataset_dir(hero)
+    path = root / "sounds.jsonl"
+    if not path.is_file():
+        return {}
+    sounds = {}
+    with path.open(encoding="utf-8") as f:
+        for line in f:
+            clip = json.loads(line)
+            clip["wav"] = root / clip["wav"]
+            sounds[clip["id"]] = clip
+    return sounds
+
+
+def load_game_terms(min_heroes: int = 3) -> set[str]:
+    """Lower-case words the game as a whole uses (see extract.write_game_terms).
+
+    Hero names, item names, and anything at least `min_heroes` different
+    heroes say: the common vocabulary, as opposed to one hero's own.
+    """
+    path = DATA_DIR / "game_terms.json"
+    if not path.is_file():
+        return set()
+    terms = json.loads(path.read_text(encoding="utf-8"))
+    names = " ".join([*terms["heroes"].values(), *terms["items"]]).lower()
+    return set(re.findall(r"[a-z]+(?:'[a-z]+)*", names)) | {
+        word for word, heroes in terms["spoken"].items() if heroes >= min_heroes
+    }
+
+
+@functools.cache
+def _word_frequency() -> dict[str, int]:
+    """English words and how common they are (the spell checker's dictionary)."""
+    path = importlib.resources.files("symspellpy") / "frequency_dictionary_en_82_765.txt"
+    with path.open(encoding="utf-8") as f:
+        return {word: int(count) for word, count in (line.split() for line in f)}
+
+
+_STRETCH = re.compile(r"([A-Za-z])\1{2,}")
+
+
+def unstretch(word: str) -> str:
+    """Cut stretched letters back to a real word: "noooo" -> "no", "cooool" -> "cool".
+
+    The TTS front end reads "yeahhhh" as "yeah, aitch, aitch, aitch". Each
+    run of three or more of a letter becomes one or two of it, whichever
+    spells the commonest real word; failing that, one.
+    """
+    runs = list(_STRETCH.finditer(word))
+    if not runs or len(runs) > 4:
+        return word
+
+    def rebuilt(lengths: tuple[int, ...]) -> str:
+        out, end = [], 0
+        for run, length in zip(runs, lengths):
+            out.append(word[end : run.start()] + run.group(1) * length)
+            end = run.end()
+        return "".join(out) + word[end:]
+
+    frequency = _word_frequency()
+    options = [rebuilt(lengths) for lengths in itertools.product((1, 2), repeat=len(runs))]
+    return max(options, key=lambda option: frequency.get(option.lower(), 0))
+
+
 def is_holdout(clip_id: str) -> bool:
     """True for the ~2.5% of clips kept out of training, for judging the model.
 
@@ -64,6 +136,7 @@ def speakable(text: str) -> str:
     text = text.replace("…", "...").replace("—", ", ").replace("–", ", ")
     text = re.sub(r"\s+-+\s+", ", ", text)
     text = re.sub(r"\.{2,}", ".", text)
+    text = re.sub(r"[A-Za-z]+", lambda m: unstretch(m.group()), text)
 
     shouted = False
     letters = [c for c in text if c.isalpha()]
@@ -74,7 +147,7 @@ def speakable(text: str) -> str:
         # and stays. Shouting is a long capital word or a run of capital words.
         def lower(match: re.Match[str]) -> str:
             nonlocal shouted
-            if sum(c.isalpha() for c in match.group()) < 4:
+            if sum(c.isalpha() for c in match.group()) < 4 or match.group() in INITIALISMS:
                 return match.group()
             shouted = True
             return match.group().lower()

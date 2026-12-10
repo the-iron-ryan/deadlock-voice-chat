@@ -1,11 +1,14 @@
 """Score synthesised samples without ears: speaker similarity and intelligibility.
 
-Runs inside the GPT-SoVITS environment, from its checkout:
+`dlv-eval` runs it for you. By hand, inside the GPT-SoVITS environment, from
+its checkout:
 
     cd tools/GPT-SoVITS
     PYTHONPATH=.:GPT_SoVITS ../gsv-venv/bin/python ../../scripts/gsv_eval.py \
         --real <dir of the hero's real clips> --other <dir of another speaker's clips> \
         --lines ../../eval/chat_lines.txt <sample dir> [<sample dir> ...]
+
+Each sample dir holds one wav per line of `--lines`, in the same order.
 
 Speaker similarity is the cosine between a clip's speaker embedding and the
 average embedding of the real clips. `--real` scored against itself
