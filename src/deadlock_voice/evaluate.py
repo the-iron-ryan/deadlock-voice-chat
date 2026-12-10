@@ -281,6 +281,12 @@ def audition(hero: str, gpt: Path, sovits: Path, also: list[str], count: int = 8
                                 count, highest=targets[level] is None)
             if level > 0:
                 clips += _joined_shouts(voice, measured, real["glitch_rate"], count // 2)
+            else:
+                # Hero-select lines are the hero introducing themselves: the
+                # most in-character delivery there is. Try the calm ones.
+                clips += [c for c in voice._references
+                          if "_select_" in c["id"] and "?" not in c["tts_text"]
+                          and c["arousal"] is not None and abs(c["arousal"] - targets[0]) <= 0.5]
             # Requested extras are tried where they could belong: calm clips
             # as the default, forceful ones at the two raised levels.
             clips += [voice.level_references[level],
