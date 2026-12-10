@@ -13,8 +13,20 @@ open questions are in [docs/research.md](docs/research.md).
 2. If the result is a line the hero already says in the game, the original
    recording is played.
 3. Otherwise a GPT-SoVITS model fine-tuned on the hero's voice lines
-   synthesises it, imitating a reference clip. Messages containing a
-   game-only word ("crumbum") use a clip where the hero says that word.
+   synthesises it one sentence at a time, each imitating a reference clip
+   chosen for that sentence's intensity. Sentences containing a game-only word
+   ("crumbum") use a clip where the hero says that word.
+
+## Punctuation is the control
+
+| You type | You get |
+|---|---|
+| `,` | a short pause (about 0.2 s) |
+| `.` or `...` | a sentence pause (about 0.6 s) |
+| `!` | a raised voice |
+| `!!` or ALL CAPS | a full shout |
+
+`You suck. You're the worst. I HATE YOU!!` starts level and ends shouting.
 
 ## Setup
 
@@ -26,8 +38,9 @@ An NVIDIA card would need a different PyTorch build in the setup script.
 uv sync
 uv run dlv-extract --hero ratking     # voice lines + subtitles out of the game, ~10 s
 scripts/setup_gptsovits.sh            # GPT-SoVITS + PyTorch ROCm + base models, ~16 GB
-uv run dlv-train --hero ratking       # fine-tune, roughly 45 minutes
+uv run dlv-train --hero ratking       # measure delivery, relabel, fine-tune: roughly 45 minutes
 uv run dlv-chat                       # then open http://127.0.0.1:8765
+uv run dlv-eval --name check          # optional: measure pauses, intensity and glitches
 ```
 
 `dlv-chat` works before training too; it then uses the untrained base model
@@ -41,7 +54,9 @@ accent.
 | `src/deadlock_voice/extract.py` | Game files → `data/dataset/<hero>/` (wavs, `manifest.jsonl`, `lexicon.json`) |
 | `src/deadlock_voice/gsv.py` | Drives GPT-SoVITS: dataset prep, training, its HTTP server |
 | `src/deadlock_voice/text.py` | Shorthand table and game-aware spell checker |
-| `src/deadlock_voice/voice.py` | The replay / reference-pick / synthesise pipeline; hero list |
+| `src/deadlock_voice/prosody.py`, `scripts/gsv_prosody.py` | Measures how each clip is delivered and relabels its transcript to match |
+| `src/deadlock_voice/voice.py` | The replay / sentence-split / reference-pick / synthesise pipeline; hero list and reference clips |
+| `src/deadlock_voice/evaluate.py` | `dlv-eval`: checks the model obeys punctuation |
 | `src/deadlock_voice/server.py`, `web/` | The chat page and `POST /api/speak` |
 | `src/deadlock_voice/pronunciations.rep` | Phoneme overrides for words the TTS front end gets wrong |
 | `eval/chat_lines.txt`, `scripts/gsv_synth.py` | Fixed test sentences and a batch synthesiser for comparing models |

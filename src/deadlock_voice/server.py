@@ -36,10 +36,10 @@ def _available_heroes() -> list[str]:
 
 def _voice(hero: str) -> HeroVoice:
     if hero not in _voices:
-        def synthesise(text: str, reference_wav: Path, reference_text: str) -> bytes:
+        def synthesise(text: str, reference_wav: Path, reference_text: str, seed: int) -> bytes:
             with _gsv_lock:
                 gsv.use(hero)
-                return gsv.tts(text, reference_wav, reference_text)
+                return gsv.tts(text, reference_wav, reference_text, seed)
 
         _voices[hero] = HeroVoice(hero, synthesise)
     return _voices[hero]

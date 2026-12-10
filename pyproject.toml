@@ -15,6 +15,7 @@ dependencies = [
 dlv-extract = "deadlock_voice.extract:main"
 dlv-train = "deadlock_voice.gsv:main"
 dlv-chat = "deadlock_voice.server:main"
+dlv-eval = "deadlock_voice.evaluate:main"
 
 # PyTorch and GPT-SoVITS are deliberately not declared here. They live in
 # their own environment (scripts/setup_gptsovits.sh) and this project drives

@@ -18,7 +18,7 @@ from pathlib import Path
 import httpx
 import yaml
 
-from .dataset import dataset_dir, is_holdout, load_manifest, speakable
+from .dataset import dataset_dir, is_holdout, load_manifest
 from .paths import PROJECT_ROOT, TOOLS_DIR
 
 GSV_DIR = TOOLS_DIR / "GPT-SoVITS"
@@ -86,7 +86,7 @@ def write_train_list(hero: str) -> Path:
     """Write the `wav|speaker|lang|text` file GPT-SoVITS trains from; holdout clips excluded."""
     path = dataset_dir(hero) / "train.list"
     lines = [
-        f"{clip['wav']}|{hero}|en|{speakable(clip['text']).replace('|', ' ')}"
+        f"{clip['wav']}|{hero}|en|{clip['tts_text'].replace('|', ' ')}"
         for clip in load_manifest(hero)
         if not is_holdout(clip["id"])
     ]
@@ -163,7 +163,7 @@ def train_sovits(hero: str, epochs: int = 8, batch_size: int = 12) -> Path:
     config["save_weight_dir"] = f"SoVITS_weights_{VERSION}"
     config["name"] = hero
     config["version"] = VERSION
-    (GSV_DIR / "logs" / hero / f"logs_s2_{VERSION}").mkdir(parents=True, exist_ok=True)
+    _fresh_dir(GSV_DIR / "logs" / hero / f"logs_s2_{VERSION}")
     (GSV_DIR / config["save_weight_dir"]).mkdir(exist_ok=True)
     config_path = GSV_DIR / "logs" / hero / "tmp_s2.json"
     config_path.write_text(json.dumps(config))
@@ -190,7 +190,7 @@ def train_gpt(hero: str, epochs: int = 15, batch_size: int = 12) -> Path:
     config["train_semantic_path"] = f"logs/{hero}/6-name2semantic.tsv"
     config["train_phoneme_path"] = f"logs/{hero}/2-name2text.txt"
     config["output_dir"] = f"logs/{hero}/logs_s1_{VERSION}"
-    (GSV_DIR / "logs" / hero / "logs_s1").mkdir(parents=True, exist_ok=True)
+    _fresh_dir(GSV_DIR / config["output_dir"])
     (GSV_DIR / weights_dir).mkdir(exist_ok=True)
     config_path = GSV_DIR / "logs" / hero / "tmp_s1.yaml"
     config_path.write_text(yaml.safe_dump(config, default_flow_style=False))
@@ -198,6 +198,17 @@ def train_gpt(hero: str, epochs: int = 15, batch_size: int = 12) -> Path:
     _run("GPT_SoVITS/s1_train.py", "--config_file", str(config_path),
          env={"_CUDA_VISIBLE_DEVICES": "0", "hz": "25hz"})
     return _latest(GSV_DIR / weights_dir, f"{hero}-e{epochs}.ckpt")
+
+
+def _fresh_dir(directory: Path) -> None:
+    """Empty a trainer's checkpoint folder.
+
+    Both upstream trainers resume from whatever checkpoint they find there.
+    A retrain here means new labels or settings, so it must start from the
+    pretrained base, not continue the previous run.
+    """
+    shutil.rmtree(directory, ignore_errors=True)
+    directory.mkdir(parents=True)
 
 
 def _latest(directory: Path, pattern: str) -> Path:
@@ -208,7 +219,13 @@ def _latest(directory: Path, pattern: str) -> Path:
 
 
 def train(hero: str, sovits_epochs: int = 8, gpt_epochs: int = 15, batch_size: int = 12) -> Path:
-    """Prepare features, fine-tune both halves, and collect the weights in models/<hero>/."""
+    """Label, prepare, fine-tune both halves, and collect the weights in models/<hero>/."""
+    # Relabel transcripts from how the clips are actually delivered, so that
+    # punctuation is a dependable control (see prosody.py).
+    from . import prosody
+
+    prosody.measure(hero)
+    prosody.build_labels(hero)
     prepare(hero)
     sovits = train_sovits(hero, sovits_epochs, batch_size)
     gpt = train_gpt(hero, gpt_epochs, batch_size)
@@ -246,10 +263,12 @@ class GsvServer:
             return str(gpt), str(sovits), True
         return _S1, _S2G, False
 
-    def start(self, hero: str) -> None:
+    def start(self, hero: str, gpt: str | None = None, sovits: str | None = None) -> None:
+        """Launch the server with `hero`'s weights, or explicit ones (absolute paths)."""
         install_pronunciations()
-        gpt, sovits, _ = self.weights(hero)
-        config = PROJECT_ROOT / "data" / "gsv_infer.yaml"
+        if gpt is None or sovits is None:
+            gpt, sovits, _ = self.weights(hero)
+        config = PROJECT_ROOT / "data" / f"gsv_infer_{self._port}.yaml"  # per port: two servers can coexist
         config.parent.mkdir(exist_ok=True)
         config.write_text(yaml.safe_dump({"custom": {
             "version": VERSION,
@@ -260,7 +279,7 @@ class GsvServer:
             "bert_base_path": _BERT,
             "cnhuhbert_base_path": _HUBERT,
         }}))
-        log = (PROJECT_ROOT / "data" / "gsv_server.log").open("w")
+        log = (PROJECT_ROOT / "data" / f"gsv_server_{self._port}.log").open("w")
         self._process = subprocess.Popen(
             [str(GSV_PYTHON), "-s", "api_v2.py", "-a", "127.0.0.1",
              "-p", str(self._port), "-c", str(config)],
@@ -287,7 +306,8 @@ class GsvServer:
             self._http.get(f"{self._url}/{endpoint}", params={"weights_path": path}).raise_for_status()
         self._hero = hero
 
-    def tts(self, text: str, reference_wav: Path, reference_text: str, seed: int = -1) -> bytes:
+    def tts(self, text: str, reference_wav: Path, reference_text: str, seed: int = -1,
+            temperature: float = 1.0, top_k: int = 15) -> bytes:
         """Synthesise `text` in the voice and delivery of the reference clip; returns wav bytes."""
         response = self._http.post(self._url + "/tts", json={
             "text": text,
@@ -298,6 +318,11 @@ class GsvServer:
             "text_split_method": "cut0",  # chat lines are short; never split them
             "media_type": "wav",
             "seed": seed,
+            "temperature": temperature,
+            "top_k": top_k,
+            # Upstream appends this much silence to every result (default
+            # 0.3 s); pauses between sentences are added by the caller instead.
+            "fragment_interval": 0.01,
             "use_flash_attention": False,  # CUDA-only
         })
         if response.status_code != 200:

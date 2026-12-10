@@ -220,7 +220,108 @@ same check of their out-of-dictionary words.
 A few hero names were left on the front end's guess because the right answer
 needs a listen: Venator (`V EH1 N AH0 T ER0`), Infernus, Vyper.
 
-## 7. Open questions
+### First fine-tune: Rat King, 2026-12-09
+
+Defaults from upstream's web UI: SoVITS 8 epochs (about 29 min, 14.8 GiB VRAM,
+fp32, batch 12), GPT 15 epochs (about 6 min). Train them one after the other:
+together they exceed 24 GiB and the SoVITS run dies with out-of-memory.
+Synthesis takes 0.6–1.2 s per chat line.
+
+Nobody has listened to the result yet. Machine scores on the 12 lines in
+`eval/chat_lines.txt`, same reference clip for both models
+(`scripts/gsv_eval.py`):
+
+| | Speaker similarity | Word error rate |
+|---|---|---|
+| Real Rat King, held-out clips (ceiling) | 0.827 | |
+| A different hero, Abrams (floor) | 0.565 | |
+| Base model, zero-shot | 0.730 | 10% |
+| Fine-tuned | 0.776 | 14% |
+
+Fine-tuning closed about half the gap between zero-shot and the real voice.
+The similarity model is the one GPT-SoVITS itself conditions on, so this is a
+relative comparison, not proof. Word error rate is from Whisper `small.en` and
+is hard to read here: a stronger accent and a word like "crumbum" both raise
+it without the speech being worse. Two fine-tuned lines to check by ear,
+because the recogniser stumbled on them: line 5 ("...ya crumbum." heard as
+"ya crump", possibly a clipped ending) and line 9 ("Careful" heard as
+"Capitol").
+
+The samples are in `data/samples/ratking/{zero-shot,fine-tuned}/NN.wav`,
+numbered by line.
+
+## 7. Delivery: pauses, exclamations, intensity (2026-12-09)
+
+Goal: typing `,` `.` `!` should produce what it says. Everything here was
+judged by measurement (`dlv-eval`), because the first round was done with
+nobody listening. Treat the numbers as "does it respond to punctuation", not
+"does it sound good".
+
+### What was wrong
+
+- **Multi-sentence messages broke.** "You suck. You're the worst. I hate you."
+  came out with sentences dropped or crammed in 3 takes of 4. Rat King's clips
+  are nearly all single sentences, so the model treats the first full stop as
+  the end.
+- **"!" did nothing.** With one fixed reference clip, exclaimed lines were no
+  more forceful than plain ones.
+- **Subtitle punctuation does not describe delivery.** Measured on the real
+  clips: words with nothing between them sit 0.08 s apart and a full stop is a
+  0.56 s pause, but 102 commas had no pause at all, 135 unmarked spots had a
+  real pause, and "!" only loosely tracked forcefulness (AUC 0.69).
+- **The front end only understands `,` `.` `!` `?`.** It spells capitalised
+  words letter by letter ("DEAD!" → "D E A D"), deletes "…", and reads " - "
+  as "minus". 443 training lines had no end punctuation.
+
+### What was done
+
+1. **One punctuation dialect** (`dataset.speakable`), applied to training text
+   and chat text alike: capitals lowered and turned into "!", "…" and dashes
+   mapped to marks the front end knows, every line ends in a mark.
+2. **Transcripts relabelled from the audio** (`prosody.py`,
+   `scripts/gsv_prosody.py`). Every clip is force-aligned (torchaudio MMS_FA)
+   and measured for pitch and spectral tilt. Commas go where he pauses
+   0.25–0.45 s, full stops where he pauses longer, commas he talks through are
+   removed, and "!" marks lines whose arousal z-score is above +0.5. 545 of
+   1658 transcripts changed. The GPT half was retrained on these (6 minutes);
+   the SoVITS half was not.
+3. **Each sentence synthesised separately**, joined with 0.22 s of silence,
+   which lands on his real 0.56 s sentence pause.
+4. **Reference clip chosen per sentence by intensity**: ordinary, `!`, and
+   `!!` or ALL CAPS. The reference drives energy far more than the text does.
+   Output comes out calmer than its reference, so each clip sits above the
+   level it should produce.
+
+### Result
+
+`eval/prosody_lines.txt`, 4 random seeds per line:
+
+| | First fine-tune, one reference, whole message | Now |
+|---|---|---|
+| Glitched takes | 7 of 72 | 3 of 84 (real clips trip the detector 1.5% of the time) |
+| Full stops with no pause | 3 of 8 that survived | 0 of 20 |
+| Silence at a full stop | 0.48 s | 0.62 s (real 0.56 s) |
+| Silence at a comma | 0.52 s | 0.22 s (real short pause 0.12–0.25 s) |
+| Arousal, plain line | −1.10 | −0.71 (real median −0.46) |
+| Arousal, `!` | no different from plain with one reference | +1.11 (real median +0.85, 90th percentile +1.38) |
+| Arousal, `!!` / CAPS | — | +2.05 |
+| `!` more forceful than the same words with `.` | 3 of 4 | 19 of 19 |
+
+A measurement mistake worth remembering: `scripts/gsv_synth.py` was first
+given relative weight paths, and GPT-SoVITS silently substituted its base
+model, so one whole comparison measured the wrong model. The script now
+refuses weights it cannot find.
+
+### Not done
+
+- Question intonation ("?") is untested.
+- Plain lines still come out a little flatter than his median.
+- Quiet menace ("I'll remember the tip when I'm gnawing on your bones") has
+  no way to be asked for; there are only three levels, all on one axis.
+- The SoVITS half still has the old transcripts. Retraining it (about 30
+  minutes) would make it consistent with the new labels.
+
+## 8. Open questions
 
 - **Getting chat text out of the game, and audio back in.** Not researched in
   depth. Existing Deadlock mods (chat translators) use an external companion
@@ -229,6 +330,10 @@ needs a listen: Venator (`V EH1 N AH0 T ER0`), Infernus, Vyper.
   so teammates hear it through voice chat. What is permitted needs checking
   before any of it is built.
 - **Do pings help or hurt** the character's delivery when included in training?
+  The first fine-tune included them all.
+- **Epoch counts are upstream defaults**, not tuned. GPT checkpoints at 5, 10
+  and 15 epochs are kept in `tools/GPT-SoVITS/GPT_weights_v2ProPlus/` for
+  comparison if 15 sounds overcooked.
 - **Voice actors and Valve own this material.** Extracted audio and trained
   weights stay local (`data/`, `models/` are git-ignored) and are not for
   redistribution.

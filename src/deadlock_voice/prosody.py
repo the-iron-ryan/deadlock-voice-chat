@@ -1,0 +1,147 @@
+"""Relabel training transcripts so punctuation matches how each line is delivered.
+
+The game's subtitles punctuate for readers, not for timing. Measured on Rat
+King (scripts/gsv_prosody.py): words with nothing between them sit 0.08 s
+apart and a period is a 0.56 s pause, but commas range from no pause at all to
+half a second, and "!" only loosely tracks how forcefully a line is said.
+
+A model trained on that learns that punctuation means little. So before
+training, each mark is made to agree with the recording:
+
+    ,   a real short pause          !   measurably forceful delivery
+    .   a real long pause           ?   left as written
+
+Then typing a comma, a period or an exclamation mark in chat gets what it says.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+import statistics
+
+from .dataset import dataset_dir
+
+# Seconds of silence between two words. From the measured distributions:
+# unpunctuated gaps are under 0.16 s nine times in ten; sentence breaks have a
+# median of 0.56 s and are over 0.38 s three times in four.
+SPOKEN_THROUGH = 0.08  # a written comma with less than this was not a pause
+SHORT_PAUSE = 0.25  # unmarked silence this long earns a comma
+LONG_PAUSE = 0.45  # silence this long is a full stop, whatever was written
+
+# Arousal is a z-score (see `arousal_scale`). Above FORCEFUL a line gets "!",
+# below CALM it gets ".", and in between the subtitle's own mark stands.
+FORCEFUL = 0.5
+CALM = 0.0
+
+_WORD = re.compile(r"[A-Za-z']+")
+
+
+def measure(hero: str) -> None:
+    """Force-align and measure every clip of `hero` (a few minutes on the GPU).
+
+    Writes data/dataset/<hero>/prosody.jsonl via scripts/gsv_prosody.py, which
+    runs in the GPT-SoVITS environment.
+    """
+    from .dataset import load_manifest, speakable
+    from .gsv import _run
+    from .paths import PROJECT_ROOT
+
+    root = dataset_dir(hero)
+    with (root / "prosody_in.jsonl").open("w", encoding="utf-8") as f:
+        for clip in load_manifest(hero):
+            f.write(json.dumps({"id": clip["id"], "wav": str(clip["wav"]),
+                                "text": speakable(clip["text"])}) + "\n")
+    _run(str(PROJECT_ROOT / "scripts" / "gsv_prosody.py"),
+         str(root / "prosody_in.jsonl"), str(root / "prosody.jsonl"))
+
+
+def load_measurements(hero: str) -> list[dict]:
+    path = dataset_dir(hero) / "prosody.jsonl"
+    with path.open(encoding="utf-8") as f:
+        return [json.loads(line) for line in f]
+
+
+def arousal_scale(items: list[dict]):
+    """Fit a scorer for how forcefully a clip is delivered, from a speaker's real clips.
+
+    The score is a z-score within the speaker: the average of two standardised
+    cues, pitch (log median F0) and spectral tilt (share of energy above
+    2 kHz, which rises with vocal effort). Loudness is useless here because
+    game audio is level-normalised. On Rat King this ranks ult shouts at the
+    top and quiet threats at the bottom.
+
+    Returns a function from a measured item to its score (None if unvoiced);
+    it can be applied to synthesised audio to compare it on the same scale.
+    """
+    measured = [i for i in items if i.get("f0_median")]
+    pitch = [math.log(i["f0_median"]) for i in measured]
+    tilt = [i["tilt_db"] for i in measured]
+    pitch_mean, pitch_sd = statistics.mean(pitch), statistics.pstdev(pitch)
+    tilt_mean, tilt_sd = statistics.mean(tilt), statistics.pstdev(tilt)
+
+    def score(item: dict) -> float | None:
+        if not item.get("f0_median"):
+            return None
+        return (
+            (math.log(item["f0_median"]) - pitch_mean) / pitch_sd
+            + (item["tilt_db"] - tilt_mean) / tilt_sd
+        ) / 2
+
+    return score
+
+
+def word_gaps(item: dict) -> list[tuple[str, float]]:
+    """[(text between two words, seconds of silence between them)] for an aligned item."""
+    text = item["norm_text"]
+    spans = [m.span() for m in _WORD.finditer(text) if m.group().strip("'")]
+    words = item["words"]
+    if len(spans) != len(words):
+        return []
+    return [
+        (text[spans[k - 1][1] : spans[k][0]], words[k]["start"] - words[k - 1]["end"])
+        for k in range(1, len(spans))
+    ]
+
+
+def relabel(item: dict, arousal: float | None) -> str:
+    """The clip's normalised text with punctuation rewritten to match its delivery."""
+    text = item["norm_text"]
+    spans = [m.span() for m in _WORD.finditer(text) if m.group().strip("'")]
+    words = item["words"]
+    if len(spans) != len(words) or not spans:
+        return text  # alignment and text disagree: leave the line as written
+
+    out = [text[: spans[0][1]]]
+    for k in range(1, len(spans)):
+        between = text[spans[k - 1][1] : spans[k][0]]
+        gap = words[k]["start"] - words[k - 1]["end"]
+        if not any(mark in between for mark in ".!?"):
+            if gap >= LONG_PAUSE:
+                between = ". "
+            elif "," in between:
+                if gap < SPOKEN_THROUGH:
+                    between = " "
+            elif gap >= SHORT_PAUSE:
+                between = ", "
+        out.append(between + text[spans[k][0] : spans[k][1]])
+
+    ending = text[spans[-1][1] :].strip()
+    if "?" not in ending and arousal is not None:
+        if arousal >= FORCEFUL:
+            ending = "!"
+        elif arousal <= CALM:
+            ending = "."
+    return "".join(out) + (ending or ".")
+
+
+def build_labels(hero: str) -> dict[str, dict]:
+    """Write data/dataset/<hero>/labels.json: {clip id: {text, arousal}}."""
+    items = load_measurements(hero)
+    score = arousal_scale(items)
+    labels = {i["id"]: {"text": relabel(i, score(i)), "arousal": score(i)} for i in items}
+    (dataset_dir(hero) / "labels.json").write_text(
+        json.dumps(labels, ensure_ascii=False, indent=1), encoding="utf-8"
+    )
+    return labels

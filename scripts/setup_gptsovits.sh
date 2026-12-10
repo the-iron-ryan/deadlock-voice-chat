@@ -46,7 +46,8 @@ grep -vE '^(--no-binary|onnxruntime|gradio)' "$GSV/requirements.txt" > "$reqs"
 # resampy is imported by the inference code but missing from requirements.txt.
 # Upstream's bare "gradio<5" lets the resolver fall back to gradio 3 with an
 # incompatible gradio-client, and gradio is imported even by headless scripts.
-printf 'onnxruntime\nsoundfile\nresampy\ngradio>=4.44,<5\n' >> "$reqs"
+# faster-whisper is only used by scripts/gsv_eval.py.
+printf 'onnxruntime\nsoundfile\nresampy\ngradio>=4.44,<5\nfaster-whisper\n' >> "$reqs"
 uv pip install -q --python "$PY" -r "$reqs"
 
 echo "== Pretrained models (v2ProPlus, about 1.4 GB)"
