@@ -1,0 +1,29 @@
+[project]
+name = "deadlock-voice"
+version = "0.1.0"
+description = "Speak Deadlock chat messages in your hero's voice"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.166.0",
+    "httpx>=0.29.0",
+    "pyyaml>=6",
+    "symspellpy>=6.10.2",
+    "uvicorn>=0.56.0",
+]
+
+[project.scripts]
+dlv-extract = "deadlock_voice.extract:main"
+dlv-train = "deadlock_voice.gsv:main"
+dlv-chat = "deadlock_voice.server:main"
+
+# PyTorch and GPT-SoVITS are deliberately not declared here. They live in
+# their own environment (scripts/setup_gptsovits.sh) and this project drives
+# them through subprocesses and HTTP, so `uv sync` stays small and the model
+# can be swapped without touching these dependencies.
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/deadlock_voice"]

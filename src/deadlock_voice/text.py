@@ -1,0 +1,106 @@
+"""Turning raw chat text into something worth speaking: shorthand, then spelling."""
+
+from __future__ import annotations
+
+import importlib.resources
+import re
+from dataclasses import dataclass, field
+
+from symspellpy import SymSpell, Verbosity
+
+# Chat shorthand -> what should be said. Checked before the spell checker,
+# which would otherwise "fix" these into unrelated words ("gg" -> "go").
+SHORTHAND = {
+    "gg": "good game", "ggs": "good games", "ggwp": "good game, well played",
+    "wp": "well played", "gj": "good job", "nt": "nice try", "ns": "nice shot",
+    "gl": "good luck", "hf": "have fun", "glhf": "good luck, have fun",
+    "ty": "thank you", "thx": "thanks", "tyvm": "thank you very much",
+    "np": "no problem", "nvm": "never mind", "mb": "my bad", "sry": "sorry",
+    "pls": "please", "plz": "please", "idk": "I don't know", "ik": "I know",
+    "omw": "on my way", "brb": "be right back", "rn": "right now",
+    "mia": "missing", "inc": "incoming",
+    "u": "you", "ur": "your", "r": "are", "k": "okay", "kk": "okay",
+    "ez": "easy", "tho": "though", "bc": "because", "cuz": "because",
+    "wtf": "what the hell", "omg": "oh my god", "lol": "ha ha", "lmao": "ha ha ha",
+    "dont": "don't", "cant": "can't", "wont": "won't", "didnt": "didn't",
+    "doesnt": "doesn't", "isnt": "isn't", "wasnt": "wasn't", "im": "I'm",
+    "ive": "I've", "youre": "you're", "thats": "that's", "whats": "what's",
+}
+
+_TOKEN = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)*")
+
+
+@dataclass
+class Corrected:
+    text: str
+    changes: list[tuple[str, str]] = field(default_factory=list)  # (typed, spoken)
+
+
+class ChatNormalizer:
+    """Expands shorthand and spell-corrects, treating game vocabulary as correct.
+
+    `game_words` are words the hero actually says in the game ("crumbum",
+    "Infernus", "ult"). They are never changed, and near-misses are pulled
+    toward them ("crumbun" -> "crumbum") in preference to ordinary English.
+    """
+
+    def __init__(self, game_words: set[str]):
+        self._game_words = {w.lower() for w in game_words}
+        self._spell = SymSpell(max_dictionary_edit_distance=2)
+        english = importlib.resources.files("symspellpy") / "frequency_dictionary_en_82_765.txt"
+        self._spell.load_dictionary(str(english), term_index=0, count_index=1)
+        # Words only the game uses ("crumbum", "Infernus") become correction
+        # targets. Short ones are left out: subtitle debris like "th" (from
+        # "4th") would otherwise sit one edit away from half the language.
+        self.game_only = {
+            w for w in self._game_words - self._spell.words.keys() if len(w) >= 4
+        }
+        for word in self.game_only:
+            self._spell.create_dictionary_entry(word, 1)
+
+    def __call__(self, text: str) -> Corrected:
+        changes: list[tuple[str, str]] = []
+
+        def fix(match: re.Match[str]) -> str:
+            typed = match.group()
+            spoken = self._fix_word(typed)
+            if spoken.lower() != typed.lower():
+                changes.append((typed, spoken))
+            return spoken
+
+        return Corrected(_TOKEN.sub(fix, text.strip()), changes)
+
+    def _fix_word(self, word: str) -> str:
+        lower = word.lower()
+        if lower in self._game_words:
+            return word
+        if lower in SHORTHAND:
+            return SHORTHAND[lower]
+        if lower in self._spell.words or "'" in word or len(word) < 3:
+            return word
+        # Short words have many neighbours one edit away; only trust a single
+        # edit there. Longer words can absorb two.
+        budget = 1 if len(word) <= 4 else 2
+        hits = self._spell.lookup(lower, Verbosity.CLOSEST, max_edit_distance=budget)
+        if not hits:
+            return word  # unknown and nothing close: leave it for the TTS front end
+        fixed = min(hits, key=lambda hit: self._rank(lower, hit.term, hit.count)).term
+        return fixed.capitalize() if word[0].isupper() else fixed
+
+    def _rank(self, typed: str, candidate: str, count: int) -> tuple:
+        """Sort key among candidates at the same edit distance; lowest wins.
+
+        Raw word frequency alone picks "red" for "redy" and "below" for
+        "yelow". Typos mostly swap neighbouring letters or drop one, so those
+        shapes are preferred before frequency gets a say.
+        """
+        swapped = len(candidate) == len(typed) and sorted(candidate) == sorted(typed)
+        letters = iter(candidate)
+        dropped_letter = all(c in letters for c in typed)  # typed is a subsequence
+        return (
+            candidate not in self.game_only,
+            not swapped,
+            not dropped_letter,
+            candidate[0] != typed[0],
+            -count,
+        )

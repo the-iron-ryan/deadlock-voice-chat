@@ -1,0 +1,41 @@
+# Pronunciation overrides for words the TTS front end gets wrong.
+#
+#   WORD  PHONEME PHONEME ...      (ARPAbet, as in CMUdict; digits are stress)
+#
+# These are used for both training and synthesis, so the model learns each
+# word against the right phonemes. Possessives ("Vindicta's") are derived
+# automatically. Only words whose default pronunciation was wrong are listed;
+# to see what the front end does with a hero's vocabulary, see docs/research.md.
+
+# Rat King's signature insult: "crumb-bum", not "crum-um".
+CRUMBUM K R AH1 M B AH2 M
+CRUMBUMS K R AH1 M B AH2 M Z
+
+# Game terms
+ULT AH1 L T
+ULTS AH1 L T S
+REJUV R IH0 JH UW1 V
+VINDICTA V IH0 N D IH1 K T AH0
+UNDEAD AH0 N D EH1 D
+FAM F AE1 M
+
+# Dropped-g and run-together spellings
+COMIN K AH1 M IH0 N
+LEADIN L IY1 D IH0 N
+SHOULDA SH UH1 D AH0
+WHADDYA W AH1 D Y AH0
+AINT EY1 N T
+NUH N AH1
+PSH P SH
+
+# Names and loan words in Rat King's lines
+BUBBE B AH1 B IY0
+CALIOPE K AH0 L AY1 AH0 P IY0
+GUMDROP G AH1 M D R AA2 P
+JAMENEZ HH IH0 M EH1 N EH0 Z
+PANTEGANA P AA2 N T EH0 G AA1 N AH0
+PIZZARIA P IY2 T S ER0 IY1 AH0
+PROSECCO P R OW0 S EH1 K OW0
+REGIANNO R EH0 JH AA1 N OW0
+SCARLITO S K AA0 R L IY1 T OW0
+DUVETS D UW0 V EY1 Z

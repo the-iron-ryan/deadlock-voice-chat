@@ -1,0 +1,11 @@
+# Extracted game assets and anything derived from them stay local.
+# Valve owns the audio; do not commit or redistribute it or trained weights.
+data/
+models/
+tools/
+
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+uv.lock.bak
