@@ -54,7 +54,13 @@ HEROES: dict[str, dict] = {
     },
     "drifter": {
         "name": "Drifter",
-        "sentence_pause": 0.45,
+        # -0.10: "The satisfaction of a job well done."
+        "default_reference": "drifter_match_start_werewolf_drifter_convo02_02",
+        # +1.5: "Let's see what your insides look like! They took out the Chess player!"
+        "forceful_reference": ["drifter_use_power2_03", "drifter_ally_chessmaster_killed_in_lane_01"],
+        # +1.7: "I can't wait to rip their lungs out! I won't stop until they're dead!"
+        "shouted_reference": ["drifter_upgrade_power1_01", "drifter_desperation_power3_04"],
+        "sentence_pause": 0.52,
     },
     "deadpack": {
         "name": "Deadman Danny",
