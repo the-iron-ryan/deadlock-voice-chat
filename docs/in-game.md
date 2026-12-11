@@ -1,6 +1,38 @@
 # In the game
 
-Status: design notes. Nothing here is built yet.
+Status: built and tested outside the game (2026-12-11). **Not yet tried in the
+game.** The first run there is expected to turn up things to fix; what it has
+to answer is listed under "Risks and unknowns".
+
+## Trying it
+
+With Deadlock closed:
+
+```sh
+uv run dlv-addon build        # from your copy of the game's chat layout
+uv run dlv-addon install      # says what it changes and asks first
+uv run dlv-chat --game-hero viper
+```
+
+Wait for `Ready.`, start Deadlock, and type in chat (the hideout or the
+sandbox will do). The terminal prints a line for every chat row the game
+reports and what was done with it:
+
+```
+[game] Ryan (VYPER) [ALL] 'well, that could have gone better': queued for Vyper
+[game] Sam (HAZE) [ALLIES] 'Headed to York': left alone: a ping-menu line, which the game voices itself
+```
+
+- `--game-hero` is the voice used when the sender's hero is not known. Without
+  it such messages are not spoken.
+- `--volume 0` to `100` sets the loudness.
+- `http://127.0.0.1:8765/game/recent` lists the last fifty rows and decisions.
+- The first dozen rows of a debug build (the default for now) also record
+  which panels each row is made of, never its text, in `data/addon/rows.log`.
+  That is what to look at if rows arrive wrongly sorted.
+- `uv run dlv-addon status` says what is built and installed, and whether a
+  game update has reset `gameinfo.gi`. `uv run dlv-addon remove` takes the
+  add-on out.
 
 ## What it has to do
 
@@ -53,19 +85,35 @@ should a ping ever arrive as ordinary text.
 
 ## The pieces
 
-1. **The add-on**: `chat.xml` as the game ships it, plus one script. Every
-   fifth of a second it looks for rows it has not seen, skips pings, system
-   lines and expired history, and sends sender, hero, channel and text to the
-   local server.
-2. **The listener**: an endpoint on the existing local server
-   (`dlv-chat`, port 8765) that takes those requests, maps the hero's display
-   name to a codename, drops duplicates, and queues the message.
-3. **Playback**: the server plays the result on this machine's sound output.
-   One voice at a time, with a short queue and a limit on how stale a message
-   may be before it is dropped.
-4. **Install and removal**: copy the VPK into the addons folder and make sure
-   `gameinfo.gi` lists the addons search paths (a game update resets that
-   file); remove both to uninstall.
+1. **The add-on** (`addon/`, built by `addon.py`): `chat.xml` as your game
+   ships it, plus one script. Every fifth of a second the script looks for
+   rows it has not seen and reports each one to the local server: what kind
+   of row it is (typed, ping, the game's own), the sender, the sender's hero
+   from the top bar, the channel and the text. What is already in the chat
+   when the panel loads is not reported. It is built on your machine from
+   your game's layout, so no game file ships with this project, and a
+   changed layout stops the build.
+2. **The listener** (`game.py`, `GET /game/chat.png` in `server.py`): sorts
+   the reports. Typed messages from a hero with a voice are queued; ping-menu
+   lines and the game's own lines are left alone; a row reported twice (the
+   chat panel can exist twice) counts once. The add-on carries a token made
+   at build time, so a web page open in your browser cannot make it speak.
+3. **Playback**: one voice at a time through `ffplay`. At most four messages
+   wait; a fifth pushes out the oldest, and one that has waited twelve
+   seconds is dropped.
+4. **Install and removal** (`dlv-addon`): the VPK goes into the addons folder
+   under the first free `pakNN_dir.vpk` name, and `gameinfo.gi` gets one line
+   so the game looks there (the original is kept in `data/addon/`). Removal
+   undoes both.
+
+Tests: `node --test tests/` runs the script against fake game panels, and
+`uv run python -m unittest discover tests` covers the listener's decisions.
+The packer's output is byte for byte what the reference mod's packer writes
+for the same input, and Source 2 Viewer reads the built VPK back.
+
+Measured outside the game: a two-sentence message took 3.8 s to synthesise.
+Each change of speaker also reloads a voice's weights, which this has not
+been timed for.
 
 ## Risks and unknowns
 
@@ -77,10 +125,12 @@ should a ping ever arrive as ordinary text.
 - **A game update can change the chat layout.** The add-on should record which
   version of the file it was built from and refuse to install over a
   different one.
-- **Not yet checked in the game:** that an image request can carry a few
-  hundred characters of text; other players' messages (the reference mod's
-  author had only their own to test with); what the top bar shows in the
-  hideout, where there is no match; whether a hero is known for a player who
-  has not picked one.
+- **Not yet checked in the game:** that the script loads and its image
+  requests arrive at all; that a request can carry a few hundred characters
+  of text; that ping-menu lines really arrive as ping rows and not as text;
+  other players' messages (the reference mod's author had only their own to
+  test with); what the top bar shows in the hideout, where there is no
+  match, and so whether anyone's hero is known there (`--game-hero` covers
+  it meanwhile).
 - **Only you hear it.** Playback is local. Feeding it into voice chat so that
   other players hear it is a separate question and is not planned here.

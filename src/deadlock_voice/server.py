@@ -1,26 +1,33 @@
-"""Local test chat: a web page that speaks what you type in the chosen hero's voice.
+"""The local server: a test chat page, and the listener for chat from inside the game.
 
     uv run dlv-chat        then open http://127.0.0.1:8765
 
-This is also the service boundary for a future in-game companion:
-`POST /api/speak {"hero": "ratking", "text": "..."}`.
+The page speaks what you type in the chosen hero's voice
+(`POST /api/speak {"hero": "ratking", "text": "..."}`). With the add-on
+installed (`dlv-addon`), the game reports each chat message to
+`GET /game/chat.png`, and the message is spoken through this machine's
+speakers in the voice of the hero whose player wrote it (game.py).
 """
 
 from __future__ import annotations
 
 import argparse
 import base64
+import secrets
+import struct
 import threading
+import zlib
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel
 
-from . import weights
+from . import addon, weights
 from .dataset import dataset_dir
+from .game import GameChat, play_wav
 from .gsv import GsvServer
 from .heroes import HEROES, speed
 from .voice import HeroVoice
@@ -30,6 +37,17 @@ _PAGE = Path(__file__).parent / "web" / "index.html"
 gsv = GsvServer()
 _gsv_lock = threading.Lock()  # one GPU, one synthesis at a time
 _voices: dict[str, HeroVoice] = {}
+_game: GameChat | None = None
+_options = {"game_hero": None, "volume": 100}
+
+
+def _png_chunk(kind: bytes, data: bytes) -> bytes:
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+
+# What the game is given for its image request: one transparent pixel.
+_PIXEL = (b"\x89PNG\r\n\x1a\n" + _png_chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 6, 0, 0, 0))
+          + _png_chunk(b"IDAT", zlib.compress(b"\0" * 5)) + _png_chunk(b"IEND", b""))
 
 
 def _available_heroes() -> list[str]:
@@ -60,6 +78,13 @@ async def lifespan(app: FastAPI):
     gsv.start(heroes[0])
     print("Warming up (first synthesis compiles GPU kernels) ...")
     _voice(heroes[0]).say("Warming up the voice, give me a second.")
+    global _game
+    _game = GameChat(
+        speak=lambda hero, text: _voice(hero).say(text).audio,
+        voiced=lambda: [h for h in _available_heroes() if GsvServer.weights(h)[2]],
+        fallback_hero=_options["game_hero"],
+        play=lambda wav: play_wav(wav, _options["volume"]),
+    )
     print("Ready.")
     try:
         yield
@@ -110,10 +135,42 @@ def speak(request: SpeakRequest) -> dict:
     }
 
 
+@app.get("/game/chat.png")
+def game_chat(t: str = "", s: str = "", n: int = 0, k: str = "", p: str = "", h: str = "",
+              c: str = "", m: str = "", o: str = "", d: str = "", r: str = "") -> Response:
+    """One chat row, reported by the add-on as an image request (the only request it can make).
+
+    t token, s and n which loading of the chat panel and which row of it,
+    k kind (text, ping, system), p player, h hero as the top bar names it,
+    c channel, m the message, o whose side (self, ally, enemy); d and r are a
+    debug build's description of the row's panels and the top bar's size.
+    """
+    if not secrets.compare_digest(t.encode(), addon.token().encode()):
+        raise HTTPException(403, "This is for the game's add-on only")
+    if _game is not None:
+        _game.receive(s, n, k, p, h, m[:300], c, o)
+    if d:
+        log = addon.ADDON_DIR / "rows.log"
+        with log.open("a", encoding="utf-8") as f:
+            f.write(f"{k}\ttop bar players: {r}\t{d}\n")
+    return Response(_PIXEL, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/game/recent")
+def game_recent() -> list[dict]:
+    """The last fifty chat rows the game reported and what was done with each."""
+    return list(_game.recent) if _game is not None else []
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--game-hero", choices=list(HEROES), metavar="CODENAME",
+                        help="in the game: the voice for a player whose hero is not known "
+                             "(without this, such messages are not spoken)")
+    parser.add_argument("--volume", type=int, default=100, help="in the game: loudness, 0 to 100")
     args = parser.parse_args()
+    _options.update(game_hero=args.game_hero, volume=args.volume)
     uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
 
 

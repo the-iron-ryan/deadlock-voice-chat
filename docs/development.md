@@ -170,6 +170,8 @@ toward the repository's storage.
 | `src/deadlock_voice/evaluate.py` | `dlv-eval`: checks the model obeys punctuation; auditions reference clips |
 | `docs/heroes/` | Per hero: who they are (from the Deadlock wiki), how they talk, and what was configured because of it |
 | `src/deadlock_voice/server.py`, `web/` | The chat page and `POST /api/speak` |
+| `src/deadlock_voice/game.py`, `src/deadlock_voice/addon.py`, `addon/` | Chat from inside the game: the listener and playback, and the add-on that reports chat to it (`dlv-addon`). See [in-game.md](in-game.md) |
+| `tests/` | The add-on's script against fake game panels (Node), and the listener's decisions (Python) |
 | `src/deadlock_voice/weights.py` | `dlv-download` and `dlv-upload`: published voices as tagged releases on Hugging Face |
 | `src/deadlock_voice/pronunciations.rep` | Phoneme overrides for words the TTS front end gets wrong |
 | `scripts/gsv_g2p.py`, `scripts/gsv_phones.py` | What the front end makes of a word, and what the actors actually say |

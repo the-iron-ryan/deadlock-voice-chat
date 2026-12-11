@@ -1,0 +1,169 @@
+// Deadlock Voice Chat: tells the local server about each new chat message.
+//
+// This runs inside the game's chat panel (see docs/in-game.md). It reads the
+// interface the game has already drawn, and nothing else: no game state, no
+// entities, no memory. Its only way out is an image request to this machine
+// (127.0.0.1), one per chat row, with the row's sender, hero and text in the
+// address. The server answers with an empty picture and speaks the message.
+//
+// DlvBoot ({port, token, debug}) is written at build time (addon.py).
+(function () {
+    "use strict";
+
+    var boot = typeof DlvBoot === "object" && DlvBoot ? DlvBoot : {};
+    var address = "http://127.0.0.1:" + (boot.port || 8765) + "/game/chat.png";
+    var host = $.GetContextPanel();
+    // Tells one loading of this panel from the next, so the server can number rows.
+    var session = (Date.now() % 100000000) + "-" + Math.floor(Math.random() * 1000000);
+    var sent = 0, primed = false, described = 0;
+    var sinks = [], nextSink = 0, outbox = [];
+    var hud = null, players = [], nextSearch = 0, roster = {}, nextRoster = 0;
+
+    function valid(p) { return !!p && p.IsValid(); }
+    function find(p, id) { return valid(p) ? p.FindChildTraverse(id) : null; }
+    function labels(p, out) {
+        if (!valid(p)) return out;
+        if (p.paneltype === "Label") out.push(p);
+        var children = p.Children();
+        for (var i = 0; i < children.length; i++) labels(children[i], out);
+        return out;
+    }
+    function plain(value) {
+        return String(value === undefined || value === null ? "" : value)
+            .replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+    }
+    function textOf(p) {
+        var found = labels(p, []), parts = [];
+        for (var i = 0; i < found.length; i++) parts.push(found[i].text);
+        return plain(parts.join(" "));
+    }
+    function labelWithClass(p, cls) {
+        var found = labels(p, []);
+        for (var i = 0; i < found.length; i++) if (found[i].BHasClass(cls)) return plain(found[i].text);
+        return "";
+    }
+
+    // The game posts its own lines ("System") through a sender of this class.
+    function isSystem(row) {
+        var image = find(row, "SenderImage");
+        if (!valid(image)) return false;
+        if (image.BHasClass("SenderLocalClient")) return true;
+        var children = image.Children();
+        for (var i = 0; i < children.length; i++) if (children[i].BHasClass("SenderLocalClient")) return true;
+        return false;
+    }
+
+    // Who plays whom, read off the name and hero labels of the top bar.
+    function findPlayers() {
+        var now = Date.now();
+        if (now < nextSearch) return;
+        var healthy = players.length > 0;
+        for (var k = 0; k < players.length; k++) if (!valid(players[k])) healthy = false;
+        nextSearch = now + (healthy ? 15000 : 2000);
+        var top = host;
+        for (var p = host; p; p = p.GetParent()) { top = p; if (p.paneltype === "CitadelHud") break; }
+        hud = top;
+        var queue = [top], visited = 0, found = [];
+        while (visited < queue.length && visited < 6000) {
+            var panel = queue[visited++];
+            if (!valid(panel) || panel === host) continue;
+            if (panel.paneltype === "CitadelHudTopBarPlayer") { found.push(panel); continue; }
+            var children = panel.Children();
+            for (var i = 0; i < children.length; i++) queue.push(children[i]);
+        }
+        players = found;
+    }
+    function readRoster() {
+        var now = Date.now();
+        if (now < nextRoster) return;
+        nextRoster = now + 1000;
+        findPlayers();
+        var next = {};
+        for (var i = 0; i < players.length; i++) {
+            if (!valid(players[i])) continue;
+            var found = labels(find(players[i], "PlayerNameNWContainer"), []), name = "", hero = "";
+            for (var j = 0; j < found.length; j++) {
+                if (found[j].BHasClass("PlayerName")) name = plain(found[j].text);
+                if (found[j].BHasClass("HeroName")) hero = plain(found[j].text);
+            }
+            // Two players with one name and different heroes: say neither.
+            if (name && hero && hero.indexOf("{") < 0 && hero.charAt(0) !== "#")
+                next[name] = next[name] === undefined || next[name] === hero ? hero : "";
+        }
+        roster = next;
+    }
+
+    function send(fields) {
+        var query = "t=" + encodeURIComponent(boot.token || "") + "&s=" + session + "&n=" + (++sent);
+        for (var key in fields) query += "&" + key + "=" + encodeURIComponent(fields[key]);
+        try {
+            // A few panels in turn, so that two messages at once do not share one request.
+            var sink = sinks[nextSink];
+            if (!valid(sink)) {
+                sink = sinks[nextSink] = $.CreatePanel("Image", host, "DlvSink" + nextSink);
+                sink.hittest = false;
+                sink.style.width = "1px"; sink.style.height = "1px"; sink.style.opacity = "0";
+            }
+            nextSink = (nextSink + 1) % 4;
+            sink.SetImage(address + "?" + query);
+        } catch (e) { $.Msg("[dlv] could not report a chat message: " + e); }
+    }
+
+    // What a row is made of, for working out a game update's changes: panel
+    // types, ids and classes only, never text. Sent for the first few rows of
+    // a debug build.
+    function describe(p, depth) {
+        if (!valid(p) || depth > 5) return "";
+        var out = p.paneltype + (p.id ? "#" + p.id : "");
+        var known = ["ChatMessage", "Text", "Ping", "IsSelf", "IsEnemy", "Expired", "HasResponse",
+            "SenderHeroImage", "SenderAvatarImage", "SenderLocalClient", "ShowSource", "PingRepeated"];
+        for (var k = 0; k < known.length; k++) if (p.BHasClass(known[k])) out += "." + known[k];
+        var children = p.Children(), inner = [];
+        for (var i = 0; i < children.length; i++) inner.push(describe(children[i], depth + 1));
+        return out + (inner.length ? "(" + inner.join(",") + ")" : "");
+    }
+
+    function scan() {
+        var messages = find(host, "ChatMessages");
+        if (!valid(messages)) return;
+        readRoster();
+        var rows = messages.Children(), fresh = [];
+        for (var i = 0; i < rows.length; i++) {
+            var row = rows[i];
+            if (!row.BHasClass("ChatMessage")) continue;
+            var content = find(row, "MessageContents"), source = find(row, "MessageSource");
+            var body = textOf(content);
+            if (!body) continue;                       // made, not yet filled in
+            var kind = isSystem(row) ? "system" : valid(content) && content.BHasClass("Ping") ? "ping" : "text";
+            var sender = labelWithClass(source, "SenderName");
+            // The game reuses rows; a row is new when what it says is new.
+            var key = kind + "|" + sender + "|" + body;
+            if (row.GetAttributeString("dlv_key", "") === key) continue;
+            row.SetAttributeString("dlv_key", key);
+            fresh.push({ row: row, kind: kind, sender: sender, body: body, source: source });
+        }
+        // Whatever is there when the panel loads is history: it was said before
+        // anyone was listening, and saying it all now would be a pile-up.
+        if (!primed) { primed = true; return; }
+        for (var j = 0; j < fresh.length; j++) {
+            var m = fresh[j];
+            var fields = {
+                k: m.kind, p: m.sender, h: roster[m.sender] || "",
+                c: labelWithClass(m.source, "ChannelName").replace(/[\[\]]/g, ""),
+                m: m.body, o: m.row.BHasClass("IsSelf") ? "self" : m.row.BHasClass("IsEnemy") ? "enemy" : "ally"
+            };
+            if (boot.debug && described < 12) { described++; fields.d = describe(m.row, 0); fields.r = players.length; }
+            outbox.push(fields);
+        }
+    }
+
+    function tick() {
+        if (!valid(host)) return;                      // the panel is gone: stop
+        try { scan(); } catch (e) { $.Msg("[dlv] " + e); }
+        // One request per sink per tick: a second address given to a panel in
+        // the same moment could replace the first before it was fetched.
+        for (var k = 0; k < 4 && outbox.length; k++) send(outbox.shift());
+        $.Schedule(0.2, tick);
+    }
+    $.Schedule(0.5, tick);
+})();
