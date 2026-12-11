@@ -10,6 +10,7 @@ was set up in the mod because of it.
 | Drifter | `drifter` | [drifter.md](drifter.md) |
 | Deadman Danny | `deadpack` | [deadpack.md](deadpack.md) |
 | The Doorman | `doorman` | [doorman.md](doorman.md) |
+| Venator | `priest` | [priest.md](priest.md) |
 
 ## Where the information comes from
 

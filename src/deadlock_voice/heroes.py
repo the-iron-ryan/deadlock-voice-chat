@@ -90,4 +90,14 @@ HEROES: dict[str, dict] = {
         # lines are dry).
         "effect_clips": ["_power4_on_", "_power4_generic_"],
     },
+    "priest": {
+        "name": "Venator",
+        # -0.31: "And so the gargoyle flies away like the craven huntress she is."
+        "default_reference": "priest_enemy_tengu_flies_away_03",
+        # +2.2: "Damn you Shiv die! I'll pray for Shelly Fisher Bebop!"
+        "forceful_reference": ["priest_enemy_shiv_unkillable_02", "priest_kill_bebop_02"],
+        # +2.5: "I fear nothing! I stopped the Time Thief!"
+        "shouted_reference": ["priest_use_power2_03", "priest_kill_chrono_03"],
+        "sentence_pause": 0.39,
+    },
 }
