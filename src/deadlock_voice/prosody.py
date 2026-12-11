@@ -240,6 +240,26 @@ def build_delivery(hero: str) -> dict[str, dict]:
     return built
 
 
+def rate(item: dict) -> float | None:
+    """Letters per second from the first word to the last, pauses included; None under three words."""
+    words = item["words"]
+    if len(words) < 3 or words[-1]["end"] <= words[0]["start"]:
+        return None
+    return sum(len(w["w"]) for w in words) / (words[-1]["end"] - words[0]["start"])
+
+
+def slower_lines(hero: str, share: float) -> set[str]:
+    """Ids of the lines no faster than `share` of the hero's lines are, and of those too short to rate.
+
+    What the prosody half of a fast talker is trained on when heroes.py gives
+    them `train_slowest`: their unhurried delivery.
+    """
+    paces = {i["id"]: rate(i) for i in load_measurements(hero)}
+    rated = sorted(pace for pace in paces.values() if pace is not None)
+    limit = rated[min(len(rated) - 1, int(len(rated) * share))]
+    return {clip_id for clip_id, pace in paces.items() if pace is None or pace <= limit}
+
+
 def fastest_stretch(item: dict) -> float:
     """Letters per second over the fastest three consecutive words of an aligned item."""
     words = item["words"]
@@ -282,11 +302,7 @@ def profile(hero: str) -> dict:
         if arousal is not None and mark in by_mark:
             by_mark[mark].append(arousal)
 
-    rates = [
-        sum(len(w["w"]) for w in i["words"]) / (i["words"][-1]["end"] - i["words"][0]["start"])
-        for i in items
-        if len(i["words"]) >= 3 and i["words"][-1]["end"] > i["words"][0]["start"]
-    ]
+    rates = [r for r in map(rate, items) if r is not None]
     return {
         "clips": len(items),
         "unaligned": sum(not word_gaps(i) and len(i["words"]) != 1 for i in items),

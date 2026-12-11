@@ -14,6 +14,12 @@ Keyed by codename, the name the game files use (`sounds/vo/<codename>/`).
                          pauses than it has commas (the take with the most
                          pauses is kept); for heroes who run through commas,
                          where it measured better. Costs time: see the page.
+    speed                how fast the speech is synthesised: 1.0 as the model
+                         produces it, 0.88 a little slower (pauses stretch with
+                         it). For a voice that comes out quicker than wanted.
+    train_slowest        the share of the hero's lines, slowest first, that the
+                         prosody half is trained on (`dlv-train`; default all).
+                         For a fast talker, whose model otherwise rushes.
     echo                 True for a voice recorded with an echo on every line
                          (Rem): sentence_pause is then counted from where the
                          last word ends, and the next sentence starts while
@@ -53,14 +59,22 @@ HEROES: dict[str, dict] = {
     },
     "viper": {
         "name": "Vyper",
-        # -0.35: "Well isn't this the beginning of a story book romance. a lady, down on her
-        # luck, meets a handsome prince."
-        "default_reference": "viper_match_start_fencer_viper_convo02_01",
+        # -0.33: "Can't help ya I gotta go hide from a loan shark. some cops. and another
+        # loan shark." Her deadpan, with the pauses of someone telling a joke.
+        "default_reference": "viper_unselect_02",
         # +1.17: "Everything's comin' up V!"
         "forceful_reference": "viper_happy_02",
         # +1.73: "That lady needs to get off my ass! Come back any time pal!"
         "shouted_reference": ["viper_kill_werewolf_05", "viper_near_miss_02"],
-        "sentence_pause": 0.10,
+        # She is one of the fastest talkers here, and her model outran even
+        # her: one-sentence chat lines at 19 letters a second, where her
+        # recordings average 15. Asked for slower, with room to land a joke:
+        # the prosody half is trained on the slower half of her lines, the
+        # speech is slowed a little more, and a full stop gets half a second
+        # (her own median is 0.32 s).
+        "train_slowest": 0.5,
+        "speed": 0.85,
+        "sentence_pause": 0.32,
         "comma_retries": 2,
     },
     "drifter": {
@@ -214,3 +228,8 @@ HEROES: dict[str, dict] = {
         "comma_retries": 2,
     },
 }
+
+
+def speed(hero: str) -> float:
+    """The hero's `speed` setting; 1.0 when it is not set."""
+    return float(HEROES.get(hero, {}).get("speed", 1.0))

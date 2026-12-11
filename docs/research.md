@@ -518,22 +518,60 @@ least. Nothing was changed on the strength of this.
   vanished went up, not down (10, 13 and 14 of 28).
 - **A comma threshold per hero** (above).
 
-## 9. Open questions
+## 9. Pace (2026-12-11)
 
-- **Getting chat text out of the game, and audio back in.** Not researched in
-  depth. Existing Deadlock mods (chat translators) use an external companion
-  process rather than code inside the game. The likely shape is a companion
-  that reads chat and either plays audio locally or feeds a virtual microphone
-  so teammates hear it through voice chat. What is permitted needs checking
-  before any of it is built.
-- **Do pings help or hurt** the character's delivery when included in training?
-  The first fine-tune included them all.
-- **Epoch counts are upstream defaults**, not tuned. GPT checkpoints at 5, 10
-  and 15 epochs are kept in `tools/GPT-SoVITS/GPT_weights_v2ProPlus/` for
-  comparison if 15 sounds overcooked.
-- **Voice actors and Valve own this material.** Extracted audio and trained
-  weights stay local (`data/`, `models/` are git-ignored) and are not for
-  redistribution.
+The first complaint from listening was that Vyper was "too quick". Nothing in
+`dlv-eval` measured pace, so nothing had caught it; it now reports letters a
+second on one-sentence lines, plain and exclaimed, beside the hero's own.
+
+Comparing stored takes with the recordings, by letters a second on plain
+one-sentence lines: Vyper's model was 24% over her median, Lash's 20%, Dynamo's
+17%, and Drifter's, Deadman Danny's and The Doorman's about 10%. The others are
+at or under their hero's pace (Rat King and Venator well under). Only Vyper
+has been changed.
+
+What was learned on her (details and the table in
+[heroes/viper.md](heroes/viper.md)):
+
+- The rush is in the fine-tuned prosody half. The untrained base model paces
+  the same sentences normally with the same reference clip, and no choice of
+  reference clip slows the fine-tuned one.
+- It grows with training (17.5, 18.4, 19.3 letters a second after 5, 10 and 15
+  epochs) and is strongest on sentences of three or four words.
+- Training the prosody half on the hero's slower lines only (`train_slowest`
+  in `heroes.py`) takes off about a tenth. Leaving out pings does the same and
+  no more.
+- `speed` (GPT-SoVITS's `speed_factor`, which asks the acoustic model for more
+  frames per sound) does the rest, and at 0.85 costs nothing measurable in
+  speaker similarity or word errors.
+- A lower repetition penalty looked like a fix for swallowed commas on one
+  run of 14 commas and was not on later ones. Small comma counts are
+  noise: the comma test that settled it had 59.
+
+Found on the way: about one take in two hundred starts with a second or more
+of noise or a drawn-out vowel before the words (5 of 1,080 stored takes,
+across four heroes). The glitch check, which looks for impossibly fast
+speech, does not see these, and comma retries could prefer them, since a take
+with noise in it has pauses. A take much longer than the sentence could need
+is now thrown out and synthesised again.
+
+## 10. Open questions
+
+- **In-game chat.** How to read chat inside the game and play the voice is
+  being worked out in [in-game.md](in-game.md).
+- **Do pings help or hurt** the character's delivery when included in
+  training? Leaving them out of Vyper's prosody half slowed her as much as
+  any other subset did, and nobody has listened for a difference in character.
+- **Epoch counts are upstream defaults**, not tuned. For Vyper more epochs
+  meant faster speech. GPT checkpoints at 5, 10 and 15 epochs are kept in
+  `tools/GPT-SoVITS/GPT_weights_v2ProPlus/` for comparison.
+- **Lash and Dynamo** show the same rush as Vyper did, to a smaller degree,
+  and have not been changed.
+- **Voice actors and Valve own this material.** Extracted audio is never
+  committed or uploaded. Trained weights are published separately at the
+  author's decision (see "Published voices" in
+  [development.md](development.md)); that carries a risk the author has
+  accepted, and it does not extend to the recordings.
 
 ## Sources
 

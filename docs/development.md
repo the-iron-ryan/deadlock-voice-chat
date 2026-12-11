@@ -84,7 +84,10 @@ accent.
    that "!!" does nothing (pick a louder one, or join two short shouts with
    `--also a+b`); and typed commas vanishing for a fast talker (try
    `comma_retries`, and a calm reference in which the hero really pauses at
-   a comma). [docs/heroes/](heroes/) has a worked page per hero.
+   a comma). Check the pace line as well: a fast talker's model can outrun
+   the hero (Vyper's said short sentences a quarter faster than her average),
+   which `train_slowest` and `speed` correct. [docs/heroes/](heroes/) has a
+   worked page per hero.
 
 ### Long runs on a desktop machine
 
@@ -162,7 +165,7 @@ toward the repository's storage.
 | `src/deadlock_voice/gsv.py` | Drives GPT-SoVITS: dataset prep, training, its HTTP server |
 | `src/deadlock_voice/text.py` | Shorthand table and game-aware spell checker |
 | `src/deadlock_voice/prosody.py`, `scripts/gsv_prosody.py` | Measures how each clip is delivered and relabels its transcript to match |
-| `src/deadlock_voice/heroes.py` | The hero list: display name, reference clips, sentence pause, and per-hero extras (a recorded laugh, comma retries, joining over an echo, clips never to imitate) |
+| `src/deadlock_voice/heroes.py` | The hero list: display name, reference clips, sentence pause, and per-hero extras (a recorded laugh, comma retries, speed, training on the slower lines only, joining over an echo, clips never to imitate) |
 | `src/deadlock_voice/voice.py` | The replay / sentence-split / reference-pick / synthesise pipeline |
 | `src/deadlock_voice/evaluate.py` | `dlv-eval`: checks the model obeys punctuation; auditions reference clips |
 | `docs/heroes/` | Per hero: who they are (from the Deadlock wiki), how they talk, and what was configured because of it |

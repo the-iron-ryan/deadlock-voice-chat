@@ -49,6 +49,8 @@ _SENTENCE_PAUSE_SECONDS = 0.45
 # each end. It is cut back to this much, so that the pause between sentences
 # is the inserted silence and nothing else.
 _EDGE_SECONDS = 0.04
+# Further attempts at a sentence whose take came out implausibly long.
+_RUNAWAY_RETRIES = 2
 _SENTENCE = re.compile(r"[^.!?]+(?:[.!?]+|$)")
 
 # (text, reference wav, reference text, seed) -> wav bytes; seed -1 means random
@@ -90,6 +92,11 @@ def convert_wav(source: Path | bytes, rate: int, start: float = 0.0, end: float 
         w.setframerate(rate)
         w.writeframes(frames)
     return out.getvalue()
+
+
+def wav_seconds(wav: bytes) -> float:
+    with wave.open(io.BytesIO(wav), "rb") as w:
+        return w.getnframes() / w.getframerate()
 
 
 def trim_silence(wav: bytes, keep_seconds: float = _EDGE_SECONDS) -> bytes:
@@ -295,6 +302,10 @@ class HeroVoice:
         self._echo = bool(config.get("echo"))
         # Extra attempts at a sentence whose commas came out without a pause.
         self._comma_retries = int(config.get("comma_retries", 0))
+        # How long the hero takes over a letter, from their recordings and the
+        # speed they are synthesised at: the yardstick for a runaway take.
+        paces = [c["duration_s"] / n for c in clips if (n := sum(ch.isalpha() for ch in c["text"])) >= 10]
+        self._letter_seconds = (sorted(paces)[len(paces) // 2] if paces else 0.1) / float(config.get("speed", 1.0))
 
         # A recorded laugh, if the hero has one configured: a wordless clip
         # from sounds.jsonl, optionally trimmed to (start, end) seconds.
@@ -426,22 +437,40 @@ class HeroVoice:
     def _sentence(self, sentence: str, clip: dict, seed: int) -> bytes:
         """One sentence, trimmed of its own quiet.
 
-        The model sometimes runs straight through a comma. With
-        `comma_retries`, a sentence that comes out with fewer pauses than it
-        has commas is synthesised again, and the take with the most pauses
-        is kept.
+        Two things are caught by synthesising again. The model sometimes runs
+        straight through a comma: with `comma_retries`, a sentence that comes
+        out with fewer pauses than it has commas gets another go, and the
+        take with the most pauses is kept. And about one take in two hundred
+        runs away, with seconds of noise or a drawn-out "aaah" before the
+        words: a take far longer than the sentence could need is thrown out.
         """
         commas = sentence.count(",")
-        best, most = b"", -1
-        for attempt in range(1 + (self._comma_retries if commas else 0)):
+        retries = self._comma_retries if commas else 0
+        longest = self._longest_plausible(sentence)
+        best, most, runaway = b"", -1, b""
+        for attempt in range(1 + max(retries, _RUNAWAY_RETRIES)):
             take_seed = seed if seed < 0 else seed + 1000 * attempt
             audio = trim_silence(self._synthesise(sentence, clip["wav"], clip["tts_text"], take_seed))
+            if wav_seconds(audio) > longest:
+                runaway = runaway or audio
+                continue
             pauses = min(count_pauses(audio), commas)
             if pauses > most:
                 best, most = audio, pauses
-            if pauses >= commas:
+            if pauses >= commas or attempt >= retries:
                 break
-        return best
+        return best or runaway
+
+    def _longest_plausible(self, sentence: str) -> float:
+        """Seconds beyond which a take of `sentence` is not just the sentence.
+
+        Half a second over 1.6 times what the hero's own recordings take per
+        letter, with 0.3 s for each comma. Of 1,080 stored test takes across
+        fifteen heroes this marks two, both with over a second of noise in
+        front of the words.
+        """
+        letters = sum(c.isalpha() for c in sentence)
+        return 0.5 + 1.6 * (letters * self._letter_seconds + 0.3 * sentence.count(","))
 
     def pick_reference(self, sentence: str, level: int = 0) -> dict:
         """The clip whose delivery the synthesis should imitate.

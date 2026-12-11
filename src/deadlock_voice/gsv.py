@@ -20,6 +20,7 @@ import httpx
 import yaml
 
 from .dataset import dataset_dir, is_holdout, load_manifest
+from .heroes import HEROES
 from .paths import MODELS_DIR, PROJECT_ROOT, TOOLS_DIR
 
 GSV_DIR = TOOLS_DIR / "GPT-SoVITS"
@@ -231,6 +232,29 @@ def train_sovits(hero: str, epochs: int = 8, batch_size: int = 8) -> Path:
     return _latest(GSV_DIR / config["save_weight_dir"], f"{hero}_e{epochs}_s*.pth")
 
 
+def _prosody_lines(hero: str) -> str:
+    """The phoneme file, in the hero's log folder, that the GPT half trains from.
+
+    Every training line, unless heroes.py gives the hero a `train_slowest`
+    share. Then it is that share of their lines, slowest first, with the lines
+    too short to have a pace: a fast talker's model otherwise rushes short
+    sentences past even the hero's own speed. The SoVITS half always trains
+    on everything.
+    """
+    share = HEROES.get(hero, {}).get("train_slowest")
+    if not share or share >= 1:
+        return "2-name2text.txt"
+    from . import prosody
+
+    keep = prosody.slower_lines(hero, share)
+    folder = GSV_DIR / "logs" / hero
+    lines = (folder / "2-name2text.txt").read_text(encoding="utf-8").splitlines()
+    slower = [line for line in lines if line.split("\t", 1)[0].removesuffix(".wav") in keep]
+    (folder / "2-name2text-slower.txt").write_text("\n".join(slower) + "\n", encoding="utf-8")
+    print(f"GPT half: training on the slower {len(slower)} of {len(lines)} lines", flush=True)
+    return "2-name2text-slower.txt"
+
+
 def train_gpt(hero: str, epochs: int = 15, batch_size: int = 12) -> Path:
     """Fine-tune the GPT half (text -> semantic tokens: prosody, accent). Returns the final weights."""
     config = yaml.safe_load((GSV_DIR / _S1_CONFIG).read_text())
@@ -247,7 +271,7 @@ def train_gpt(hero: str, epochs: int = 15, batch_size: int = 12) -> Path:
     )
     config["pretrained_s1"] = _S1
     config["train_semantic_path"] = f"logs/{hero}/6-name2semantic.tsv"
-    config["train_phoneme_path"] = f"logs/{hero}/2-name2text.txt"
+    config["train_phoneme_path"] = f"logs/{hero}/{_prosody_lines(hero)}"
     config["output_dir"] = f"logs/{hero}/logs_s1_{VERSION}"
     _fresh_dir(GSV_DIR / config["output_dir"])
     (GSV_DIR / weights_dir).mkdir(exist_ok=True)
@@ -392,8 +416,12 @@ class GsvServer:
         self._hero = hero
 
     def tts(self, text: str, reference_wav: Path, reference_text: str, seed: int = -1,
-            temperature: float = 1.0, top_k: int = 15) -> bytes:
-        """Synthesise `text` in the voice and delivery of the reference clip; returns wav bytes."""
+            temperature: float = 1.0, top_k: int = 15, speed: float = 1.0) -> bytes:
+        """Synthesise `text` in the voice and delivery of the reference clip; returns wav bytes.
+
+        `speed` under 1 slows the speech down without lowering its pitch (the
+        acoustic model is asked for more frames per sound), pauses included.
+        """
         response = self._http.post(self._url + "/tts", json={
             "text": text,
             "text_lang": "en",
@@ -405,6 +433,7 @@ class GsvServer:
             "seed": seed,
             "temperature": temperature,
             "top_k": top_k,
+            "speed_factor": speed,
             # Upstream appends this much silence to every result (default
             # 0.3 s); pauses between sentences are added by the caller instead.
             "fragment_interval": 0.01,

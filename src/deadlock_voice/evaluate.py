@@ -40,8 +40,9 @@ from pathlib import Path
 
 from .dataset import is_holdout, load_manifest, speakable
 from .gsv import MODELS_DIR, GsvServer, _run
+from .heroes import speed
 from .paths import DATA_DIR, PROJECT_ROOT
-from .prosody import arousal_scale, fastest_stretch, load_measurements, profile, word_gaps
+from .prosody import arousal_scale, fastest_stretch, load_measurements, profile, rate, word_gaps
 from .voice import _LEVEL_KEYS, HeroVoice, intensity, split_sentences
 
 _LINES = PROJECT_ROOT / "eval" / "prosody_lines.txt"
@@ -134,7 +135,7 @@ def evaluate(hero: str, name: str, gpt: Path, sovits: Path, mood_references: boo
     def synthesise(text: str, wav: Path, ref_text: str, seed: int) -> bytes:
         calls["all"] += 1
         calls["with_comma"] += "," in text
-        return server.tts(text, wav, ref_text, seed, temperature, top_k)
+        return server.tts(text, wav, ref_text, seed, temperature, top_k, speed(hero))
 
     try:
         voice = HeroVoice(hero, synthesise, mood_references)
@@ -177,6 +178,13 @@ def evaluate(hero: str, name: str, gpt: Path, sovits: Path, mood_references: boo
         for seed in SEEDS if by_take.get((n, seed)) is not None
     ]
 
+    # Pace is judged on one-sentence lines, which is what the recordings mostly
+    # are; plain and exclaimed ones apart, because each imitates its own clip.
+    rates: dict[bool, list[float]] = {False: [], True: []}
+    for item in clean:
+        if len(split_sentences(item["text"])) == 1 and (pace := rate(item)) is not None:
+            rates[intensity(typed[item["line"] - 1]) > 0].append(pace)
+
     gap_stop = statistics.median(gaps["stop"])
     result = {
         "name": name,
@@ -186,6 +194,8 @@ def evaluate(hero: str, name: str, gpt: Path, sovits: Path, mood_references: boo
         "gap_unmarked": statistics.median(gaps["unmarked"]),
         "gap_comma": statistics.median(gaps["comma"]),
         "gap_stop": gap_stop,
+        "rate": statistics.median(rates[False]),
+        "rate_exclaimed": statistics.median(rates[True]),
         "stops_under_0.2s": f"{sum(g < 0.2 for g in gaps['stop'])}/{len(gaps['stop'])}",
         "commas_under_0.1s": f"{sum(g < 0.1 for g in gaps['comma'])}/{len(gaps['comma'])}",
         "arousal_calm": statistics.mean(a for a, _ in pairs),
@@ -216,6 +226,9 @@ def report(result: dict) -> None:
           f"full stop {result['gap_stop']:.2f}s ({real['gap_stop']:.2f})")
     print(f"  missed pauses: {result['stops_under_0.2s']} full stops under 0.2s, "
           f"{result['commas_under_0.1s']} commas under 0.1s")
+    if "rate" in result:
+        print(f"  pace on one-sentence lines: {result['rate']:.1f} letters a second plain, "
+              f"{result['rate_exclaimed']:.1f} exclaimed ({real['rate']:.1f})")
     shouted = result["arousal_shouted"]
     print(f"  arousal: '.' {result['arousal_calm']:+.2f} ({real['arousal_calm']:+.2f}), "
           f"'!' {result['arousal_exclaimed']:+.2f} ({real['arousal_exclaimed']:+.2f}), "
@@ -305,7 +318,7 @@ def audition(hero: str, gpt: Path, sovits: Path, also: list[str], count: int = 8
     server.start(hero, str(gpt), str(sovits))
     takes = []
     try:
-        voice = HeroVoice(hero, lambda text, wav, ref_text, seed: server.tts(text, wav, ref_text, seed))
+        voice = HeroVoice(hero, lambda text, wav, ref_text, seed: server.tts(text, wav, ref_text, seed, speed=speed(hero)))
         configured = [c["id"] for c in voice.level_references]
         tried: dict[str, dict] = {}
         # `--also a+b` asks for clips a and b joined into one reference.
@@ -350,10 +363,7 @@ def audition(hero: str, gpt: Path, sovits: Path, also: list[str], count: int = 8
         clean = [i for i in items if not is_glitched(i, real["glitch_rate"])]
         arousal = [a for a in map(score, clean) if a is not None]
         commas = [gap for i in clean for between, gap in word_gaps(i) if _gap_kind(between) == "comma"]
-        rates = [
-            sum(len(w["w"]) for w in i["words"]) / (i["words"][-1]["end"] - i["words"][0]["start"])
-            for i in clean if len(i["words"]) >= 3
-        ]
+        rates = [r for r in map(rate, clean) if r is not None]
         row = {
             "clip": clip_id,
             "reference_arousal": tried[clip_id]["arousal"],
@@ -401,9 +411,9 @@ def audition(hero: str, gpt: Path, sovits: Path, also: list[str], count: int = 8
             mark = "*" if r["clip"] in configured else " "
             arousal = "  n/a" if r["arousal"] is None else f"{r['arousal']:+.2f}"
             comma = " n/a" if r["gap_comma"] is None else f"{r['gap_comma']:.2f}"
-            rate = " n/a" if r["rate"] is None else f"{r['rate']:4.1f}"
+            pace = " n/a" if r["rate"] is None else f"{r['rate']:4.1f}"
             print(f" {mark}{r['score']:5.2f} {arousal} ({r['reference_arousal']:+.2f}) "
-                  f"{r['glitched']:>2}/{r['takes']:<2}  {comma}  {rate}  {r['similarity']:.2f}  "
+                  f"{r['glitched']:>2}/{r['takes']:<2}  {comma}  {pace}  {r['similarity']:.2f}  "
                   f"{r['seconds']:.1f}  {r['clip']}  |  {r['text'][:90]}")
     (out / "audition.json").write_text(json.dumps(results, indent=1))
     if apply and len(levels) == 3:
