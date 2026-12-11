@@ -1,5 +1,5 @@
-# Extracted game assets and anything derived from them stay local.
-# Valve owns the audio; do not commit or redistribute it or trained weights.
+# Extracted game audio is Valve's: never commit or redistribute it.
+# Trained weights stay out of git as well (about 300 MB per hero).
 data/
 models/
 tools/

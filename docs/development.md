@@ -1,0 +1,141 @@
+# Developer guide
+
+How the mod works inside, how to set it up from source, and how to train and
+add a hero. The short introduction for players is the
+[README](../README.md).
+
+It runs outside the game for now: a local web page where you pick a hero and
+type. The heroes it can speak as are listed in
+[src/deadlock_voice/heroes.py](../src/deadlock_voice/heroes.py); who each one
+is and how their voice was set up is in [docs/heroes/](heroes/). Hooking it to
+in-game chat is a later step. Background, model choice and open questions are
+in [docs/research.md](research.md).
+
+## How a message becomes audio
+
+1. Chat shorthand is expanded ("gg" → "good game") and spelling is corrected
+   by a checker that knows the game's vocabulary: the hero's own words
+   ("crumbun" → "crumbum") plus every hero name, item name and term the cast
+   shares. Stretched words are cut back ("noooo" → "no").
+2. If the result is a line the hero already says in the game, the original
+   recording is played.
+3. Otherwise a GPT-SoVITS model fine-tuned on the hero's voice lines
+   synthesises it one sentence at a time, each imitating a reference clip
+   chosen for that sentence's intensity. Sentences containing a game-only word
+   ("crumbum") use a clip where the hero says that word.
+4. Laughter ("hahaha", "lol") is synthesised, unless the hero has a recorded
+   laugh configured: The Doorman answers any laugh with his own long one.
+
+## Punctuation is the control
+
+| You type | You get |
+|---|---|
+| `,` | a short pause (about 0.2 s) |
+| `.` or `...` | a sentence pause (about 0.6 s) |
+| `!` | a raised voice |
+| `!!` or ALL CAPS | a full shout |
+
+`You suck. You're the worst. I HATE YOU!!` starts level and ends shouting.
+
+## Setup
+
+Needs `uv`, `ffmpeg`, `git`, Deadlock installed through Steam, and an AMD GPU
+with working ROCm support in the kernel driver (developed on an RX 7900 XTX).
+An NVIDIA card would need a different PyTorch build in the setup script.
+
+```sh
+uv sync
+uv run dlv-extract --hero ratking     # voice lines + subtitles out of the game, ~10 s
+scripts/setup_gptsovits.sh            # GPT-SoVITS + PyTorch ROCm + base models, ~16 GB
+uv run dlv-train --hero ratking       # measure delivery, relabel, fine-tune: roughly 45 minutes
+uv run dlv-chat                       # then open http://127.0.0.1:8765
+uv run dlv-eval --name check          # optional: measure pauses, intensity and glitches
+```
+
+Extracted audio and trained weights are not in the repository, so on a fresh
+clone the extract and train steps are repeated for every hero in `heroes.py`. `--hero` takes the codename the game files use
+(`viper` for Vyper, `priest` for Venator, ...).
+
+`dlv-chat` works before training too; it then uses the untrained base model
+(the page says so), which copies the timbre of a reference clip but not the
+accent.
+
+## Adding a hero
+
+1. `uv run dlv-extract --hero <codename>`. Codenames are the folder names
+   under `sounds/vo/` in the game archive; `data/game_terms.json` (written by
+   the extract step) maps them to display names.
+2. See how the front end reads the hero's unusual words and fix the wrong
+   ones in `pronunciations.rep` *before* training (below).
+3. `scripts/add_hero.sh <codename>` trains the hero, tries candidate
+   reference clips for each intensity level and saves the best
+   (`dlv-eval --audition --apply`), then measures pauses, intensity, speaker
+   similarity and intelligibility (`dlv-eval --name auto`). About an hour.
+   The three steps can also be run by hand.
+4. Add the hero to `heroes.py`. A name is enough: the saved audition picks are
+   used for anything left unset. Replace them with clips of your own choosing
+   if the automatic ones are out of character, and set `sentence_pause` to
+   the value the evaluation printed.
+5. Read the evaluation before trusting the automatic picks. What went wrong
+   most often over fifteen heroes: the same clip chosen for "!" and "!!", so
+   that "!!" does nothing (pick a louder one, or join two short shouts with
+   `--also a+b`); and typed commas vanishing for a fast talker (try
+   `comma_retries`, and a calm reference in which the hero really pauses at
+   a comma). [docs/heroes/](heroes/) has a worked page per hero.
+
+### Long runs on a desktop machine
+
+Training shares the video card with the desktop, so:
+
+- One GPU job at a time. `scripts/run_queue.sh` runs the scripts in
+  `data/queue/` in name order; drop a new one in while it is running and it
+  takes its place in line. Start it with
+  `scripts/train_detached.sh queue scripts/run_queue.sh`.
+- `scripts/train_detached.sh <name> <command>` detaches a job from the
+  terminal and holds a systemd lock against sleep, idle actions and the lid
+  switch until it ends.
+- Every job is capped at 75% of the card and stopped if the card has under
+  2 GiB free. Before this, one training run on a hero with long lines took
+  all the video memory, the compositor crashed, and the laptop went to sleep
+  for the night with the job half done.
+
+## What goes where
+
+| Path | Contents |
+|---|---|
+| `src/deadlock_voice/extract.py` | Game files → `data/dataset/<hero>/` (wavs, `manifest.jsonl`, `lexicon.json`) |
+| `src/deadlock_voice/gsv.py` | Drives GPT-SoVITS: dataset prep, training, its HTTP server |
+| `src/deadlock_voice/text.py` | Shorthand table and game-aware spell checker |
+| `src/deadlock_voice/prosody.py`, `scripts/gsv_prosody.py` | Measures how each clip is delivered and relabels its transcript to match |
+| `src/deadlock_voice/heroes.py` | The hero list: display name, reference clips, sentence pause, and per-hero extras (a recorded laugh, comma retries, joining over an echo, clips never to imitate) |
+| `src/deadlock_voice/voice.py` | The replay / sentence-split / reference-pick / synthesise pipeline |
+| `src/deadlock_voice/evaluate.py` | `dlv-eval`: checks the model obeys punctuation; auditions reference clips |
+| `docs/heroes/` | Per hero: who they are (from the Deadlock wiki), how they talk, and what was configured because of it |
+| `src/deadlock_voice/server.py`, `web/` | The chat page and `POST /api/speak` |
+| `src/deadlock_voice/pronunciations.rep` | Phoneme overrides for words the TTS front end gets wrong |
+| `scripts/gsv_g2p.py`, `scripts/gsv_phones.py` | What the front end makes of a word, and what the actors actually say |
+| `scripts/gsv_eval.py`, `scripts/gsv_similarity.py`, `scripts/gsv_prosody.py` | The measurements behind `dlv-eval`: speaker similarity, word errors, timing and pitch |
+| `eval/chat_lines.txt`, `scripts/gsv_synth.py` | Fixed test sentences and a batch synthesiser for comparing models |
+| `scripts/add_hero.sh`, `scripts/run_queue.sh`, `scripts/train_detached.sh` | Train-audition-evaluate in one go; a one-at-a-time job queue; detached jobs that keep the machine awake |
+| `scripts/gsv_site/` | Caps the video memory of every GPT-SoVITS subprocess |
+| `data/`, `models/`, `tools/` | Git-ignored: extracted audio, trained weights, GPT-SoVITS itself |
+
+The audio belongs to Valve and its voice actors. It is never committed or
+uploaded: everyone extracts it from their own copy of the game. Trained
+weights stay out of git as well (about 300 MB per hero).
+
+## Adding a word the voice mispronounces
+
+Add a line to `src/deadlock_voice/pronunciations.rep` (ARPAbet, same notation
+as CMUdict) and restart `dlv-chat`. If the word appears in the hero's own
+lines, retrain as well so the model learns it against the right phonemes.
+
+Two scripts help, both run with `tools/gsv-venv/bin/python`:
+
+- `scripts/gsv_g2p.py words.txt` prints the phonemes the front end produces
+  for each word it has to guess at.
+- `scripts/gsv_phones.py venator` prints what a phoneme recogniser hears in
+  the game's recordings of that word, so a name is spelled the way the actors
+  say it ("OSIC" turned out to be said letter by letter).
+
+The file is shared by all heroes.
