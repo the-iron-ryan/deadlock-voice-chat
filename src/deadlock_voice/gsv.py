@@ -61,6 +61,11 @@ def gsv_env(extra: dict[str, str] | None = None) -> dict[str, str]:
         [str(GSV_DIR), str(GSV_DIR / "GPT_SoVITS"), str(PROJECT_ROOT / "scripts" / "gsv_site")]
     )
     env.setdefault("DLV_VRAM_FRACTION", VRAM_FRACTION)
+    # One GPU, the first, from the very start of each process. The upstream
+    # scripts select it themselves, but only after start-up; the memory cap
+    # touches the GPU before that, and a trainer that has already seen a
+    # second device (a laptop's integrated graphics) tries to train on both.
+    env.setdefault("CUDA_VISIBLE_DEVICES", "0")
     # MIOpen (AMD's cuDNN) otherwise benchmarks conv algorithms for every new
     # input length, about 10 s per distinct utterance length.
     env["MIOPEN_FIND_MODE"] = "FAST"
