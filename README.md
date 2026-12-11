@@ -74,6 +74,12 @@ accent.
    used for anything left unset. Replace them with clips of your own choosing
    if the automatic ones are out of character, and set `sentence_pause` to
    the value the evaluation printed.
+5. Read the evaluation before trusting the automatic picks. What went wrong
+   most often over fifteen heroes: the same clip chosen for "!" and "!!", so
+   that "!!" does nothing (pick a louder one, or join two short shouts with
+   `--also a+b`); and typed commas vanishing for a fast talker (try
+   `comma_retries`, and a calm reference in which the hero really pauses at
+   a comma). [docs/heroes/](docs/heroes/) has a worked page per hero.
 
 ### Long runs on a desktop machine
 
@@ -99,7 +105,7 @@ Training shares the video card with the desktop, so:
 | `src/deadlock_voice/gsv.py` | Drives GPT-SoVITS: dataset prep, training, its HTTP server |
 | `src/deadlock_voice/text.py` | Shorthand table and game-aware spell checker |
 | `src/deadlock_voice/prosody.py`, `scripts/gsv_prosody.py` | Measures how each clip is delivered and relabels its transcript to match |
-| `src/deadlock_voice/heroes.py` | The hero list: display name, reference clips, sentence pause, recorded laugh |
+| `src/deadlock_voice/heroes.py` | The hero list: display name, reference clips, sentence pause, and per-hero extras (a recorded laugh, comma retries, joining over an echo, clips never to imitate) |
 | `src/deadlock_voice/voice.py` | The replay / sentence-split / reference-pick / synthesise pipeline |
 | `src/deadlock_voice/evaluate.py` | `dlv-eval`: checks the model obeys punctuation; auditions reference clips |
 | `docs/heroes/` | Per hero: who they are (from the Deadlock wiki), how they talk, and what was configured because of it |
