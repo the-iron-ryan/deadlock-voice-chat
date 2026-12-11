@@ -1,8 +1,21 @@
 # In the game
 
-Status: built and tested outside the game (2026-12-11). **Not yet tried in the
-game.** The first run there is expected to turn up things to fix; what it has
-to answer is listed under "Risks and unknowns".
+Status: working in the game for your own messages (2026-12-11, game build
+6911). Not yet seen with other players.
+
+What the first runs in the game showed:
+
+| Tried | Result |
+|---|---|
+| A typed message in the sandbox | Reported with sender, hero ("RAT KING", from the top bar), channel and text, and spoken |
+| The same in the hideout | The same; the hero is known there too |
+| Two messages in a row | The second is drawn without a name. It is now given the first one's (it was spoken in the fallback voice before the fix) |
+| Chat-wheel lines ("Thanks", "Going In", "Headed to Broadway") | Arrive as ping rows, as the layout says, and are left alone |
+| "thanks" typed by hand | Spoken: it is a typed message, and the game does not voice those |
+| A plain ping (middle click) | Makes no chat row at all |
+
+A sentence took 1.3 to 3.8 s to synthesise with the game running on the same
+graphics card.
 
 ## Trying it
 
@@ -102,9 +115,12 @@ should a ping ever arrive as ordinary text.
    wait; a fifth pushes out the oldest, and one that has waited twelve
    seconds is dropped.
 4. **Install and removal** (`dlv-addon`): the VPK goes into the addons folder
-   under the first free `pakNN_dir.vpk` name, and `gameinfo.gi` gets one line
-   so the game looks there (the original is kept in `data/addon/`). Removal
-   undoes both.
+   under the first free `pakNN_dir.vpk` name, and `gameinfo.gi` gets the five
+   search-path lines mods need (the original is kept in `data/addon/`).
+   Removal undoes both. The addons folder cannot simply be listed first: the
+   game takes its first `Game` path as the place for settings unless `Mod`
+   and `Write` say otherwise, and then fails at start with "Unable to read
+   default keybinding configuration".
 
 Tests: `node --test tests/` runs the script against fake game panels, and
 `uv run python -m unittest discover tests` covers the listener's decisions.
@@ -125,12 +141,9 @@ been timed for.
 - **A game update can change the chat layout.** The add-on should record which
   version of the file it was built from and refuse to install over a
   different one.
-- **Not yet checked in the game:** that the script loads and its image
-  requests arrive at all; that a request can carry a few hundred characters
-  of text; that ping-menu lines really arrive as ping rows and not as text;
-  other players' messages (the reference mod's author had only their own to
-  test with); what the top bar shows in the hideout, where there is no
-  match, and so whether anyone's hero is known there (`--game-hero` covers
-  it meanwhile).
+- **Not yet checked in the game:** other players' messages, and so whether
+  their heroes are read correctly, whether enemies' and allies' rows look
+  the same, and all-chat (only you, in the hideout and the sandbox, so far);
+  a message near the 300-character limit; a real match from start to end.
 - **Only you hear it.** Playback is local. Feeding it into voice chat so that
   other players hear it is a separate question and is not planned here.

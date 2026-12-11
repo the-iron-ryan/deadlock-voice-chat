@@ -64,7 +64,16 @@ To stop it, press Ctrl+C in the terminal. To use another port, run
 
 ## Voice models
 
-_To fill in: where the trained voices are downloaded from._
+The trained voices are published at
+[huggingface.co/the-iron-ryan/deadlock-voice-chat](https://huggingface.co/the-iron-ryan/deadlock-voice-chat)
+(4.9 GB for all fifteen heroes) and are fetched with:
+
+```sh
+uv run dlv-download
+```
+
+No game audio is included: each hero's voice lines still come from your own
+copy of Deadlock. _More to fill in._
 
 ## Training a voice yourself
 
