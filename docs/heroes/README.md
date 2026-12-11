@@ -11,6 +11,7 @@ was set up in the mod because of it.
 | Deadman Danny | `deadpack` | [deadpack.md](deadpack.md) |
 | The Doorman | `doorman` | [doorman.md](doorman.md) |
 | Venator | `priest` | [priest.md](priest.md) |
+| Viscous | `viscous` | [viscous.md](viscous.md) |
 
 ## Where the information comes from
 

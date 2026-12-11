@@ -417,6 +417,7 @@ from the hero's own average line.
 | Deadman Danny | 0.24 s (0.22) | 0.24 s (0.06) | 4 of 28 | -0.16 (-0.33) | +0.64 (+0.73) | +1.06 | 22 of 24 | 0 | 0.804 (0.863 / 0.545) | 1% |
 | The Doorman | 0.56 s (0.56) | 0.13 s (0.14) | 6 of 28 | -0.53 (-0.36) | +0.77 (+0.76) | +1.02 | 24 of 24 | 0 | 0.779 (0.825 / 0.589) | 9% |
 | Venator | 0.69 s (0.69) | 0.30 s (0.06) | 6 of 28 | -0.58 (-0.26) | +1.01 (+0.80) | +1.92 | 23 of 24 | 1 | 0.750 (0.777 / 0.635) | 4% |
+| Viscous | 0.70 s (0.70) | 0.15 s (0.12) | 6 of 28 | -0.29 (-0.31) | +0.98 (+0.75) | +1.39 | 24 of 24 | 0 | 0.759 (0.816 / 0.480) | 4% |
 
 Rat King was not retrained; his row is the model from section 7 measured
 again with the changes above that apply at synthesis time.

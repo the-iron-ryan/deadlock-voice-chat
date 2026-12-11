@@ -100,4 +100,14 @@ HEROES: dict[str, dict] = {
         "shouted_reference": ["priest_use_power2_03", "priest_kill_chrono_03"],
         "sentence_pause": 0.39,
     },
+    "viscous": {
+        "name": "Viscous",
+        # -0.18: "Maybe later we could be friends Paige."
+        "default_reference": "viscous_kill_bookworm_04",
+        # +1.6: "They took out Krill! Someone help me!"
+        "forceful_reference": ["viscous_ally_krill_killed_in_lane_01", "viscous_enemy_krill_grabbed_02"],
+        # +1.8: "I stopped Geist! They stopped Shiv!"
+        "shouted_reference": ["viscous_kill_ghost_03", "viscous_ally_shiv_killed_in_lane_01"],
+        "sentence_pause": 0.31,
+    },
 }
