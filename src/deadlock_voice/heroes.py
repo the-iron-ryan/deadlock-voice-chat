@@ -10,6 +10,10 @@ Keyed by codename, the name the game files use (`sounds/vo/<codename>/`).
                          are played back to back as one reference: several
                          short shouts make one that is long enough to use)
     sentence_pause       seconds of silence inserted between sentences
+    comma_retries        extra attempts at a sentence that came out with fewer
+                         pauses than it has commas (the take with the most
+                         pauses is kept); for heroes who run through commas,
+                         where it measured better. Costs time: see the page.
     echo                 True for a voice recorded with an echo on every line
                          (Rem): sentence_pause is then counted from where the
                          last word ends, and the next sentence starts while

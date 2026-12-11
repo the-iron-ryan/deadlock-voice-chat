@@ -122,6 +122,34 @@ def trim_silence(wav: bytes, keep_seconds: float = _EDGE_SECONDS) -> bytes:
     return out.getvalue()
 
 
+def count_pauses(wav: bytes, min_seconds: float = 0.08) -> int:
+    """How many times the speech in `wav` (16-bit mono) stops for `min_seconds` or more.
+
+    A stop is a stretch at least 20 dB under the clip's peak, judged in 10 ms
+    steps; quiet at the very start or end does not count. Cheap enough to run
+    on every sentence. Asked "did each typed comma get a pause?" it agrees
+    with forced alignment about three times in four (nine in ten for the
+    clearest voices, six in ten for Viscous and The Doorman).
+    """
+    with wave.open(io.BytesIO(wav), "rb") as w:
+        params, frames = w.getparams(), w.readframes(w.getnframes())
+    if params.sampwidth != 2 or params.nchannels != 1:
+        return 0
+    samples = array("h", frames)
+    step = params.framerate // 100
+    threshold = max(max(samples, default=0), -min(samples, default=0)) / 10
+    needed = round(min_seconds * 100)
+    pauses, run, started = 0, 0, False
+    for i in range(0, len(samples) - step + 1, step):
+        if max(samples[i : i + step]) > threshold or -min(samples[i : i + step]) > threshold:
+            if started and run >= needed:
+                pauses += 1
+            run, started = 0, True
+        else:
+            run += 1
+    return pauses
+
+
 def _speech_end(samples: array, rate: int) -> int:
     """Index just past the last 10 ms of `samples` within 20 dB of their peak.
 
@@ -265,6 +293,8 @@ class HeroVoice:
         self.sentence_pause = config.get("sentence_pause", _SENTENCE_PAUSE_SECONDS)
         # A voice recorded with an echo: sentences are joined over the tail.
         self._echo = bool(config.get("echo"))
+        # Extra attempts at a sentence whose commas came out without a pause.
+        self._comma_retries = int(config.get("comma_retries", 0))
 
         # A recorded laugh, if the hero has one configured: a wordless clip
         # from sounds.jsonl, optionally trimmed to (start, end) seconds.
@@ -390,8 +420,28 @@ class HeroVoice:
             sentence = speakable(raw)
             clip = self.pick_reference(sentence, level)
             clips.append(clip)
-            parts.append(trim_silence(self._synthesise(sentence, clip["wav"], clip["tts_text"], seed)))
+            parts.append(self._sentence(sentence, clip, seed))
         return join_wavs(parts, self.sentence_pause, ringing=self._echo), clips
+
+    def _sentence(self, sentence: str, clip: dict, seed: int) -> bytes:
+        """One sentence, trimmed of its own quiet.
+
+        The model sometimes runs straight through a comma. With
+        `comma_retries`, a sentence that comes out with fewer pauses than it
+        has commas is synthesised again, and the take with the most pauses
+        is kept.
+        """
+        commas = sentence.count(",")
+        best, most = b"", -1
+        for attempt in range(1 + (self._comma_retries if commas else 0)):
+            take_seed = seed if seed < 0 else seed + 1000 * attempt
+            audio = trim_silence(self._synthesise(sentence, clip["wav"], clip["tts_text"], take_seed))
+            pauses = min(count_pauses(audio), commas)
+            if pauses > most:
+                best, most = audio, pauses
+            if pauses >= commas:
+                break
+        return best
 
     def pick_reference(self, sentence: str, level: int = 0) -> dict:
         """The clip whose delivery the synthesis should imitate.

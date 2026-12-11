@@ -42,7 +42,7 @@ from .dataset import is_holdout, load_manifest, speakable
 from .gsv import MODELS_DIR, GsvServer, _run
 from .paths import DATA_DIR, PROJECT_ROOT
 from .prosody import arousal_scale, fastest_stretch, load_measurements, profile, word_gaps
-from .voice import _LEVEL_KEYS, HeroVoice, intensity
+from .voice import _LEVEL_KEYS, HeroVoice, intensity, split_sentences
 
 _LINES = PROJECT_ROOT / "eval" / "prosody_lines.txt"
 _SCRIPTS = PROJECT_ROOT / "scripts"
@@ -129,12 +129,15 @@ def evaluate(hero: str, name: str, gpt: Path, sovits: Path, mood_references: boo
     # so a running chat window is left alone.
     server = GsvServer(port=9881)
     server.start(hero, str(gpt), str(sovits))
+    calls = {"all": 0, "with_comma": 0}
+
+    def synthesise(text: str, wav: Path, ref_text: str, seed: int) -> bytes:
+        calls["all"] += 1
+        calls["with_comma"] += "," in text
+        return server.tts(text, wav, ref_text, seed, temperature, top_k)
+
     try:
-        voice = HeroVoice(
-            hero,
-            lambda text, wav, ref_text, seed: server.tts(text, wav, ref_text, seed, temperature, top_k),
-            mood_references,
-        )
+        voice = HeroVoice(hero, synthesise, mood_references)
         for n, text in enumerate(typed, 1):
             for seed in SEEDS:
                 audio, _ = voice.synthesise(text, seed)
@@ -190,6 +193,11 @@ def evaluate(hero: str, name: str, gpt: Path, sovits: Path, mood_references: boo
         "pairs_louder": f"{sum(b > a for a, b in pairs)}/{len(pairs)}",
         "arousal_shouted": statistics.mean(shouted) if shouted else None,
         "sentence_pause": voice.sentence_pause,
+        # What comma retries cost: sentences with a comma, and how often each
+        # was synthesised on average (1.0 without retries).
+        "comma_sentences": (comma_sentences := sum(
+            "," in s for t in texts for s in split_sentences(t)) * len(SEEDS)),
+        "syntheses_per_comma_sentence": calls["with_comma"] / max(1, comma_sentences),
         # The inserted silence that would land the full-stop gap on the hero's own.
         "sentence_pause_to_match": round(
             min(0.7, max(0.05, voice.sentence_pause + real["gap_stop"] - gap_stop)), 2),
@@ -216,6 +224,9 @@ def report(result: dict) -> None:
           f"'!' more forceful than '.' in {result['pairs_louder']} pairs")
     print(f"  sentence_pause {result['sentence_pause']:.2f}s; "
           f"{result['sentence_pause_to_match']:.2f}s would match the real full stop")
+    if result.get("syntheses_per_comma_sentence", 1.0) > 1.0:
+        print(f"  comma retries: {result['syntheses_per_comma_sentence']:.2f} syntheses per sentence "
+              f"with a comma ({result['comma_sentences']} such sentences)")
 
 
 def _usable(clip: dict, measured: dict[str, dict], glitch_rate: float, min_words: int) -> bool:
