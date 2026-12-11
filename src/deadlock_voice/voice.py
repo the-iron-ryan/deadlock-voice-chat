@@ -13,6 +13,7 @@ laughs ("hahaha", "lol"); the words either side go through the steps above.
 from __future__ import annotations
 
 import io
+import json
 import math
 from array import array
 import random
@@ -171,7 +172,13 @@ class HeroVoice:
         self.hero = hero
         self._synthesise = synthesise
         self._mood_references = mood_references
-        config = HEROES.get(hero, {})
+        # heroes.py decides; what it leaves unset comes from the last
+        # `dlv-eval --audition --apply`, if there was one.
+        audition = dataset_dir(hero) / "references.json"
+        config = {
+            **(json.loads(audition.read_text(encoding="utf-8")) if audition.is_file() else {}),
+            **HEROES.get(hero, {}),
+        }
         clips = load_manifest(hero)
         # The hero's own vocabulary plus the game's common terms: hero names,
         # items, and words most heroes say.

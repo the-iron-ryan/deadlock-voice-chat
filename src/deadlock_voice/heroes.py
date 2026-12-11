@@ -24,6 +24,9 @@ it is meant to produce. The number before each clip's text is its arousal:
 sentences are trimmed of their own leading and trailing quiet first, so this
 is nearly the whole gap.
 
+Anything left out here falls back to data/dataset/<hero>/references.json, the
+picks `dlv-eval --audition --apply` saved after training.
+
 docs/heroes/<codename>.md records who each hero is and why these were chosen.
 """
 

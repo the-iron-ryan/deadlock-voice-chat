@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import signal
 import subprocess
 import time
 from pathlib import Path
@@ -42,11 +43,24 @@ _S2_CONFIG = f"GPT_SoVITS/configs/s2{VERSION}.json"
 _S1_CONFIG = "GPT_SoVITS/configs/s1longer-v2.yaml"
 
 
+# The card that trains also draws the desktop. Two guards keep a job from
+# starving it (see scripts/gsv_site/sitecustomize.py for what happened without):
+# PyTorch in each subprocess may take at most this share of the card ...
+VRAM_FRACTION = "0.75"
+# ... and a job is stopped if the card as a whole, desktop and any game
+# included, has less than this many bytes free.
+VRAM_RESERVE = 2 * 2**30
+
+
 def gsv_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     """Environment for a GPT-SoVITS subprocess."""
     env = dict(os.environ)
     # Upstream scripts import `text`, `module`, ... as top-level packages.
-    env["PYTHONPATH"] = f"{GSV_DIR}{os.pathsep}{GSV_DIR / 'GPT_SoVITS'}"
+    # gsv_site holds a sitecustomize.py that applies DLV_VRAM_FRACTION.
+    env["PYTHONPATH"] = os.pathsep.join(
+        [str(GSV_DIR), str(GSV_DIR / "GPT_SoVITS"), str(PROJECT_ROOT / "scripts" / "gsv_site")]
+    )
+    env.setdefault("DLV_VRAM_FRACTION", VRAM_FRACTION)
     # MIOpen (AMD's cuDNN) otherwise benchmarks conv algorithms for every new
     # input length, about 10 s per distinct utterance length.
     env["MIOPEN_FIND_MODE"] = "FAST"
@@ -54,12 +68,49 @@ def gsv_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     return env
 
 
+def _vram() -> tuple[int, int] | None:
+    """(bytes used, bytes total) on the largest video card, or None if the driver does not say."""
+    cards = []
+    for total in Path("/sys/class/drm").glob("card*/device/mem_info_vram_total"):
+        try:
+            cards.append((int(total.read_text()), int(total.with_name("mem_info_vram_used").read_text())))
+        except (OSError, ValueError):
+            pass
+    if not cards:
+        return None
+    total, used = max(cards)
+    return used, total
+
+
 def _run(script: str, *args: str, env: dict[str, str] | None = None) -> None:
+    """Run a GPT-SoVITS script to completion, watching the card's memory while it runs."""
     if not GSV_PYTHON.is_file():
         raise SystemExit("GPT-SoVITS is not installed - run scripts/setup_gptsovits.sh")
-    subprocess.run(
-        [str(GSV_PYTHON), "-s", script, *args], cwd=GSV_DIR, env=gsv_env(env), check=True
-    )
+    command = [str(GSV_PYTHON), "-s", script, *args]
+    # Its own process group, so a stop reaches the workers it spawns too.
+    process = subprocess.Popen(command, cwd=GSV_DIR, env=gsv_env(env), start_new_session=True)
+    strikes = 0
+    while True:
+        try:
+            code = process.wait(timeout=2)
+            break
+        except subprocess.TimeoutExpired:
+            pass
+        vram = _vram()
+        strikes = strikes + 1 if vram and vram[1] - vram[0] < VRAM_RESERVE else 0
+        if strikes >= 2:  # two readings in a row: not a blip
+            os.killpg(process.pid, signal.SIGTERM)
+            try:
+                process.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, signal.SIGKILL)
+            raise SystemExit(
+                f"Stopped {Path(script).name}: video memory nearly full "
+                f"({vram[0] / 2**30:.1f} of {vram[1] / 2**30:.0f} GiB in use). "
+                "Close whatever else is using the card, or lower --batch-size."
+            )
+    if code != 0:
+        raise subprocess.CalledProcessError(code, command)
 
 
 def install_pronunciations() -> None:
@@ -145,7 +196,7 @@ def prepare(hero: str, text_only: bool = False) -> Path:
     return exp_dir
 
 
-def train_sovits(hero: str, epochs: int = 8, batch_size: int = 12) -> Path:
+def train_sovits(hero: str, epochs: int = 8, batch_size: int = 8) -> Path:
     """Fine-tune the SoVITS half (timbre / acoustic model). Returns the final weights."""
     config = json.loads((GSV_DIR / _S2_CONFIG).read_text())
     config["train"].update(
@@ -222,8 +273,8 @@ def _latest(directory: Path, pattern: str) -> Path:
     return matches[-1]
 
 
-def train(hero: str, sovits_epochs: int = 8, gpt_epochs: int = 15, batch_size: int = 12,
-          gpt_only: bool = False) -> Path:
+def train(hero: str, sovits_epochs: int = 8, gpt_epochs: int = 15, batch_size: int = 8,
+          gpt_batch_size: int = 12, gpt_only: bool = False) -> Path:
     """Label, prepare, fine-tune both halves, and collect the weights in models/<hero>/.
 
     `gpt_only` redoes the labels and the GPT half (text -> prosody, a few
@@ -239,7 +290,7 @@ def train(hero: str, sovits_epochs: int = 8, gpt_epochs: int = 15, batch_size: i
     prosody.build_labels(hero)
     if gpt_only:
         prepare(hero, text_only=True)
-        gpt = train_gpt(hero, gpt_epochs, batch_size)
+        gpt = train_gpt(hero, gpt_epochs, gpt_batch_size)
         out = MODELS_DIR / hero
         if not (out / "sovits.pth").is_file():
             raise SystemExit(f"{hero} has no trained SoVITS half yet - train without --gpt-only")
@@ -248,7 +299,7 @@ def train(hero: str, sovits_epochs: int = 8, gpt_epochs: int = 15, batch_size: i
         return out
     prepare(hero)
     sovits = train_sovits(hero, sovits_epochs, batch_size)
-    gpt = train_gpt(hero, gpt_epochs, batch_size)
+    gpt = train_gpt(hero, gpt_epochs, gpt_batch_size)
     return collect_weights(hero, sovits, gpt)
 
 
@@ -365,11 +416,17 @@ def main() -> None:
     parser.add_argument("--hero", default="ratking")
     parser.add_argument("--sovits-epochs", type=int, default=8)
     parser.add_argument("--gpt-epochs", type=int, default=15)
-    parser.add_argument("--batch-size", type=int, default=12)
+    parser.add_argument("--batch-size", type=int, default=8,
+                        help="clips per step for the SoVITS half. Video memory grows with it and "
+                             "with clip length: 12 needs about 15 GiB on an hour of short lines "
+                             "and overran a 24 GiB card on a hero with long ones")
+    parser.add_argument("--gpt-batch-size", type=int, default=12,
+                        help="clips per step for the GPT half, which needs far less memory")
     parser.add_argument("--gpt-only", action="store_true",
                         help="relabel and retrain only the GPT half (prosody); keeps the SoVITS half")
     args = parser.parse_args()
-    train(args.hero, args.sovits_epochs, args.gpt_epochs, args.batch_size, args.gpt_only)
+    train(args.hero, args.sovits_epochs, args.gpt_epochs, args.batch_size,
+          args.gpt_batch_size, args.gpt_only)
 
 
 if __name__ == "__main__":

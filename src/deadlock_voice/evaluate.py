@@ -257,8 +257,15 @@ def _joined_shouts(voice: HeroVoice, measured: dict[str, dict], glitch_rate: flo
     return groups
 
 
-def audition(hero: str, gpt: Path, sovits: Path, also: list[str], count: int = 8) -> dict:
-    """Try candidate reference clips at each intensity level; print them ranked."""
+def audition(hero: str, gpt: Path, sovits: Path, also: list[str], count: int = 8,
+             apply: bool = False) -> dict:
+    """Try candidate reference clips at each intensity level; print them ranked.
+
+    `apply` records the top clean candidate of each level in
+    data/dataset/<hero>/references.json, which HeroVoice uses for whatever
+    heroes.py leaves unset: a working voice straight after training, before
+    anyone has chosen clips by hand.
+    """
     out = DATA_DIR / "samples" / hero / "audition"
     out.mkdir(parents=True, exist_ok=True)
     real = profile(hero)
@@ -365,6 +372,18 @@ def audition(hero: str, gpt: Path, sovits: Path, also: list[str], count: int = 8
                   f"{r['glitched']:>2}/{r['takes']:<2}  {comma}  {rate}  {r['seconds']:.1f}  "
                   f"{r['clip']}  |  {r['text'][:90]}")
     (out / "audition.json").write_text(json.dumps(results, indent=1))
+    if apply:
+        chosen: dict = {}
+        for key, rows in results.items():
+            clean = [r for r in rows if r["glitched"] == 0 and r["arousal"] is not None] or rows
+            best = clean[0]["clip"]
+            chosen[key] = best.split("+") if "+" in best else best
+        # Sentences keep about 0.3 s of the gap for themselves (word edges as
+        # the aligner sees them); dlv-eval prints the exact figure afterwards.
+        chosen["sentence_pause"] = round(max(0.05, real["gap_stop"] - 0.3), 2)
+        path = DATA_DIR / "dataset" / hero / "references.json"
+        path.write_text(json.dumps(chosen, indent=1))
+        print(f"\n-> {path}: {chosen}")
     return results
 
 
@@ -385,14 +404,22 @@ def main() -> None:
                         help="with --audition: extra clip ids to try (calm ones as the default, "
                              "forceful ones for '!' and '!!'), comma-separated; a+b tries clips a "
                              "and b joined into one reference")
+    parser.add_argument("--apply", action="store_true",
+                        help="with --audition: save the top candidates as the hero's references "
+                             "(used for anything heroes.py does not set)")
     parser.add_argument("--count", type=int, default=8,
                         help="with --audition: candidates per level")
     args = parser.parse_args()
     # Absolute: the synthesis script runs from the GPT-SoVITS checkout.
     gpt = (args.gpt or MODELS_DIR / args.hero / "gpt.ckpt").resolve()
     sovits = (args.sovits or MODELS_DIR / args.hero / "sovits.pth").resolve()
+    for weights in (gpt, sovits):
+        if not weights.is_file():
+            # GPT-SoVITS would quietly fall back to the untrained base model.
+            raise SystemExit(f"{weights} is missing - train {args.hero} first (dlv-train)")
     if args.audition:
-        audition(args.hero, gpt, sovits, [i for i in args.also.split(",") if i], args.count)
+        audition(args.hero, gpt, sovits, [i for i in args.also.split(",") if i], args.count,
+                 apply=args.apply)
         return
     if not args.name:
         parser.error("--name is required (or use --audition)")
