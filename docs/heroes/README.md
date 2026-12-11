@@ -15,6 +15,7 @@ was set up in the mod because of it.
 | Rem | `familiar` | [familiar.md](familiar.md) |
 | Lady Geist | `ghost` | [ghost.md](ghost.md) |
 | Dynamo | `dynamo` | [dynamo.md](dynamo.md) |
+| Vindicta | `hornet` | [hornet.md](hornet.md) |
 
 ## Where the information comes from
 

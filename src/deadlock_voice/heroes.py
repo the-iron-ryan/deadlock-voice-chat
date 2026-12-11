@@ -157,4 +157,16 @@ HEROES: dict[str, dict] = {
         "sentence_pause": 0.34,
         "comma_retries": 2,
     },
+    "hornet": {
+        "name": "Vindicta",
+        # -0.33: "I've been given my chance for revenge. and I won't squander it."
+        "default_reference": "hornet_select_05",
+        # +1.0: "I have no time for your petty squabbles! The little night terror is dead!"
+        "forceful_reference": ["hornet_kill_magician_02", "hornet_kill_familiar_02"],
+        # +1.6: "Let's take out the Test Pilot! Ready to take their heads off!" Her only
+        # loud lines are pings, so that is what her shout is made of.
+        "shouted_reference": ["hornet_ping_attack_deadpack", "hornet_ping_use_ability4_09"],
+        "sentence_pause": 0.39,
+        "comma_retries": 2,
+    },
 }
