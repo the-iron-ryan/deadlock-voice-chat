@@ -56,4 +56,14 @@ HEROES: dict[str, dict] = {
         "name": "Drifter",
         "sentence_pause": 0.45,
     },
+    "deadpack": {
+        "name": "Deadman Danny",
+        # -0.20: "Combat isn't for you Violet consider an internship at Fairfax Industries."
+        "default_reference": "deadpack_kill_artist_02",
+        # +1.03: "At Fairfax Industries we redefine what's safe every day!"
+        "forceful_reference": "deadpack_upgrade_power5_06",
+        # +1.09: "You can hold the future of warfare in your very hands!"
+        "shouted_reference": "deadpack_use_power6_05",
+        "sentence_pause": 0.05,
+    },
 }

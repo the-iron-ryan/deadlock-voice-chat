@@ -321,7 +321,100 @@ refuses weights it cannot find.
 - The SoVITS half still has the old transcripts. Retraining it (about 30
   minutes) would make it consistent with the new labels.
 
-## 8. Open questions
+## 8. More heroes (2026-12-09 to 12-11)
+
+Nine more heroes were trained the way Rat King was (section 7), unattended,
+with one page each in [docs/heroes/](heroes/README.md). Doing it nine times
+showed where the method had been fitted to one voice.
+
+### What had to change
+
+1. **A comma has to be a pause the hero really makes.** The first rule kept a
+   written comma if the hero paused 0.08 s there. Vyper talks through her
+   commas, so her model learned that a comma means nothing: 0.07 s, 16 of 26
+   under a tenth of a second. The rule is now 0.15 s (`SPOKEN_THROUGH`), and
+   her commas came out at 0.18 s with 6 of 28 missed. A threshold fitted to
+   each hero was tried first and was worse: it turned the closure before a
+   "t" or "k" into commas.
+2. **Growled lines have no pitch.** Arousal was the mean of pitch and
+   spectral tilt, and a clip with no measurable pitch got no score. For
+   Drifter, Deadman Danny and Rat King that was 7-8% of clips, and exactly
+   the loudest ones. They are now scored on tilt alone.
+3. **Loud lines are short.** GPT-SoVITS needs a reference of three seconds or
+   more, and most heroes never shout that long. A reference can now be
+   several clips played back to back (`heroes.py` takes a list).
+4. **Each hero has their own pause.** Synthesised sentences are trimmed of
+   their own leading and trailing quiet and joined with a per-hero silence,
+   set so the gap at a full stop matches the hero's real one: 0.05 s inserted
+   for Deadman Danny (whose full stop is 0.22 s), 0.52 s for Drifter (0.78 s).
+5. **References are auditioned, not guessed** (`dlv-eval --audition`). For
+   each of the three levels it synthesises ten takes with each candidate
+   clip and scores how far the result is from the hero's real level, pace
+   and commas, how often it glitches, and how much it still sounds like the
+   hero (speaker similarity). Loud references tend to buy their loudness by
+   drifting off the voice, so similarity is part of the score. The pick is
+   then read against the wiki's description of the character, and changed
+   where a clip that scores nearly as well is more like them.
+6. **Only a hero's own words switch the reference.** A message containing a
+   word from the hero's vocabulary used to switch to a clip with that word in
+   it. "Vocabulary" included contractions ("ain't", "you're") and names the
+   whole cast says, so most messages ignored the tuned references. Now only
+   words at most two heroes say count ("crumbum", "pruno").
+7. **Chat spellings.** "noooo" was read as "no, oh, oh, oh"; stretched
+   letters are cut back to the commonest real word. Laughs ("hahaha", "lol")
+   are recognised as laughs. Stage directions in subtitles (`<laughs>`,
+   `*sigh*`) are no longer spoken, and clips that are only a sound are kept
+   apart (`sounds.jsonl`). Vocabulary the whole game shares, hero names and
+   item names included, is protected from autocorrect for every hero
+   (`data/game_terms.json`).
+8. **Pronunciations were checked against the recordings**, not by reading
+   phonemes: a phoneme recogniser (`scripts/gsv_phones.py`) was run on the
+   clips that contain each out-of-dictionary word. About 100 entries were
+   added to `pronunciations.rep`.
+
+### The night the desktop died
+
+The first unattended run stopped at the fourth hero. The Doorman's SoVITS
+fine-tune at batch 12 filled the 24 GiB card, which also draws the desktop.
+The compositor aborted, the laptop (lid closed, on a dock) went to sleep, and
+the external GPU did not come back on wake. Since then:
+
+- a training process may use at most 75% of the card (`scripts/gsv_site/`),
+  so it fails on its own instead of starving the desktop;
+- `gsv.py` watches free memory and stops the job when under 2 GiB is left;
+- SoVITS trains at batch 8 (about 12 GiB, 30-35 minutes a hero);
+- long jobs run under `systemd-inhibit`, including the lid switch;
+- jobs go through a queue (`scripts/run_queue.sh`), one at a time.
+
+The Doorman was the one to break it because he has what nobody else has:
+the speeches of his ultimate, 94 clips and a quarter of his audio, ten of
+them 20 to 59 seconds long. Nobody else has a clip over 21 seconds. Memory
+in both trainers follows the longest clips in a batch. His GPT half would
+not fit at batch 12 either and was trained at 6.
+
+### Results
+
+`dlv-eval`, 84 takes of 21 sentences per hero. In brackets, the same thing
+measured on the hero's real recordings. Arousal is in standard deviations
+from the hero's own average line.
+
+| Hero | Full stop | Comma | Commas missed | "." | "!" | "!!" | "!" louder | Glitched | Similarity (real / other hero) | Words wrong |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Rat King | 0.60 s (0.59) | 0.24 s (0.12) | 1 of 22 | -0.63 (-0.30) | +1.15 (+0.72) | +2.04 | 24 of 24 | 3 | 0.803 (0.827 / 0.574) | 12% |
+| Vyper | 0.31 s (0.32) | 0.18 s (0.08) | 6 of 28 | -0.60 (-0.53) | +0.92 (+0.98) | +1.61 | 24 of 24 | 1 | 0.746 (0.799 / 0.596) | 11% |
+| Deadman Danny | 0.24 s (0.22) | 0.24 s (0.06) | 4 of 28 | -0.16 (-0.33) | +0.64 (+0.73) | +1.06 | 22 of 24 | 0 | 0.804 (0.863 / 0.545) | 1% |
+
+Rat King was not retrained; his row is the model from section 7 measured
+again with the changes above that apply at synthesis time.
+
+### Tried and dropped
+
+- **Lower sampling temperature for steadier commas.** Drifter's commas are
+  either a clear pause or none. At temperature 0.8 and 0.6 the share that
+  vanished went up, not down (10, 13 and 14 of 28).
+- **A comma threshold per hero** (above).
+
+## 9. Open questions
 
 - **Getting chat text out of the game, and audio back in.** Not researched in
   depth. Existing Deadlock mods (chat translators) use an external companion
