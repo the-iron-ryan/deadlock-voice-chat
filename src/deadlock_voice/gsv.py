@@ -293,29 +293,39 @@ def train(hero: str, sovits_epochs: int = 8, gpt_epochs: int = 15, batch_size: i
     if not (dataset_dir(hero) / "prosody.jsonl").is_file() or not gpt_only:
         prosody.measure(hero)
     prosody.build_labels(hero)
+    out = MODELS_DIR / hero
     if gpt_only:
-        prepare(hero, text_only=True)
-        gpt = train_gpt(hero, gpt_epochs, gpt_batch_size)
-        out = MODELS_DIR / hero
         if not (out / "sovits.pth").is_file():
             raise SystemExit(f"{hero} has no trained SoVITS half yet - train without --gpt-only")
-        shutil.copy2(gpt, out / "gpt.ckpt")
-        print(f"-> {out / 'gpt.ckpt'}")
-        return out
-    prepare(hero)
-    sovits = train_sovits(hero, sovits_epochs, batch_size)
-    gpt = train_gpt(hero, gpt_epochs, gpt_batch_size)
-    return collect_weights(hero, sovits, gpt)
-
-
-def collect_weights(hero: str, sovits: Path, gpt: Path) -> Path:
-    """Copy a trained pair of weights to models/<hero>/, where the chat server looks."""
-    out = MODELS_DIR / hero
-    out.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(sovits, out / "sovits.pth")
+        prepare(hero, text_only=True)
+    else:
+        prepare(hero)
+        sovits = train_sovits(hero, sovits_epochs, batch_size)
+        # Kept at once: if the GPT half then fails, `--gpt-only` can finish
+        # the job without repeating the long half.
+        out.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(sovits, out / "sovits.pth")
+    gpt = _train_gpt_fitting(hero, gpt_epochs, gpt_batch_size)
     shutil.copy2(gpt, out / "gpt.ckpt")
     print(f"-> {out}")
     return out
+
+
+def _train_gpt_fitting(hero: str, epochs: int, batch_size: int) -> Path:
+    """train_gpt, halving the batch when it fails.
+
+    The GPT half's memory grows with the square of the longest clips in a
+    batch. A hero with 20-30 s speeches (The Doorman) does not fit at a batch
+    size that is fine for everyone else.
+    """
+    while True:
+        try:
+            return train_gpt(hero, epochs, batch_size)
+        except subprocess.CalledProcessError:
+            if batch_size <= 3:
+                raise
+            batch_size //= 2
+            print(f"GPT fine-tune failed; trying again at batch size {batch_size}", flush=True)
 
 
 class GsvServer:

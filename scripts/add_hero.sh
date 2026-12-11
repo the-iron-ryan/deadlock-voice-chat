@@ -3,7 +3,8 @@
 #
 #   scripts/add_hero.sh <codename> [--gpt-only] [--check-only]
 #
-#   1. dlv-train                   (retried once with a smaller batch if it fails)
+#   1. dlv-train                   (retried once with a smaller batch if it fails;
+#                                   only the half that failed is redone)
 #   2. dlv-eval --audition --apply (tries reference clips, saves the best)
 #   3. dlv-eval --name auto        (pauses, intensity, similarity, word errors)
 #
@@ -31,8 +32,17 @@ step() {
 case "$mode" in
     --gpt-only) step "gpt_$hero" uv run dlv-train --hero "$hero" --gpt-only ;;
     --check-only) ;;
-    *) step "train_$hero" uv run dlv-train --hero "$hero" \
-           || step "train_${hero}_retry" uv run dlv-train --hero "$hero" --batch-size 6 ;;
+    *)
+        started=$(mktemp)
+        if ! step "train_$hero" uv run dlv-train --hero "$hero"; then
+            if [ "models/$hero/sovits.pth" -nt "$started" ]; then
+                # The long half finished; only the prosody half is missing.
+                step "gpt_$hero" uv run dlv-train --hero "$hero" --gpt-only --gpt-batch-size 6
+            else
+                step "train_${hero}_retry" uv run dlv-train --hero "$hero" --batch-size 6
+            fi
+        fi
+        rm -f "$started" ;;
 esac
 
 if [ -f "models/$hero/sovits.pth" ] && [ -f "models/$hero/gpt.ckpt" ]; then
