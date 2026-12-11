@@ -249,7 +249,7 @@ def _joined_shouts(voice: HeroVoice, measured: dict[str, dict], glitch_rate: flo
     # reference (the output ignores them); two lines of two seconds work.
     short = sorted(
         (c for c in voice._clips.values()
-         if 1.8 <= c["duration_s"] < 3.2 and c["category"] != "ping_2d"
+         if 1.8 <= c["duration_s"] < 3.2 and c["category"] != "ping_2d" and voice.is_dry(c)
          and _usable(c, measured, glitch_rate, min_words=3)),
         key=lambda c: -c["arousal"],
     )

@@ -371,6 +371,17 @@ showed where the method had been fitted to one voice.
    phonemes: a phoneme recogniser (`scripts/gsv_phones.py`) was run on the
    clips that contain each out-of-dictionary word. About 100 entries were
    added to `pronunciations.rep`.
+9. **A recorded laugh.** The Doorman answers Vyper with seven seconds of
+   laughter. A hero can name such a clip (`laugh` in `heroes.py`); it is
+   played, untouched, wherever a message laughs, with the words around it
+   spoken as usual.
+10. **Some lines are recorded with an effect.** The speeches of The Doorman's
+    ultimate echo for about a second; nothing else of his does. Used as a
+    reference such a clip garbled up to seven takes in ten, so a hero can
+    mark them (`effect_clips`) and they are never imitated. They stayed in
+    his training data, and his synthesised speech was measured to be as dry
+    as his dry recordings. Found by measuring how long each clip takes to
+    die away after its last word, per group of lines.
 
 ### The night the desktop died
 
@@ -404,6 +415,7 @@ from the hero's own average line.
 | Vyper | 0.31 s (0.32) | 0.18 s (0.08) | 6 of 28 | -0.60 (-0.53) | +0.92 (+0.98) | +1.61 | 24 of 24 | 1 | 0.746 (0.799 / 0.596) | 11% |
 | Drifter | 0.80 s (0.78) | 0.19 s (0.08) | 10 of 28 | -0.21 (-0.30) | +0.82 (+0.72) | +1.03 | 24 of 24 | 0 | 0.744 (0.802 / 0.612) | 10% |
 | Deadman Danny | 0.24 s (0.22) | 0.24 s (0.06) | 4 of 28 | -0.16 (-0.33) | +0.64 (+0.73) | +1.06 | 22 of 24 | 0 | 0.804 (0.863 / 0.545) | 1% |
+| The Doorman | 0.56 s (0.56) | 0.13 s (0.14) | 6 of 28 | -0.53 (-0.36) | +0.77 (+0.76) | +1.02 | 24 of 24 | 0 | 0.779 (0.825 / 0.589) | 9% |
 
 Rat King was not retrained; his row is the model from section 7 measured
 again with the changes above that apply at synthesis time.

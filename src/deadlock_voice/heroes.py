@@ -12,6 +12,8 @@ Keyed by codename, the name the game files use (`sounds/vo/<codename>/`).
     sentence_pause       seconds of silence inserted between sentences
     laugh                a recorded laugh played when the message laughs
                          ("hahaha", "lol"); without one, laughs are synthesised
+    effect_clips         pieces of clip ids that mark lines recorded with an
+                         effect on the voice (an echo); never used as references
 
 Reference clips are chosen by measured arousal (data/dataset/<hero>/labels.json;
 `dlv-eval --audition` tries the candidates) and then checked with `dlv-eval`.
@@ -71,5 +73,21 @@ HEROES: dict[str, dict] = {
         # +1.09: "You can hold the future of warfare in your very hands!"
         "shouted_reference": "deadpack_use_power6_05",
         "sentence_pause": 0.05,
+    },
+    "doorman": {
+        "name": "The Doorman",
+        # -0.24: "I hate that our employers are pitting us against each other Infernus."
+        "default_reference": "doorman_kill_inferno_04",
+        # +1.21: "The stay would be complementary, please, I insist!"
+        "forceful_reference": "doorman_match_start_doorman_astro_convo01_05",
+        # +1.55: "Don't stop fighting Abrams! You're too predictable Lash!"
+        "shouted_reference": ["doorman_ally_atlas_unkillable_03", "doorman_kill_lash_01"],
+        "sentence_pause": 0.33,
+        # His answer to Vyper's plan to rob the Baroness: seven seconds of
+        # "<scoff that turns into uproarious laughter with sigh on the comedown>".
+        "laugh": "doorman_match_start_doorman_viper_convo01_02",
+        # The speeches of his ultimate echo (a one-second tail; all other
+        # lines are dry).
+        "effect_clips": ["_power4_on_", "_power4_generic_"],
     },
 }

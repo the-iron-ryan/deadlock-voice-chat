@@ -9,6 +9,7 @@ was set up in the mod because of it.
 | Vyper | `viper` | [viper.md](viper.md) |
 | Drifter | `drifter` | [drifter.md](drifter.md) |
 | Deadman Danny | `deadpack` | [deadpack.md](deadpack.md) |
+| The Doorman | `doorman` | [doorman.md](doorman.md) |
 
 ## Where the information comes from
 

@@ -203,11 +203,16 @@ class HeroVoice:
 
         low, high = _REFERENCE_SECONDS
         self._clips = {c["id"]: c for c in clips}
+        # Lines recorded with an effect on the voice (The Doorman's ultimate
+        # speeches echo): given one as a reference the synthesiser imitates
+        # the echo and garbles the words.
+        self._effect_marks = tuple(config.get("effect_clips", ()))
         # Pings are flat by design, so they make poor delivery references.
         # Clips with a laugh or sigh in them say more than their transcript.
         self._references = [
             c for c in clips
-            if low <= c["duration_s"] <= high and c["category"] != "ping_2d" and not c.get("sound")
+            if low <= c["duration_s"] <= high and c["category"] != "ping_2d"
+            and not c.get("sound") and self.is_dry(c)
         ]
         # One reference per intensity level. Without a configured clip, take
         # the candidate whose measured arousal is nearest the level's target.
@@ -229,6 +234,10 @@ class HeroVoice:
             if self._laugh is None:
                 raise ValueError(f"{hero}: laugh clip '{config['laugh']}' is not in the dataset")
         self._laugh_trim: tuple[float, float | None] = config.get("laugh_trim", (0.0, None))
+
+    def is_dry(self, clip: dict) -> bool:
+        """False for a clip recorded with a voice effect (heroes.py `effect_clips`)."""
+        return not any(mark in clip["id"] for mark in self._effect_marks)
 
     def reference(self, named: str | list[str] | tuple[str, ...] | None) -> dict | None:
         """The reference clip a hero's config names: one clip id, or several to be joined.
