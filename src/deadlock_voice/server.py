@@ -19,6 +19,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
+from . import weights
 from .dataset import dataset_dir
 from .gsv import GsvServer
 from .heroes import HEROES
@@ -51,6 +52,10 @@ async def lifespan(app: FastAPI):
     heroes = _available_heroes()
     if not heroes:
         raise SystemExit("No extracted heroes - run `dlv-extract --hero ratking` first")
+    behind = weights.behind(heroes)
+    if behind:
+        print(f"Voices from another release than this version expects ({weights.RELEASE}): "
+              f"{', '.join(HEROES[h]['name'] for h in behind)}. Run `uv run dlv-download`.")
     print("Starting GPT-SoVITS ...")
     gsv.start(heroes[0])
     print("Warming up (first synthesis compiles GPU kernels) ...")

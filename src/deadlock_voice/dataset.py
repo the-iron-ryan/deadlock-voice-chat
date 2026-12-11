@@ -10,7 +10,7 @@ import json
 import re
 from pathlib import Path
 
-from .paths import DATA_DIR
+from .paths import DATA_DIR, MODELS_DIR
 
 # Initialisms the game says letter by letter. Written in capitals they are not
 # shouting, and the TTS front end spells capitalised words out, which is right.
@@ -33,23 +33,35 @@ def load_manifest(hero: str) -> list[dict]:
 
     Each clip also gets `tts_text`, the transcript as the TTS model should see
     it, and `arousal`, how forcefully it is delivered (z-score, or None). Both
-    come from prosody.build_labels when that has been run; otherwise
-    `tts_text` is just the subtitle with its punctuation cleaned up.
+    come from measuring the recordings: prosody.build_labels when the hero
+    was trained here, or else the delivery.json that comes with a downloaded
+    voice (the same measurements, as made where it was trained). With
+    neither, `tts_text` is just the subtitle with its punctuation cleaned up.
     """
     root = dataset_dir(hero)
     manifest = root / "manifest.jsonl"
     if not manifest.is_file():
         raise FileNotFoundError(f"{manifest} missing - run `dlv-extract --hero {hero}` first")
     labels_path = root / "labels.json"
-    labels = json.loads(labels_path.read_text(encoding="utf-8")) if labels_path.is_file() else {}
+    delivery_path = MODELS_DIR / hero / "delivery.json"
+    labels, delivery = {}, {}
+    if labels_path.is_file():
+        labels = json.loads(labels_path.read_text(encoding="utf-8"))
+    elif delivery_path.is_file():
+        delivery = json.loads(delivery_path.read_text(encoding="utf-8"))
     clips = []
     with manifest.open(encoding="utf-8") as f:
         for line in f:
             clip = json.loads(line)
             clip["wav"] = root / clip["wav"]
             label = labels.get(clip["id"], {})
-            clip["tts_text"] = label.get("text") or speakable(clip["text"])
-            clip["arousal"] = label.get("arousal")
+            measured = delivery.get(clip["id"])
+            if measured:
+                clip["tts_text"] = punctuate(speakable(clip["text"]), measured["marks"])
+                clip["arousal"] = measured["arousal"]
+            else:
+                clip["tts_text"] = label.get("text") or speakable(clip["text"])
+                clip["arousal"] = label.get("arousal")
             clips.append(clip)
     return clips
 
@@ -192,3 +204,37 @@ def speakable(text: str) -> str:
     elif shouted and text.endswith("."):
         text = text[:-1] + "!"
     return text
+
+
+_SPOKEN_WORD = re.compile(r"[A-Za-z']+")
+
+# What a delivery mark puts between two words; "=" leaves what is written.
+_BETWEEN = {" ": " ", ",": ", ", ".": ". "}
+
+
+def word_spans(text: str) -> list[tuple[int, int]]:
+    """Where each spoken word of `text` starts and ends."""
+    return [m.span() for m in _SPOKEN_WORD.finditer(text) if m.group().strip("'")]
+
+
+def punctuate(text: str, marks: str | None) -> str:
+    """`text` with its punctuation rewritten to `marks`, one character per word.
+
+    Every character but the last says what follows that word: " " nothing,
+    "," a short pause, "." a long one, "=" whatever is written. The last is
+    how the line ends: "!", "." or "=". This is a clip's measured delivery
+    (prosody.delivery) recorded without its words, which is what lets a
+    published voice say how its training lines were labelled.
+
+    Text whose word count does not match the marks is returned as it is: the
+    line could not be measured, or the subtitle has changed since it was.
+    """
+    spans = word_spans(text)
+    if marks is None or not spans or len(marks) != len(spans):
+        return text
+    out = [text[: spans[0][1]]]
+    for k in range(1, len(spans)):
+        written = text[spans[k - 1][1] : spans[k][0]]
+        out.append(_BETWEEN.get(marks[k - 1], written) + text[spans[k][0] : spans[k][1]])
+    ending = text[spans[-1][1] :].strip() if marks[-1] == "=" else marks[-1]
+    return "".join(out) + (ending or ".")

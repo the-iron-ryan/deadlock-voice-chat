@@ -47,14 +47,17 @@ An NVIDIA card would need a different PyTorch build in the setup script.
 uv sync
 uv run dlv-extract --hero ratking     # voice lines + subtitles out of the game, ~10 s
 scripts/setup_gptsovits.sh            # GPT-SoVITS + PyTorch ROCm + base models, ~16 GB
-uv run dlv-train --hero ratking       # measure delivery, relabel, fine-tune: roughly 45 minutes
+uv run dlv-download --hero ratking    # the published voice, 330 MB ...
+uv run dlv-train --hero ratking       # ... or train it yourself: roughly 45 minutes
 uv run dlv-chat                       # then open http://127.0.0.1:8765
 uv run dlv-eval --name check          # optional: measure pauses, intensity and glitches
 ```
 
-Extracted audio and trained weights are not in the repository, so on a fresh
-clone the extract and train steps are repeated for every hero in `heroes.py`. `--hero` takes the codename the game files use
-(`viper` for Vyper, `priest` for Venator, ...).
+Extracted audio is not in the repository, so on a fresh clone the extract step
+is repeated for every hero in `heroes.py`. Trained weights are not in it
+either: download them (`dlv-download` without `--hero` fetches every hero, see
+[Published voices](#published-voices)) or train your own. `--hero` takes the
+codename the game files use (`viper` for Vyper, `priest` for Venator, ...).
 
 `dlv-chat` works before training too; it then uses the untrained base model
 (the page says so), which copies the timbre of a reference clip but not the
@@ -99,6 +102,58 @@ Training shares the video card with the desktop, so:
   all the video memory, the compositor crashed, and the laptop went to sleep
   for the night with the job half done.
 
+## Published voices
+
+Trained voices are published at
+[huggingface.co/the-iron-ryan/deadlock-voice-chat](https://huggingface.co/the-iron-ryan/deadlock-voice-chat),
+one folder per hero:
+
+| File | What it is |
+|---|---|
+| `gpt.ckpt`, `sovits.pth` | The two halves of the fine-tuned model, 330 MB together |
+| `delivery.json` | How each of the hero's lines was measured to be delivered: for every clip id, one punctuation mark per word and a forcefulness score |
+
+No audio and no line text is published. Reference clips come out of your own
+copy of the game, and `delivery.json` is applied to your own subtitles so that
+they are labelled the way they were where the voice was tuned (43 of the 63
+reference clips in `heroes.py` are labelled differently from their subtitle).
+94 of the 25,631 lines cannot be rebuilt that way and keep their subtitle's
+punctuation: numbers written in digits, and initialisms that are spelled out.
+None of them is a reference clip named in `heroes.py`.
+
+```sh
+uv run dlv-download                 # every hero, 4.9 GB
+uv run dlv-download --hero haze     # one hero; repeat --hero for more
+```
+
+It skips what is up to date, replaces an earlier download, and leaves a voice
+you trained yourself alone unless you pass `--force`. For a hero you have
+trained here, your own `labels.json` is used in place of the downloaded
+`delivery.json`.
+
+### Releases
+
+A release is a git tag on the Hugging Face repository (`v1`, `v2`, ...) and is
+never changed once published. `RELEASE` in `weights.py` names the one the code
+expects. Reference clips and pauses in `heroes.py` are tuned against
+particular weights, so settings and weights are released together, and every
+commit of this repository knows which voices go with it. `dlv-chat` says at
+start-up when a downloaded voice is from another release.
+
+To publish one (needs write access to the Hugging Face repository; log in with
+`hf auth login`):
+
+1. Retrain or add heroes and tune their settings in `heroes.py`.
+2. Raise `RELEASE` in `weights.py`.
+3. `uv run dlv-upload --dry-run` lists what differs from what is published.
+   `uv run dlv-upload -m "Vyper retrained"` uploads those files as one commit
+   and tags it.
+4. Commit `weights.py` and `heroes.py` together and push.
+
+Only `gpt.ckpt`, `sovits.pth` and `delivery.json` of the heroes in `heroes.py`
+are ever uploaded. Old releases stay downloadable (`--release v1`) and count
+toward the repository's storage.
+
 ## What goes where
 
 | Path | Contents |
@@ -112,6 +167,7 @@ Training shares the video card with the desktop, so:
 | `src/deadlock_voice/evaluate.py` | `dlv-eval`: checks the model obeys punctuation; auditions reference clips |
 | `docs/heroes/` | Per hero: who they are (from the Deadlock wiki), how they talk, and what was configured because of it |
 | `src/deadlock_voice/server.py`, `web/` | The chat page and `POST /api/speak` |
+| `src/deadlock_voice/weights.py` | `dlv-download` and `dlv-upload`: published voices as tagged releases on Hugging Face |
 | `src/deadlock_voice/pronunciations.rep` | Phoneme overrides for words the TTS front end gets wrong |
 | `scripts/gsv_g2p.py`, `scripts/gsv_phones.py` | What the front end makes of a word, and what the actors actually say |
 | `scripts/gsv_eval.py`, `scripts/gsv_similarity.py`, `scripts/gsv_prosody.py` | The measurements behind `dlv-eval`: speaker similarity, word errors, timing and pitch |

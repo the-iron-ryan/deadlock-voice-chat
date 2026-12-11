@@ -8,6 +8,7 @@ license-files = ["LICENSE"]
 dependencies = [
     "fastapi>=0.166.0",
     "httpx>=0.29.0",
+    "huggingface-hub>=2.7.0",
     "pyyaml>=6",
     "symspellpy>=6.10.2",
     "uvicorn>=0.56.0",
@@ -18,6 +19,8 @@ dlv-extract = "deadlock_voice.extract:main"
 dlv-train = "deadlock_voice.gsv:main"
 dlv-chat = "deadlock_voice.server:main"
 dlv-eval = "deadlock_voice.evaluate:main"
+dlv-download = "deadlock_voice.weights:download_main"
+dlv-upload = "deadlock_voice.weights:upload_main"
 
 # PyTorch and GPT-SoVITS are deliberately not declared here. They live in
 # their own environment (scripts/setup_gptsovits.sh) and this project drives

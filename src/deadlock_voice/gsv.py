@@ -20,11 +20,10 @@ import httpx
 import yaml
 
 from .dataset import dataset_dir, is_holdout, load_manifest
-from .paths import PROJECT_ROOT, TOOLS_DIR
+from .paths import MODELS_DIR, PROJECT_ROOT, TOOLS_DIR
 
 GSV_DIR = TOOLS_DIR / "GPT-SoVITS"
 GSV_PYTHON = TOOLS_DIR / "gsv-venv" / "bin" / "python"
-MODELS_DIR = PROJECT_ROOT / "models"
 
 VERSION = "v2ProPlus"
 # Half-precision convolutions segfault inside MIOpen on this stack (torch 2.8,

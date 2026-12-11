@@ -20,10 +20,9 @@ from __future__ import annotations
 
 import json
 import math
-import re
 import statistics
 
-from .dataset import dataset_dir
+from .dataset import dataset_dir, load_manifest, punctuate, speakable, word_spans
 
 # Seconds of silence between two words. From Rat King's measured
 # distributions: unpunctuated gaps are under 0.16 s nine times in ten; sentence
@@ -43,8 +42,6 @@ LONG_PAUSE = 0.45  # silence this long is a full stop, whatever was written
 # below CALM it gets ".", and in between the subtitle's own mark stands.
 FORCEFUL = 0.5
 CALM = 0.0
-
-_WORD = re.compile(r"[A-Za-z']+")
 
 
 def measure(hero: str) -> None:
@@ -108,7 +105,7 @@ def arousal_scale(items: list[dict]):
 def word_gaps(item: dict) -> list[tuple[str, float]]:
     """[(text between two words, seconds of silence between them)] for an aligned item."""
     text = item["norm_text"]
-    spans = [m.span() for m in _WORD.finditer(text) if m.group().strip("'")]
+    spans = word_spans(text)
     words = item["words"]
     if len(spans) != len(words):
         return []
@@ -118,35 +115,45 @@ def word_gaps(item: dict) -> list[tuple[str, float]]:
     ]
 
 
-def relabel(item: dict, arousal: float | None) -> str:
-    """The clip's normalised text with punctuation rewritten to match its delivery."""
+def delivery(item: dict, arousal: float | None) -> str | None:
+    """How a clip is delivered, as marks for dataset.punctuate: one per word.
+
+    None when the alignment and the text disagree; the line is then left as
+    written.
+    """
     text = item["norm_text"]
-    spans = [m.span() for m in _WORD.finditer(text) if m.group().strip("'")]
+    spans = word_spans(text)
     words = item["words"]
     if len(spans) != len(words) or not spans:
-        return text  # alignment and text disagree: leave the line as written
+        return None
 
-    out = [text[: spans[0][1]]]
+    marks = []
     for k in range(1, len(spans)):
         between = text[spans[k - 1][1] : spans[k][0]]
         gap = words[k]["start"] - words[k - 1]["end"]
-        if not any(mark in between for mark in ".!?"):
+        mark = "="
+        if not any(stop in between for stop in ".!?"):
             if gap >= LONG_PAUSE:
-                between = ". "
+                mark = "."
             elif "," in between:
                 if gap < SPOKEN_THROUGH:
-                    between = " "
+                    mark = " "
             elif gap >= SHORT_PAUSE:
-                between = ", "
-        out.append(between + text[spans[k][0] : spans[k][1]])
+                mark = ","
+        marks.append(mark)
 
-    ending = text[spans[-1][1] :].strip()
-    if "?" not in ending and arousal is not None:
+    ending = "="
+    if "?" not in text[spans[-1][1] :] and arousal is not None:
         if arousal >= FORCEFUL:
             ending = "!"
         elif arousal <= CALM:
             ending = "."
-    return "".join(out) + (ending or ".")
+    return "".join(marks) + ending
+
+
+def relabel(item: dict, arousal: float | None) -> str:
+    """The clip's normalised text with punctuation rewritten to match its delivery."""
+    return punctuate(item["norm_text"], delivery(item, arousal))
 
 
 def build_labels(hero: str) -> dict[str, dict]:
@@ -158,6 +165,79 @@ def build_labels(hero: str) -> dict[str, dict]:
         json.dumps(labels, ensure_ascii=False, indent=1), encoding="utf-8"
     )
     return labels
+
+
+_MARK_FOR = {" ": " ", ", ": ",", ". ": "."}
+
+
+def marks_between(plain: str, labelled: str) -> str | None:
+    """The marks with which dataset.punctuate turns `plain` into `labelled`.
+
+    None when the two differ by more than punctuate can write.
+    """
+    spans, new = word_spans(plain), word_spans(labelled)
+    if not spans or len(spans) != len(new):
+        return None
+    marks = []
+    for k in range(1, len(spans)):
+        written = plain[spans[k - 1][1] : spans[k][0]]
+        wanted = labelled[new[k - 1][1] : new[k][0]]
+        marks.append("=" if wanted == written else _MARK_FOR.get(wanted, "#"))
+    ending = labelled[new[-1][1] :]
+    kept = plain[spans[-1][1] :].strip() or "."
+    marks.append("=" if ending == kept else ending if ending in ("!", ".") else "#")
+    return "".join(marks) if punctuate(plain, "".join(marks)) == labelled else None
+
+
+def written_marks(written: str, normalised: str, marks: str | None) -> str | None:
+    """`marks` for a line's `normalised` text, regrouped onto the words as `written`.
+
+    The TTS front end's normaliser splits some written words in two
+    ("McGinnis" becomes "Mc Ginnis"). A mark inside such a word has nowhere
+    to go and is dropped. None when the two texts do not spell the same
+    letters (a number written in digits): the line then stays as written.
+    """
+    spoken = [normalised[a:b] for a, b in word_spans(normalised)]
+    if marks is None or len(marks) != len(spoken):
+        return None
+    out, k = [], 0
+    for a, b in word_spans(written):
+        want, have = _letters(written[a:b]), ""
+        while len(have) < len(want) and k < len(spoken):
+            have += _letters(spoken[k])
+            k += 1
+        if have != want:
+            return None
+        out.append(marks[k - 1])
+    return "".join(out) if out and k == len(spoken) else None
+
+
+def _letters(word: str) -> str:
+    return word.replace("'", "").lower()
+
+
+def build_delivery(hero: str) -> dict[str, dict]:
+    """{clip id: {marks, arousal}}: the hero's labels without their words.
+
+    This is what a voice is published with (see weights.py). Someone who has
+    the game's subtitles gets the labels back with dataset.punctuate; nobody
+    else gets any text. It is read off labels.json, the labels the model was
+    trained on, and not measured again: those are what the hero's settings
+    were tuned against, and the thresholds have moved since the first heroes.
+    """
+    labels = json.loads((dataset_dir(hero) / "labels.json").read_text(encoding="utf-8"))
+    normalised = {i["id"]: i["norm_text"] for i in load_measurements(hero)}
+    built = {}
+    for clip in load_manifest(hero):
+        label = labels.get(clip["id"])
+        if label is None:
+            continue
+        marks = None
+        if clip["id"] in normalised:
+            norm = normalised[clip["id"]]
+            marks = written_marks(speakable(clip["text"]), norm, marks_between(norm, label["text"]))
+        built[clip["id"]] = {"marks": marks, "arousal": label["arousal"]}
+    return built
 
 
 def fastest_stretch(item: dict) -> float:
