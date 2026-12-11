@@ -14,7 +14,14 @@ from .paths import DATA_DIR
 
 # Initialisms the game says letter by letter. Written in capitals they are not
 # shouting, and the TTS front end spells capitalised words out, which is right.
-INITIALISMS = {"OSIC"}
+# The short ones are listed because they are also ordinary words ("us", "id").
+INITIALISMS = {"OSIC", "US", "ID", "PC", "LA"}
+
+# A short word in capitals is taken for an ordinary word stressed ("NO",
+# "morality IS subjective") when it is at least this common in English;
+# rarer ones ("EPA", "PO", "ETS") are initialisms and stay.
+_COMMON_WORD = 40_000_000
+_CAPITAL_WORD = re.compile(r"[A-Z][A-Z']*")
 
 
 def dataset_dir(hero: str) -> Path:
@@ -120,6 +127,16 @@ def unstretch(word: str) -> str:
     return max(options, key=lambda option: frequency.get(option.lower(), 0))
 
 
+def _is_initialism(word: str) -> bool:
+    """("OSIC's" arrives as "OSIC'": the possessive s is lower case.)"""
+    return word.strip("'") in INITIALISMS
+
+
+def _is_common(word: str) -> bool:
+    """A real word of two or three letters; one letter is "I" or "A" starting a sentence."""
+    return len(word) > 1 and _word_frequency().get(word.lower(), 0) >= _COMMON_WORD
+
+
 def is_holdout(clip_id: str) -> bool:
     """True for the ~2.5% of clips kept out of training, for judging the model.
 
@@ -149,17 +166,23 @@ def speakable(text: str) -> str:
     shouted = False
     letters = [c for c in text if c.isalpha()]
     if len(letters) > 1 and all(c.isupper() for c in letters):
-        text, shouted = text.capitalize(), True
+        text = re.sub(_CAPITAL_WORD, lambda w: w.group() if _is_initialism(w.group()) else w.group().lower(), text)
+        text, shouted = text[:1].upper() + text[1:], True
     else:
-        # A lone short capital word is usually a real initialism ("EPA", "TJ")
-        # and stays. Shouting is a long capital word or a run of capital words.
+        # Capitals inside an ordinary sentence. A long capital word or a run
+        # of them is shouting. A lone short one is either a common word
+        # stressed ("I said NO"), which is said as the word, or an initialism
+        # ("EPA", "TJ"), which stays and is spelled out.
         def lower(match: re.Match[str]) -> str:
             nonlocal shouted
-            # ("OSIC's" matches as "OSIC'": the possessive s is lower case.)
-            if sum(c.isalpha() for c in match.group()) < 4 or match.group().strip("'") in INITIALISMS:
-                return match.group()
-            shouted = True
-            return match.group().lower()
+            words = [w.strip("'") for w in _CAPITAL_WORD.findall(match.group())]
+            sayable = [w for w in words if not _is_initialism(w) and (len(w) >= 4 or _is_common(w))]
+            if sum(len(w) for w in sayable) >= 4:
+                shouted = True
+            return _CAPITAL_WORD.sub(
+                lambda w: w.group().lower() if w.group().strip("'") in sayable else w.group(),
+                match.group(),
+            )
 
         text = re.sub(r"\b[A-Z][A-Z']*(?:[\s,]+[A-Z][A-Z']*)*\b", lower, text)
 
