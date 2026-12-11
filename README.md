@@ -23,7 +23,44 @@ _To fill in._
 
 ## Usage
 
-_To fill in: starting it, picking a hero, what punctuation does._
+For now the mod runs outside the game, as a chat page in your browser.
+
+Before the first launch, each hero you want to speak as needs their voice
+lines extracted from your copy of Deadlock, and GPT-SoVITS has to be
+installed. Both are covered under [Setup](docs/development.md#setup) in the
+developer guide.
+
+Start it from the repository folder:
+
+```sh
+uv run dlv-chat
+```
+
+Wait until the terminal prints `Ready.`, then open <http://127.0.0.1:8765>.
+
+1. Pick a hero under **Chatting as**. Only heroes whose voice lines you have
+   extracted are listed.
+2. Type a message (up to 300 characters) and press Enter or click **Speak**.
+3. It plays as soon as it is ready. **Play again** repeats it.
+
+Under each message the page shows what was spoken, if shorthand or spelling
+was corrected, and whether you heard a synthesised voice or the hero's
+original recording (used when the message is a line they say in the game).
+
+If a hero has not been trained yet, the page says "Not fine-tuned yet" and
+uses the base model, which copies the sound of the voice but not the accent.
+
+Punctuation controls the delivery:
+
+| You type | You get |
+|---|---|
+| `,` | a short pause |
+| `.` or `...` | a sentence pause |
+| `!` | a raised voice |
+| `!!` or ALL CAPS | a full shout |
+
+To stop it, press Ctrl+C in the terminal. To use another port, run
+`uv run dlv-chat --port 9000`.
 
 ## Voice models
 
@@ -45,4 +82,4 @@ _To fill in: not affiliated with Valve; no game audio is included; voice actor c
 
 ## License
 
-_To fill in._
+[MIT](LICENSE), for the code in this repository.
