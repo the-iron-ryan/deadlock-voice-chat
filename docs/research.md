@@ -382,6 +382,12 @@ showed where the method had been fitted to one voice.
     his training data, and his synthesised speech was measured to be as dry
     as his dry recordings. Found by measuring how long each clip takes to
     die away after its last word, per group of lines.
+11. **A voice that always echoes.** Every line of Rem's rings for about a
+    second. The model learns the echo, which is right, but joining
+    sentences with silence between them is wrong for him: in his recordings
+    the next sentence starts while the last is still dying away. Heroes
+    marked `echo` have their pause counted from where the speech stops,
+    with the next sentence mixed in over the tail (docs/heroes/familiar.md).
 
 ### The night the desktop died
 
@@ -418,6 +424,7 @@ from the hero's own average line.
 | The Doorman | 0.56 s (0.56) | 0.13 s (0.14) | 6 of 28 | -0.53 (-0.36) | +0.77 (+0.76) | +1.02 | 24 of 24 | 0 | 0.779 (0.825 / 0.589) | 9% |
 | Venator | 0.69 s (0.69) | 0.30 s (0.06) | 6 of 28 | -0.58 (-0.26) | +1.01 (+0.80) | +1.92 | 23 of 24 | 1 | 0.750 (0.777 / 0.635) | 4% |
 | Viscous | 0.70 s (0.70) | 0.15 s (0.12) | 6 of 28 | -0.29 (-0.31) | +0.98 (+0.75) | +1.39 | 24 of 24 | 0 | 0.759 (0.816 / 0.480) | 4% |
+| Rem | 0.44 s (0.44) | 0.30 s (0.08) | 4 of 28 | -0.44 (-0.33) | +0.83 (+0.71) | +1.57 | 24 of 24 | 0 | 0.715 (0.810 / 0.424) | 10% |
 
 Rat King was not retrained; his row is the model from section 7 measured
 again with the changes above that apply at synthesis time.

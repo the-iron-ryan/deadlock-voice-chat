@@ -122,21 +122,61 @@ def trim_silence(wav: bytes, keep_seconds: float = _EDGE_SECONDS) -> bytes:
     return out.getvalue()
 
 
-def join_wavs(parts: list[bytes], pause_seconds: float) -> bytes:
-    """Concatenate wav files of one format, with silence between them."""
+def _speech_end(samples: array, rate: int) -> int:
+    """Index just past the last 10 ms of `samples` within 20 dB of their peak.
+
+    Where the last word ends, near enough, when what follows it is an echo
+    dying away.
+    """
+    step = rate // 100
+    threshold = max(max(samples, default=0), -min(samples, default=0)) / 10
+    for i in range(len(samples) - len(samples) % step - step, -1, -step):
+        if max(samples[i : i + step]) > threshold or -min(samples[i : i + step]) > threshold:
+            return i + step
+    return len(samples)
+
+
+def join_wavs(parts: list[bytes], pause_seconds: float, ringing: bool = False) -> bytes:
+    """Join wav files of one format with `pause_seconds` of silence between them.
+
+    `ringing` is for a voice recorded with an echo (Rem). His sentences end
+    in up to a second of echo, of very uneven length, and in his recordings
+    the next sentence starts while it is still dying away. So the pause is
+    counted from where the speech itself ends (see `_speech_end`), and the
+    next part is mixed in over the tail.
+    """
     if len(parts) == 1:
         return parts[0]
+    with wave.open(io.BytesIO(parts[0]), "rb") as w:
+        params = w.getparams()
+    ringing = ringing and params.sampwidth == 2 and params.nchannels == 1
+    gap = int(pause_seconds * params.framerate) * params.nchannels
+    joined = array("h") if params.sampwidth == 2 else bytearray()
+    speech_end = 0  # in `joined`, where the latest part's speech stops
+    for n, part in enumerate(parts):
+        with wave.open(io.BytesIO(part), "rb") as w:
+            frames = w.readframes(w.getnframes())
+        if params.sampwidth != 2:
+            joined += (bytes(gap * params.sampwidth) if n else b"") + frames
+            continue
+        samples = array("h", frames)
+        start = len(joined) + gap if n else 0
+        if n and ringing:
+            start = speech_end + gap
+        if start > len(joined):
+            joined.extend(array("h", bytes((start - len(joined)) * 2)))
+        mixed = min(len(joined) - start, len(samples))
+        for i in range(mixed):
+            joined[start + i] = max(-32768, min(32767, joined[start + i] + samples[i]))
+        joined.extend(samples[mixed:])
+        if ringing:
+            speech_end = start + _speech_end(samples, params.framerate)
     out = io.BytesIO()
-    with wave.open(out, "wb") as joined:
-        for n, part in enumerate(parts):
-            with wave.open(io.BytesIO(part), "rb") as w:
-                if n == 0:
-                    joined.setparams(w.getparams())
-                else:
-                    frame_bytes = joined.getsampwidth() * joined.getnchannels()
-                    silence = int(pause_seconds * joined.getframerate())
-                    joined.writeframes(bytes(silence * frame_bytes))
-                joined.writeframes(w.readframes(w.getnframes()))
+    with wave.open(out, "wb") as w:
+        w.setnchannels(params.nchannels)
+        w.setsampwidth(params.sampwidth)
+        w.setframerate(params.framerate)
+        w.writeframes(joined.tobytes() if params.sampwidth == 2 else bytes(joined))
     return out.getvalue()
 
 
@@ -223,6 +263,8 @@ class HeroVoice:
         ]
         self.default_reference = self.level_references[0]
         self.sentence_pause = config.get("sentence_pause", _SENTENCE_PAUSE_SECONDS)
+        # A voice recorded with an echo: sentences are joined over the tail.
+        self._echo = bool(config.get("echo"))
 
         # A recorded laugh, if the hero has one configured: a wordless clip
         # from sounds.jsonl, optionally trimmed to (start, end) seconds.
@@ -349,7 +391,7 @@ class HeroVoice:
             clip = self.pick_reference(sentence, level)
             clips.append(clip)
             parts.append(trim_silence(self._synthesise(sentence, clip["wav"], clip["tts_text"], seed)))
-        return join_wavs(parts, self.sentence_pause), clips
+        return join_wavs(parts, self.sentence_pause, ringing=self._echo), clips
 
     def pick_reference(self, sentence: str, level: int = 0) -> dict:
         """The clip whose delivery the synthesis should imitate.

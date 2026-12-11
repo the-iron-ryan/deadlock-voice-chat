@@ -10,6 +10,10 @@ Keyed by codename, the name the game files use (`sounds/vo/<codename>/`).
                          are played back to back as one reference: several
                          short shouts make one that is long enough to use)
     sentence_pause       seconds of silence inserted between sentences
+    echo                 True for a voice recorded with an echo on every line
+                         (Rem): sentence_pause is then counted from where the
+                         last word ends, and the next sentence starts while
+                         the echo is still dying away, as in the recordings
     laugh                a recorded laugh played when the message laughs
                          ("hahaha", "lol"); without one, laughs are synthesised
     effect_clips         pieces of clip ids that mark lines recorded with an
@@ -109,5 +113,17 @@ HEROES: dict[str, dict] = {
         # +1.8: "I stopped Geist! They stopped Shiv!"
         "shouted_reference": ["viscous_kill_ghost_03", "viscous_ally_shiv_killed_in_lane_01"],
         "sentence_pause": 0.31,
+    },
+    "familiar": {
+        "name": "Rem",
+        # -0.30: "My friend once told me, that magicians are jerks because they lie for money."
+        "default_reference": "familiar_kill_magician_02",
+        # +1.6: "Don't pick on me! I hug you!"
+        "forceful_reference": ["familiar_use_power1_01", "familiar_use_power2_05"],
+        # +0.93: "Do the trick where you die again!"
+        "shouted_reference": "familiar_kill_magician_04",
+        # Every line of his echoes for about a second.
+        "echo": True,
+        "sentence_pause": 0.18,
     },
 }
