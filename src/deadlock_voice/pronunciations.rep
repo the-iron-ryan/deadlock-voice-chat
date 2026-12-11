@@ -157,3 +157,49 @@ WIFE'LL W AY1 F AH0 L
 WONDEROUS W AH1 N D R AH0 S
 WOULDN'T'VE W UH1 D AH0 N T AH0 V
 WREATHED R IY1 DH D
+
+# Vindicta, Haze, Mina, Wraith, Lash. Names and odd words were checked against
+# the recordings (scripts/gsv_phones.py).
+# Mina's ultimate, "Nox Nostra"; the front end spelled it N-O-X.
+NOX N AA1 K S
+# The vampires' hunt decree: "VEN-er-ee", not "vener-Y".
+VENERY V EH1 N ER0 IY0
+# A character in Paige's books (Haze): "SEF-rin".
+SEPHREN S EH1 F R IH0 N
+# Vindicta says it as "naivete".
+NAIVETY N AY0 IY1 V AH0 T EY2
+# Haze: "KREE-tins".
+CRETINS K R IY1 T AH0 N Z
+EASTSIDE IY1 S T S AY2 D
+SUCCUBUS S AH1 K Y AH0 B AH0 S
+KONICHIWA K OW0 N IY1 CH IY0 W AA0
+# Lash, landing a punch: "bohsh".
+BOUSH B OW1 SH
+REJUVE R IH0 JH UW1 V
+MOLEMEN M OW1 L M EH2 N
+SWORDSMAN S AO1 R D Z M AH0 N
+FASHIONISTA F AE2 SH AH0 N IY1 S T AH0
+PHOTOSHOOT F OW1 T OW0 SH UW2 T
+PROTEGEE P R OW1 T AH0 ZH EY2
+PROVOCATEURS P R OW0 V AA2 K AH0 T ER1 Z
+PUSHOVERS P UH1 SH OW2 V ER0 Z
+HAYSEED HH EY1 S IY2 D
+INCENTIVIZE IH0 N S EH1 N T IH0 V AY2 Z
+UNINTELLIGENT AH2 N IH0 N T EH1 L AH0 JH AH0 N T
+UNHAND AH0 N HH AE1 N D
+MARTYRING M AA1 R T ER0 IH0 NG
+# Run-together and cut-off words, and one subtitle typo ("godforskaken").
+OUGHTTA AO1 T AH0
+FIGHT'LL F AY1 T AH0 L
+GODFORSKAKEN G AA1 D F ER0 S EY2 K AH0 N
+FORTU F AO1 R CH AH0
+# "Bu-bye."
+BU B AH0
+# Interjections the front end would spell out.
+OO UW1
+EEH EH1
+EUCH AH1 HH
+PFF P F
+URHG ER1 G
+# Mina, hooked by Bebop: "What-HAAH!"
+WHATHHAAH W AH1 T HH AA1
