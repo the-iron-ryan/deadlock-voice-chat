@@ -52,7 +52,7 @@ Words that needed a pronunciation fixed for her lines: `whatcha`, `whydidja`,
 | Ordinary sentences | `viper_match_start_fencer_viper_convo02_01`: "Well isn't this the beginning of a story book romance. A lady, down on her luck, meets a handsome prince." | Her usual register: teasing, flirting, working an angle. Six seconds with a full stop and two commas in it, so the model hears how she paces a sentence. |
 | `!` | `viper_happy_02`: "Everything's comin' up V!" | Her own pleased-with-herself exclamation; lands almost exactly on the arousal of her real "!" lines. |
 | `!!` / ALL CAPS | `viper_kill_werewolf_05` + `viper_near_miss_02`, joined: "That lady needs to get off my ass! Come back any time pal!" | Her shouts are too short to be a reference alone (GPT-SoVITS needs three seconds). Two joined raised the shout from +1.41 (best single clip) to about +1.6. |
-| Pause between sentences | 0.20 s | Matches her own short full stop. |
+| Pause between sentences | 0.10 s inserted | With the sentences' own edges this gives 0.31 s between words; her own full stop is 0.32 s. |
 
 ## Measured result
 
@@ -78,7 +78,7 @@ model copied her habit of not pausing at them: 0.07 s, with 16 of 26 under a
 tenth of a second, so typing a comma did nothing. Her transcripts were
 relabelled so that a comma is only written where she pauses for at least
 0.15 s, and the prosody half retrained. A quarter of commas are still
-swallowed, mostly in lists of names.
+swallowed, five of the seven in the list "Billy, Haze, Abrams,".
 
 ## Not verified
 
