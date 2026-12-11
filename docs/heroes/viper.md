@@ -62,23 +62,23 @@ measurements on her real recordings:
 | | Synthesised | Real recordings |
 |---|---|---|
 | Silence where nothing is written | 0.04 s | 0.04 s |
-| Silence at a comma | 0.15 s | 0.08 s |
+| Silence at a comma | 0.18 s | 0.08 s |
 | Silence at a full stop | 0.31 s | 0.32 s |
-| Commas that came out under 0.1 s | 7 of 28 | |
-| Arousal of "." lines | -0.60 | -0.54 |
-| Arousal of "!" lines | +0.92 | +0.99 |
+| Commas that came out under 0.1 s | 6 of 28 | |
+| Arousal of "." lines | -0.60 | -0.53 |
+| Arousal of "!" lines | +0.92 | +0.98 |
 | Arousal of "!!" / CAPS lines | +1.61 | +1.97 (her most forceful) |
 | "!" more forceful than the same words with "." | 24 of 24 pairs | |
 | Glitched takes | 1 of 84 | |
-| Speaker similarity | 0.745 | 0.799 (Rat King scores 0.596 against her) |
+| Speaker similarity | 0.746 | 0.799 (Rat King scores 0.596 against her) |
 | Words a speech recogniser got wrong | 11% | |
 
 Her commas are deliberately longer than in the recordings. Left alone, the
 model copied her habit of not pausing at them: 0.07 s, with 16 of 26 under a
 tenth of a second, so typing a comma did nothing. Her transcripts were
 relabelled so that a comma is only written where she pauses for at least
-0.15 s, and the prosody half retrained. A quarter of commas are still
-swallowed, five of the seven in the list "Billy, Haze, Abrams,".
+0.15 s, and the prosody half retrained. A fifth of commas are still
+swallowed, five of the six in the list "Billy, Haze, Abrams,".
 
 ## Not verified
 
