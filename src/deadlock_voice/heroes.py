@@ -169,4 +169,15 @@ HEROES: dict[str, dict] = {
         "sentence_pause": 0.39,
         "comma_retries": 2,
     },
+    "haze": {
+        "name": "Haze",
+        # -0.04: "This mission will be over soon."
+        "default_reference": "haze_happy_09",
+        # +1.45: "Geist and her shackled specter will be back!"
+        "forceful_reference": "haze_kill_ghost_02",
+        # +2.40: "I'll show you what power really looks like!"
+        "shouted_reference": "haze_killstreak_mid_02",
+        "sentence_pause": 0.24,
+        "comma_retries": 2,
+    },
 }

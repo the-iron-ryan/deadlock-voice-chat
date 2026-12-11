@@ -445,6 +445,7 @@ from the hero's own average line.
 | Lady Geist | 0.72 s (0.72) | 0.23 s (0.08) | 4 of 28 | -0.29 (-0.39) | +0.86 (+1.00) | +1.20 | 24 of 24 | 0 | 0.758 (0.842 / 0.622) | 2% |
 | Dynamo | 0.56 s (0.56) | 0.22 s (0.06) | 7 of 28 | -0.17 (-0.29) | +1.47 (+1.09) | +1.79 | 24 of 24 | 0 | 0.722 (0.787 / 0.583) | 8% |
 | Vindicta | 0.75 s (0.74) | 0.33 s (0.06) | 5 of 28 | -0.66 (-0.49) | +0.62 (+0.79) | +0.93 | 24 of 24 | 0 | 0.714 (0.812 / 0.460) | 4% |
+| Haze | 0.58 s (0.58) | 0.25 s (0.12) | 0 of 28 | -0.04 (-0.21) | +1.07 (+1.04) | +1.85 | 22 of 24 | 0 | 0.760 (0.862 / 0.479) | 6% |
 
 Rat King was not retrained; his row is the model from section 7 measured
 again with the changes above that apply at synthesis time.
@@ -468,6 +469,7 @@ synthesised on average with retries on:
 | Lady Geist | 7 | 4 | 2.1 | yes |
 | Dynamo | 14 | 7 | 2.3 | yes |
 | Vindicta | 10 | 5 | 2.2 | yes |
+| Haze | 4 | 0 | 1.8 | yes |
 
 Retries roughly double the time a sentence with a comma takes (a sentence
 without one is unaffected). They are on wherever they removed two or more
