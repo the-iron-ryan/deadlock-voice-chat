@@ -191,4 +191,15 @@ HEROES: dict[str, dict] = {
         "sentence_pause": 0.23,
         "comma_retries": 2,
     },
+    "lash": {
+        "name": "Lash",
+        # -0.10: "The Lash had to make an exception to his don't punch old people rule."
+        "default_reference": "lash_kill_orion_02",
+        # +0.94: "Time. to make a grand entrance!"
+        "forceful_reference": "lash_leave_base_03",
+        # +1.6: "They're really about to hate me! I'll drain their life!"
+        "shouted_reference": ["lash_use_curse_03", "lash_use_vampiric_burst_02"],
+        "sentence_pause": 0.36,
+        "comma_retries": 2,
+    },
 }

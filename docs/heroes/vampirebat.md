@@ -47,7 +47,7 @@ subtitled `WhatHHAAh!`.
 
 | Setting | Clip | Why |
 |---|---|---|
-| Ordinary sentences | `vampirebat_ally_synth_pass_on_zipline_01`: "Stupid Arin with their stupid scarf and their stupid case and their stupid family" | Petty, bored and fast: her in one breath, with her favourite word four times. Also the best measured of the calm clips: her pace (17.6 letters per second against 17.0), a real comma pause, no glitches, and the top voice match (0.78; her real clips score 0.78 against each other). |
+| Ordinary sentences | `vampirebat_ally_synth_pass_on_zipline_01`: "Stupid Arin with their stupid scarf and their stupid case and their stupid family" | Petty, bored and fast: her in one breath, with her favourite word four times. Also the best measured of the calm clips: her pace (17.6 letters per second against 17.0), a real comma pause, no glitches, and as good a voice match as any (0.78; her real clips score 0.78 against each other). |
 | `!` | `vampirebat_ally_ghost_see_big_swap_01` + `vampirebat_desperation_power4_01`, joined: "Lady Geist is amazing. You missed your chance to kill me..." | Gushing, then gloating. The audition wanted her loudest pair here as well, which left "!!" no louder than "!" (+1.25 against +1.21) and ran through commas in exclaimed sentences. |
 | `!!` / ALL CAPS | `vampirebat_desperation_power4_04` + `vampirebat_enemy_atlas_unkillable_03`, joined: "Die, die, DIE! Help me kill this stupid Detective." | Her loudest lines. |
 | Pause between sentences | 0.23 s inserted | Gives 0.43 s between sentences; her own full stop is 0.44 s. |
