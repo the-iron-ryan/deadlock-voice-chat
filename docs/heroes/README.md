@@ -6,6 +6,7 @@ was set up in the mod because of it.
 | Hero | Codename | Page |
 |---|---|---|
 | Rat King | `ratking` | [research.md, section 7](../research.md) (the first hero; the method was worked out on him) |
+| Vyper | `viper` | [viper.md](viper.md) |
 
 ## Where the information comes from
 
