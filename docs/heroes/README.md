@@ -13,6 +13,7 @@ was set up in the mod because of it.
 | Venator | `priest` | [priest.md](priest.md) |
 | Viscous | `viscous` | [viscous.md](viscous.md) |
 | Rem | `familiar` | [familiar.md](familiar.md) |
+| Lady Geist | `ghost` | [ghost.md](ghost.md) |
 
 ## Where the information comes from
 

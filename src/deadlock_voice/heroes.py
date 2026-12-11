@@ -130,4 +130,15 @@ HEROES: dict[str, dict] = {
         "echo": True,
         "sentence_pause": 0.18,
     },
+    "ghost": {
+        "name": "Lady Geist",
+        # -0.54: "Find dignity, and a halfway decent tailor."
+        "default_reference": "ghost_match_start_dynamo_ghost_convo01_05",
+        # +0.98: "Look out for the damn owl! That brat tried to stab me!"
+        "forceful_reference": ["ghost_enemy_orion_see_missile_01", "ghost_kill_fencer_05"],
+        # +1.27: "Fighting for them. after everything I've done for you!"
+        "shouted_reference": "ghost_kill_kelvin_05",
+        "sentence_pause": 0.48,
+        "comma_retries": 2,
+    },
 }
