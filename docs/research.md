@@ -447,6 +447,7 @@ from the hero's own average line.
 | Vindicta | 0.75 s (0.74) | 0.33 s (0.06) | 5 of 28 | -0.66 (-0.49) | +0.62 (+0.79) | +0.93 | 24 of 24 | 0 | 0.714 (0.812 / 0.460) | 4% |
 | Haze | 0.58 s (0.58) | 0.25 s (0.12) | 0 of 28 | -0.04 (-0.21) | +1.07 (+1.04) | +1.85 | 22 of 24 | 0 | 0.760 (0.862 / 0.479) | 6% |
 | Mina | 0.43 s (0.44) | 0.24 s (0.08) | 3 of 28 | -0.23 (-0.43) | +0.76 (+0.99) | +1.25 | 23 of 24 | 1 | 0.733 (0.780 / 0.532) | 13% |
+| Wraith | 0.52 s (0.52) | 0.24 s (0.06) | 7 of 28 | -0.56 (-0.38) | +1.01 (+0.78) | +1.78 | 24 of 24 | 0 | 0.764 (0.805 / 0.527) | 5% |
 | Lash | 0.66 s (0.66) | 0.36 s (0.12) | 1 of 28 | -0.10 (-0.25) | +0.98 (+0.74) | +1.30 | 24 of 24 | 0 | 0.767 (0.812 / 0.665) | 4% |
 
 Rat King was not retrained; his row is the model from section 7 measured
@@ -473,6 +474,7 @@ synthesised on average with retries on:
 | Vindicta | 10 | 5 | 2.2 | yes |
 | Haze | 4 | 0 | 1.8 | yes |
 | Mina | 5 | 3 | 1.4 | yes |
+| Wraith | 10 | 7 | 2.4 | yes |
 | Lash | 3 | 1 | 1.4 | yes |
 
 Retries roughly double the time a sentence with a comma takes (a sentence

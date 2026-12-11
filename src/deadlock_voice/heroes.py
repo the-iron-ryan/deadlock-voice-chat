@@ -191,6 +191,17 @@ HEROES: dict[str, dict] = {
         "sentence_pause": 0.23,
         "comma_retries": 2,
     },
+    "wraith": {
+        "name": "Wraith",
+        # -0.13: "I think you're on the run and desperate and might need fifty bucks."
+        "default_reference": "wraith_match_start_gigawatt_wraith_convo01_03",
+        # +1.3: "All you did was make yourself a target! You just can't stop that guy!"
+        "forceful_reference": ["wraith_enemy_bebop_kill_mid_laser_02", "wraith_ally_atlas_unkillable_01"],
+        # +2.3: "Don't stop firing! This is absurd! Shoot the damn mole!"
+        "shouted_reference": ["wraith_use_power3_08", "wraith_angry_09", "wraith_enemy_krill_grabbed_03"],
+        "sentence_pause": 0.34,
+        "comma_retries": 2,
+    },
     "lash": {
         "name": "Lash",
         # -0.10: "The Lash had to make an exception to his don't punch old people rule."

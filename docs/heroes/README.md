@@ -18,6 +18,7 @@ was set up in the mod because of it.
 | Vindicta | `hornet` | [hornet.md](hornet.md) |
 | Haze | `haze` | [haze.md](haze.md) |
 | Mina | `vampirebat` | [vampirebat.md](vampirebat.md) |
+| Wraith | `wraith` | [wraith.md](wraith.md) |
 | Lash | `lash` | [lash.md](lash.md) |
 
 ## Where the information comes from
