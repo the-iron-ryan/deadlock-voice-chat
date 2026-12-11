@@ -81,8 +81,12 @@ def arousal_scale(items: list[dict]):
     game audio is level-normalised. On Rat King this ranks ult shouts at the
     top and quiet threats at the bottom.
 
-    Returns a function from a measured item to its score (None if unvoiced);
-    it can be applied to synthesised audio to compare it on the same scale.
+    Some lines have no pitch to measure: growls and rasps, which are often a
+    speaker's most forceful lines (7-8% of Drifter's and Deadman Danny's
+    clips, with the brightest tilt of all). Those are scored on tilt alone.
+
+    Returns a function from a measured item to its score; it can be applied
+    to synthesised audio to compare it on the same scale.
     """
     measured = [i for i in items if i.get("f0_median")]
     pitch = [math.log(i["f0_median"]) for i in measured]
@@ -91,12 +95,12 @@ def arousal_scale(items: list[dict]):
     tilt_mean, tilt_sd = statistics.mean(tilt), statistics.pstdev(tilt)
 
     def score(item: dict) -> float | None:
-        if not item.get("f0_median"):
+        if item.get("tilt_db") is None:
             return None
-        return (
-            (math.log(item["f0_median"]) - pitch_mean) / pitch_sd
-            + (item["tilt_db"] - tilt_mean) / tilt_sd
-        ) / 2
+        effort = (item["tilt_db"] - tilt_mean) / tilt_sd
+        if not item.get("f0_median"):
+            return effort
+        return ((math.log(item["f0_median"]) - pitch_mean) / pitch_sd + effort) / 2
 
     return score
 

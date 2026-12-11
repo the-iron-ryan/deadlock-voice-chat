@@ -78,6 +78,14 @@ def load_game_terms(min_heroes: int = 3) -> set[str]:
     }
 
 
+def load_cast_counts() -> dict[str, int]:
+    """Word -> how many different heroes say it (empty if dlv-extract has not written it)."""
+    path = DATA_DIR / "game_terms.json"
+    if not path.is_file():
+        return {}
+    return json.loads(path.read_text(encoding="utf-8"))["spoken"]
+
+
 @functools.cache
 def _word_frequency() -> dict[str, int]:
     """English words and how common they are (the spell checker's dictionary)."""

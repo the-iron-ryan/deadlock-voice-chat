@@ -26,7 +26,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from .dataset import dataset_dir, load_game_terms, load_manifest, load_sounds, speakable
+from .dataset import (
+    dataset_dir, load_cast_counts, load_game_terms, load_manifest, load_sounds, speakable,
+)
 from .heroes import HEROES
 from .text import ChatNormalizer, split_laughs
 
@@ -184,6 +186,13 @@ class HeroVoice:
         # items, and words most heroes say.
         own_words = {w for c in clips for w in _words(c["text"])}
         self._normalise = ChatNormalizer(own_words | load_game_terms())
+        # Words that are this hero's own: game vocabulary that at most one
+        # other hero ever says ("crumbum", "pruno"). Names the whole cast
+        # uses ("Infernus") are not.
+        cast = load_cast_counts()
+        self._signature_words = {
+            w for w in self._normalise.game_only & own_words if cast.get(w, 1) <= 2
+        }
 
         self._lines: dict[str, list[dict]] = {}
         for clip in clips:
@@ -339,14 +348,14 @@ class HeroVoice:
         GPT-SoVITS copies the reference's energy as much as its voice, so the
         clip is chosen for the sentence's intensity level (see `intensity`).
 
-        Game-only words ("crumbum", "Infernus") override that: a clip in which
-        the hero says the same word shows the model how he really says it.
-        Among such clips the one closest to the wanted intensity wins.
-        Ordinary words never steer the choice, so the voice doesn't shift
-        with incidental overlap.
+        The hero's own words ("crumbum") override that: a clip in which the
+        hero says the same word shows the model how he really says it. Among
+        such clips the one closest to the wanted intensity wins. Ordinary
+        words, and game words the whole cast shares ("Infernus"), never steer
+        the choice, so the delivery tuned on the level references holds.
         """
         mood = self.level_references[level]
-        signature = set(_words(sentence)) & self._normalise.game_only
+        signature = set(_words(sentence)) & self._signature_words
         if not signature:
             return mood
         wanted = mood["arousal"] or 0.0

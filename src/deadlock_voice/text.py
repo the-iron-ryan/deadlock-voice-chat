@@ -95,8 +95,10 @@ class ChatNormalizer:
         # Words only the game uses ("crumbum", "Infernus") become correction
         # targets. Short ones are left out: subtitle debris like "th" (from
         # "4th") would otherwise sit one edit away from half the language.
+        # Nor anything with an apostrophe: the dictionary has no contractions,
+        # which does not make "ain't" or "you're" game vocabulary.
         self.game_only = {
-            w for w in self._game_words - self._spell.words.keys() if len(w) >= 4
+            w for w in self._game_words - self._spell.words.keys() if len(w) >= 4 and "'" not in w
         }
         for word in self.game_only:
             self._spell.create_dictionary_entry(word, 1)

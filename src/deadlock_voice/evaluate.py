@@ -18,7 +18,8 @@ next to the same figures for the hero's real recordings:
 The second form helps choose a hero's three reference clips (heroes.py). For
 each intensity level it takes the clips whose measured delivery is nearest
 the target, synthesises a few lines with each, and ranks them by how close
-the result lands to the hero's real delivery at that level.
+the result lands to the hero's real delivery at that level, and by whether it
+still sounds like the hero (speaker similarity to held-out real clips).
 
 The first form ends with two scores for the voice itself (scripts/gsv_eval.py):
 how close the synthesised speaker is to the hero's held-out real clips, and
@@ -100,6 +101,17 @@ def voice_check(hero: str, out: Path, typed: list[str]) -> None:
     if other:
         arguments += ["--other", str(_holdout_dir(other))]
     _run(str(_SCRIPTS / "gsv_eval.py"), *arguments, str(takes))
+
+
+def _similarity(hero: str, out: Path) -> tuple[dict[str, float], float]:
+    """Speaker similarity of the takes listed in out/prosody_in.jsonl: ({take id: score}, ceiling)."""
+    _run(str(_SCRIPTS / "gsv_similarity.py"), "--real", str(_holdout_dir(hero)),
+         str(out / "prosody_in.jsonl"), str(out / "similarity.jsonl"))
+    scores = {}
+    for line in (out / "similarity.jsonl").read_text().splitlines():
+        row = json.loads(line)
+        scores[row["id"]] = row["similarity"]
+    return scores, scores.pop("__real__")
 
 
 def _gap_kind(between: str) -> str:
@@ -241,6 +253,8 @@ def _joined_shouts(voice: HeroVoice, measured: dict[str, dict], glitch_rate: flo
          and _usable(c, measured, glitch_rate, min_words=3)),
         key=lambda c: -c["arousal"],
     )
+    if count <= 0:
+        return []
     groups, group, openings = [], [], set()
     for clip in short:
         # "They took out Mina!", "They took out Silver!", ...: one of a kind is enough.
@@ -258,7 +272,7 @@ def _joined_shouts(voice: HeroVoice, measured: dict[str, dict], glitch_rate: flo
 
 
 def audition(hero: str, gpt: Path, sovits: Path, also: list[str], count: int = 8,
-             apply: bool = False) -> dict:
+             apply: bool = False, levels: tuple[int, ...] = (0, 1, 2)) -> dict:
     """Try candidate reference clips at each intensity level; print them ranked.
 
     `apply` records the top clean candidate of each level in
@@ -285,7 +299,7 @@ def audition(hero: str, gpt: Path, sovits: Path, also: list[str], count: int = 8
         tried: dict[str, dict] = {}
         # `--also a+b` asks for clips a and b joined into one reference.
         extra = [voice.reference(i.split("+") if "+" in i else i) for i in also]
-        for level in range(3):
+        for level in levels:
             clips = _candidates(voice, measured, real["glitch_rate"], targets[level] or 0.0,
                                 count, highest=targets[level] is None)
             if level > 0:
@@ -320,6 +334,7 @@ def audition(hero: str, gpt: Path, sovits: Path, also: list[str], count: int = 8
     by_clip: dict[tuple[int, str], list[dict]] = {}
     for item in _measure(out, takes):
         by_clip.setdefault((item["level"], item["clip"]), []).append(item)
+    similarity, ceiling = _similarity(hero, out)
     for (level, clip_id), items in by_clip.items():
         clean = [i for i in items if not is_glitched(i, real["glitch_rate"])]
         arousal = [a for a in map(score, clean) if a is not None]
@@ -340,6 +355,7 @@ def audition(hero: str, gpt: Path, sovits: Path, also: list[str], count: int = 8
             "gap_comma": statistics.median(commas) if commas else None,
             "commas_missed": sum(g < 0.1 for g in commas),
             "rate": statistics.median(rates) if rates else None,
+            "similarity": statistics.mean(similarity[i["id"]] for i in items),
         }
         # Lower is better: distance from the wanted arousal (for a shout, the
         # shortfall from the hero's most forceful), glitches, missed commas,
@@ -354,25 +370,32 @@ def audition(hero: str, gpt: Path, sovits: Path, also: list[str], count: int = 8
                 + 2.0 * row["glitched"] / row["takes"]
                 + 0.5 * row["commas_missed"] / max(1, len(commas))
                 + abs(math.log(row["rate"] / real["rate"]))
+                # Sounding less like the hero costs, and well below what
+                # synthesis usually manages (about 0.06 under the real clips'
+                # own score) costs dearly: a shout in somebody else's voice
+                # is no use.
+                + 2.0 * (ceiling - row["similarity"])
+                + 10.0 * max(0.0, ceiling - 0.12 - row["similarity"])
             )
         results.setdefault(_LEVEL_KEYS[level], []).append(row)
 
     print(f"\n{hero}: real '.' {real['arousal_calm']:+.2f}, '!' {real['arousal_exclaimed']:+.2f} "
           f"(p90 {real['arousal_exclaimed_p90']:+.2f}), top {real['arousal_max']:+.2f}; "
           f"comma {real['gap_comma']:.2f}s; rate {real['rate']:.1f} letters/s")
+    print(f"speaker similarity: real clips score {ceiling:.3f} against each other")
     for key, rows in results.items():
         rows.sort(key=lambda r: r["score"])
-        print(f"\n{key}\n  score  out  (ref)   glitch  comma  rate  secs  clip  |  text")
+        print(f"\n{key}\n  score  out  (ref)   glitch  comma  rate   sim  secs  clip  |  text")
         for r in rows:
             mark = "*" if r["clip"] in configured else " "
             arousal = "  n/a" if r["arousal"] is None else f"{r['arousal']:+.2f}"
             comma = " n/a" if r["gap_comma"] is None else f"{r['gap_comma']:.2f}"
             rate = " n/a" if r["rate"] is None else f"{r['rate']:4.1f}"
             print(f" {mark}{r['score']:5.2f} {arousal} ({r['reference_arousal']:+.2f}) "
-                  f"{r['glitched']:>2}/{r['takes']:<2}  {comma}  {rate}  {r['seconds']:.1f}  "
-                  f"{r['clip']}  |  {r['text'][:90]}")
+                  f"{r['glitched']:>2}/{r['takes']:<2}  {comma}  {rate}  {r['similarity']:.2f}  "
+                  f"{r['seconds']:.1f}  {r['clip']}  |  {r['text'][:90]}")
     (out / "audition.json").write_text(json.dumps(results, indent=1))
-    if apply:
+    if apply and len(levels) == 3:
         chosen: dict = {}
         for key, rows in results.items():
             clean = [r for r in rows if r["glitched"] == 0 and r["arousal"] is not None] or rows
@@ -408,7 +431,10 @@ def main() -> None:
                         help="with --audition: save the top candidates as the hero's references "
                              "(used for anything heroes.py does not set)")
     parser.add_argument("--count", type=int, default=8,
-                        help="with --audition: candidates per level")
+                        help="with --audition: candidates per level (0: only the configured "
+                             "clips and those given with --also)")
+    parser.add_argument("--levels", default="0,1,2",
+                        help="with --audition: which levels to try (0 ordinary, 1 '!', 2 '!!')")
     args = parser.parse_args()
     # Absolute: the synthesis script runs from the GPT-SoVITS checkout.
     gpt = (args.gpt or MODELS_DIR / args.hero / "gpt.ckpt").resolve()
@@ -419,7 +445,7 @@ def main() -> None:
             raise SystemExit(f"{weights} is missing - train {args.hero} first (dlv-train)")
     if args.audition:
         audition(args.hero, gpt, sovits, [i for i in args.also.split(",") if i], args.count,
-                 apply=args.apply)
+                 apply=args.apply, levels=tuple(int(n) for n in args.levels.split(",")))
         return
     if not args.name:
         parser.error("--name is required (or use --audition)")

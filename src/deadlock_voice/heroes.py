@@ -54,11 +54,6 @@ HEROES: dict[str, dict] = {
     },
     "drifter": {
         "name": "Drifter",
-        # -0.19: "First comes the darkness. then comes the terror."
-        "default_reference": "drifter_upgrade_power4_03",
-        # +0.86: "It's over Geist. Set Oathkeeper free!"
-        "forceful_reference": "drifter_kill_ghost_04",
-        "shouted_reference": "drifter_kill_ghost_04",
         "sentence_pause": 0.45,
     },
 }
