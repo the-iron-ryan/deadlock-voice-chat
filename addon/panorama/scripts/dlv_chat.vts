@@ -127,7 +127,7 @@
         var messages = find(host, "ChatMessages");
         if (!valid(messages)) return;
         readRoster();
-        var rows = messages.Children(), fresh = [];
+        var rows = messages.Children(), fresh = [], lastSender = "", lastChannel = "";
         for (var i = 0; i < rows.length; i++) {
             var row = rows[i];
             if (!row.BHasClass("ChatMessage")) continue;
@@ -136,11 +136,17 @@
             if (!body) continue;                       // made, not yet filled in
             var kind = isSystem(row) ? "system" : valid(content) && content.BHasClass("Ping") ? "ping" : "text";
             var sender = labelWithClass(source, "SenderName");
+            var channel = labelWithClass(source, "ChannelName").replace(/[\[\]]/g, "");
+            // The game names the sender on the first of several messages in a
+            // row from one player and leaves the rest bare: those are the
+            // same player's.
+            if (sender) { lastSender = sender; lastChannel = channel; }
+            else if (kind !== "system") { sender = lastSender; channel = lastChannel; }
             // The game reuses rows; a row is new when what it says is new.
             var key = kind + "|" + sender + "|" + body;
             if (row.GetAttributeString("dlv_key", "") === key) continue;
             row.SetAttributeString("dlv_key", key);
-            fresh.push({ row: row, kind: kind, sender: sender, body: body, source: source });
+            fresh.push({ row: row, kind: kind, sender: sender, channel: channel, body: body });
         }
         // Whatever is there when the panel loads is history: it was said before
         // anyone was listening, and saying it all now would be a pile-up.
@@ -148,8 +154,7 @@
         for (var j = 0; j < fresh.length; j++) {
             var m = fresh[j];
             var fields = {
-                k: m.kind, p: m.sender, h: roster[m.sender] || "",
-                c: labelWithClass(m.source, "ChannelName").replace(/[\[\]]/g, ""),
+                k: m.kind, p: m.sender, h: roster[m.sender] || "", c: m.channel,
                 m: m.body, o: m.row.BHasClass("IsSelf") ? "self" : m.row.BHasClass("IsEnemy") ? "enemy" : "ally"
             };
             if (boot.debug && described < 12) { described++; fields.d = describe(m.row, 0); fields.r = players.length; }

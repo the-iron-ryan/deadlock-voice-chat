@@ -142,24 +142,75 @@ def build(game_dir: Path, port: int = PORT, debug: bool = True) -> Path:
     return VPK
 
 
-def with_addons_path(gameinfo: str) -> str | None:
-    """gameinfo.gi with the addons folder first in its search paths; None if it is there already."""
-    for line in gameinfo.splitlines():
-        if re.fullmatch(rf'\s*Game\s+"?{_SEARCH_PATH}"?\s*', line.split("//", 1)[0], re.I):
-            return None
-    for match in re.finditer(r"^[ \t]*SearchPaths\s*\{", gameinfo, re.M):
-        newline = "\r\n" if "\r\n" in gameinfo else "\n"
-        return gameinfo[: match.end()] + newline + f"\t\t\tGame\t\t\t\t{_SEARCH_PATH}" + gameinfo[match.end():]
+# What a modded gameinfo.gi has in its search paths that the game's own does
+# not, and the line of the game's that each group goes in front of. The engine
+# takes the first "Game" path as the place for settings and writes unless
+# "Mod" and "Write" say otherwise, so the addons folder cannot simply be put
+# first: the game then looks for its key bindings there and will not start.
+_ADDED = {
+    "citadel": ("Mod\t\t\t\t\tcitadel", "Write\t\t\t\tcitadel", f"Game\t\t\t\t{_SEARCH_PATH}"),
+    "core": ("Mod\t\t\t\t\tcore", "Write\t\t\t\tcore"),
+}
+
+
+def _entry(line: str) -> tuple[str, str] | None:
+    """("game", "citadel") for the search-path line `Game citadel`; None for anything else."""
+    parts = line.split("//", 1)[0].replace('"', "").split()
+    return (parts[0].lower(), parts[1].lower()) if len(parts) == 2 else None
+
+
+def _search_paths(lines: list[str]) -> range:
+    """The lines of gameinfo.gi inside its SearchPaths block."""
+    for start, line in enumerate(lines):
+        if line.split("//", 1)[0].strip() == "SearchPaths":
+            end = next(n for n in range(start, len(lines)) if lines[n].split("//", 1)[0].strip() == "}")
+            return range(start + 1, end)
     raise SystemExit("gameinfo.gi has no SearchPaths block: this is not the file it used to be.")
 
 
+def with_addons_path(gameinfo: str) -> str | None:
+    """gameinfo.gi with the addons folder in its search paths; None if it is there already."""
+    lines = gameinfo.splitlines(keepends=True)
+    block = _search_paths(lines)
+    if any(_entry(lines[n]) == ("game", _SEARCH_PATH) for n in block):
+        return None
+    out, done = [], set()
+    for n, line in enumerate(lines):
+        entry = _entry(line) if n in block else None
+        if entry and entry[0] == "game" and entry[1] in _ADDED and entry[1] not in done:
+            done.add(entry[1])
+            indent = line[: len(line) - len(line.lstrip())]
+            ending = "\r\n" if line.endswith("\r\n") else "\n"
+            out += [indent + added + ending for added in _ADDED[entry[1]]]
+        out.append(line)
+    if done != set(_ADDED):
+        raise SystemExit("gameinfo.gi does not list the search paths it used to (Game citadel, Game core).\n"
+                         "Nothing was changed.")
+    return "".join(out)
+
+
 def without_addons_path(gameinfo: str) -> str:
-    return re.sub(rf'(?m)^[ \t]*Game[ \t]+"?{_SEARCH_PATH}"?[ \t]*\r?\n', "", gameinfo)
+    """gameinfo.gi without the lines with_addons_path adds."""
+    lines = gameinfo.splitlines(keepends=True)
+    block = _search_paths(lines)
+    added = {_entry(line) for group in _ADDED.values() for line in group}
+    return "".join(line for n, line in enumerate(lines) if not (n in block and _entry(line) in added))
 
 
 def game_is_running() -> bool:
-    found = subprocess.run(["pgrep", "-f", "Deadlock/game/bin"], capture_output=True, text=True)
-    return bool(found.stdout.strip())
+    """True if a process on this machine is the game (Linux; elsewhere it is not checked).
+
+    Goes by each process's own program name, so that a shell command which
+    merely mentions the game does not count.
+    """
+    for cmdline in Path("/proc").glob("[0-9]*/cmdline"):
+        try:
+            program = cmdline.read_bytes().split(b"\0", 1)[0].decode("utf-8", "replace")
+        except OSError:
+            continue
+        if re.split(r"[\\/]", program)[-1].lower() in ("deadlock.exe", "deadlock", "project8.exe"):
+            return True
+    return False
 
 
 def _record() -> dict:
@@ -249,7 +300,7 @@ This puts an unofficial interface add-on into your copy of Deadlock:
 
   - one VPK in game/citadel/addons, replacing the chat panel's layout with the
     same layout plus a script that reports chat messages to this machine only
-  - one line in game/citadel/gameinfo.gi so the game looks in that folder
+  - five lines in game/citadel/gameinfo.gi so the game looks in that folder
     (the original file is kept in data/addon/)
 
 It does not inject code, read the game's memory or touch the network beyond

@@ -63,14 +63,17 @@ function game(players = [["Ryan", "VYPER"], ["Sam", "HAZE"]]) {
     };
     vm.runInNewContext(source, { $, DlvBoot: { port: 8765, token: "secret", debug: false }, URL });
     const tick = () => { const run = scheduled.splice(0); run.forEach((fn) => fn()); };
-    function row({ sender = "Ryan", channel = "ALL", text = "", kind = "Text", classes = [], system = false } = {}) {
+    // `bare` is how the game draws a player's second message in a row: no sender, no channel.
+    function row({ sender = "Ryan", channel = "ALL", text = "", kind = "Text", classes = [], system = false, bare = false } = {}) {
         const r = new Panel("Panel", "", ["ChatMessage", "Expired", ...classes], messages);
-        const image = new Panel("Panel", "SenderImage", system ? ["SenderLocalClient"] : ["SenderHeroImage"], r);
+        const image = new Panel("Panel", "SenderImage", system ? ["SenderLocalClient"] : bare ? [] : ["SenderHeroImage"], r);
         void image;
         const body = new Panel("Panel", "", ["MessageBody"], r);
         const source = new Panel("Panel", "MessageSource", [], body);
-        label(source, "[" + channel + "]", ["ChannelName"]);
-        label(source, sender, ["SenderName"]);
+        if (!bare) {
+            label(source, "[" + channel + "]", ["ChannelName"]);
+            label(source, sender, ["SenderName"]);
+        }
         const contents = new Panel("Panel", "MessageContents", [kind], body);
         const said = label(contents, text);
         return { panel: r, said, contents };
@@ -123,6 +126,23 @@ test("a row is sent when it is filled in, and again when the game reuses it for 
     r.said.text = "two";
     g.tick();
     assert.deepEqual(g.sentFields().map((f) => f.m), ["one", "two"]);
+});
+
+test("a second message in a row from one player, drawn without a name, is still that player's", () => {
+    // Seen in the game on 2026-12-11: the follow-up row has an empty MessageSource.
+    const g = game();
+    g.tick();
+    g.row({ sender: "Sam", channel: "ALLIES", text: "first" });
+    g.tick();
+    g.row({ text: "second", bare: true });
+    g.row({ text: "third", bare: true });
+    g.tick();
+    g.row({ sender: "Ryan", channel: "ALL", text: "mine" });
+    g.row({ text: "mine too", bare: true });
+    g.tick();
+    assert.deepEqual(g.sentFields().map((f) => [f.p, f.h, f.c, f.m]), [
+        ["Sam", "HAZE", "ALLIES", "first"], ["Sam", "HAZE", "ALLIES", "second"], ["Sam", "HAZE", "ALLIES", "third"],
+        ["Ryan", "VYPER", "ALL", "mine"], ["Ryan", "VYPER", "ALL", "mine too"]]);
 });
 
 test("your own messages are marked as yours", () => {
