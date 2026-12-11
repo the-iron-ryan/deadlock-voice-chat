@@ -51,6 +51,7 @@ itself is read "VEN-uh-ter", which is how most of the cast says it.
 | `!` | `priest_enemy_shiv_unkillable_02` + `priest_kill_bebop_02`, joined: "Damn you Shiv, die! I'll pray for Shelly Fisher, Bebop." | Wrath, then the prayer for the man inside the robot: both halves of him. Closest of thirteen to his real exclamations and the best at keeping his voice (0.73). |
 | `!!` / ALL CAPS | `priest_use_power2_03` + `priest_kill_chrono_03`, joined: "I fear nothing! I stopped the Time Thief." | The loudest result that still sounded like him. "Let the fire claim them! The fire will claim you!" was louder still (+2.15) but scored 0.53, below what another hero scores against him. |
 | Pause between sentences | 0.39 s inserted | Gives 0.69 s between sentences, his own full stop. |
+| Comma retries | 2 | A sentence whose commas come out without a pause is synthesised again, up to twice. Missed commas went from 6 to 4 of 28. It costs time: sentences with a comma were synthesised 2.2 times on average. |
 
 ## Measured result
 
@@ -60,15 +61,15 @@ measurements on his real recordings:
 | | Synthesised | Real recordings |
 |---|---|---|
 | Silence where nothing is written | 0.08 s | 0.06 s |
-| Silence at a comma | 0.30 s | 0.06 s |
+| Silence at a comma | 0.32 s | 0.06 s |
 | Silence at a full stop | 0.69 s | 0.69 s |
-| Commas that came out under 0.1 s | 6 of 28 | |
+| Commas that came out under 0.1 s | 4 of 28 | |
 | Arousal of "." lines | -0.58 | -0.26 |
 | Arousal of "!" lines | +1.01 | +0.80 |
 | Arousal of "!!" / CAPS lines | +1.92 | +2.57 (his most forceful) |
 | "!" more forceful than the same words with "." | 23 of 24 pairs | |
 | Glitched takes | 1 of 84 | |
-| Speaker similarity | 0.750 | 0.777 (Rat King scores 0.635 against him) |
+| Speaker similarity | 0.749 | 0.777 (Rat King scores 0.635 against him) |
 | Words a speech recogniser got wrong | 4% | |
 
 The three levels are further apart than for any hero before him, and "!!"
@@ -77,8 +78,8 @@ and 0.67 on "!!"; his real recordings score 0.76 calm, 0.77 forceful and
 0.70 shouted, so each setting is about as close to his voice as he is
 himself at that level.
 
-A typed comma is a longer pause than he would make (0.30 s; he talks
-through his). Five of the six swallowed commas are in the list "Billy,
+A typed comma is a longer pause than he would make (0.32 s; he talks
+through his). Four are still swallowed, two of them in the list "Billy,
 Haze, Abrams,".
 
 ## Not verified

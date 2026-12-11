@@ -73,6 +73,7 @@ three laughs` laughs once.
 | `!` | `doorman_match_start_doorman_astro_convo01_05`: "The stay would be complementary, please, I insist." | Raised, but still the host. Lands on his real exclamations exactly (+0.77 against +0.76). |
 | `!!` / ALL CAPS | `doorman_ally_atlas_unkillable_03` + `doorman_kill_lash_01`, joined: "Don't stop fighting, Abrams! You're too predictable, Lash." | His loudest lines are under three seconds, so two are joined. The audition had picked the "!" clip for this slot too; this pair is louder than it on the same sentences. |
 | Pause between sentences | 0.33 s inserted | Gives 0.56 s between sentences, his own full stop. |
+| Comma retries | 2 | A sentence whose commas come out without a pause is synthesised again, up to twice. Missed commas went from 6 to 4 of 28. It costs time: sentences with a comma were synthesised 2.4 times on average. |
 | Laugh | `doorman_match_start_doorman_viper_convo01_02` | See above. |
 
 One thing about his recordings is unlike anyone else's: the speeches of his
@@ -92,9 +93,9 @@ measurements on his real recordings:
 | | Synthesised | Real recordings |
 |---|---|---|
 | Silence where nothing is written | 0.06 s | 0.08 s |
-| Silence at a comma | 0.13 s | 0.14 s |
+| Silence at a comma | 0.18 s | 0.14 s |
 | Silence at a full stop | 0.56 s | 0.56 s |
-| Commas that came out under 0.1 s | 6 of 28 | |
+| Commas that came out under 0.1 s | 4 of 28 | |
 | Arousal of "." lines | -0.53 | -0.36 |
 | Arousal of "!" lines | +0.77 | +0.76 |
 | Arousal of "!!" / CAPS lines | +1.02 | +2.37 (his most forceful) |

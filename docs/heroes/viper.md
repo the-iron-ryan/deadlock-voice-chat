@@ -53,6 +53,7 @@ Words that needed a pronunciation fixed for her lines: `whatcha`, `whydidja`,
 | `!` | `viper_happy_02`: "Everything's comin' up V!" | Her own pleased-with-herself exclamation; lands almost exactly on the arousal of her real "!" lines. |
 | `!!` / ALL CAPS | `viper_kill_werewolf_05` + `viper_near_miss_02`, joined: "That lady needs to get off my ass! Come back any time pal!" | Her shouts are too short to be a reference alone (GPT-SoVITS needs three seconds). Two joined raised the shout from +1.41 (best single clip) to about +1.6. |
 | Pause between sentences | 0.10 s inserted | With the sentences' own edges this gives 0.31 s between words; her own full stop is 0.32 s. |
+| Comma retries | 2 | A sentence whose commas come out without a pause is synthesised again, up to twice. Missed commas went from 6 to 4 of 28. It costs time: sentences with a comma were synthesised 2.0 times on average. |
 
 ## Measured result
 
@@ -62,9 +63,9 @@ measurements on her real recordings:
 | | Synthesised | Real recordings |
 |---|---|---|
 | Silence where nothing is written | 0.04 s | 0.04 s |
-| Silence at a comma | 0.18 s | 0.08 s |
+| Silence at a comma | 0.21 s | 0.08 s |
 | Silence at a full stop | 0.31 s | 0.32 s |
-| Commas that came out under 0.1 s | 6 of 28 | |
+| Commas that came out under 0.1 s | 4 of 28 | |
 | Arousal of "." lines | -0.60 | -0.53 |
 | Arousal of "!" lines | +0.92 | +0.98 |
 | Arousal of "!!" / CAPS lines | +1.61 | +1.97 (her most forceful) |
@@ -77,8 +78,8 @@ Her commas are deliberately longer than in the recordings. Left alone, the
 model copied her habit of not pausing at them: 0.07 s, with 16 of 26 under a
 tenth of a second, so typing a comma did nothing. Her transcripts were
 relabelled so that a comma is only written where she pauses for at least
-0.15 s, and the prosody half retrained. A fifth of commas are still
-swallowed, five of the six in the list "Billy, Haze, Abrams,".
+0.15 s, and the prosody half retrained. That left 6 of 28 swallowed; with
+comma retries it is 4, all of them in the list "Billy, Haze, Abrams,".
 
 ## Not verified
 

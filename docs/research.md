@@ -314,7 +314,8 @@ refuses weights it cannot find.
 
 ### Not done
 
-- Question intonation ("?") is untested.
+- Question intonation ("?") is untested. (Measured since: section 8,
+  "Questions".)
 - Plain lines still come out a little flatter than his median.
 - Quiet menace ("I'll remember the tip when I'm gnawing on your bones") has
   no way to be asked for; there are only three levels, all on one axis.
@@ -388,6 +389,21 @@ showed where the method had been fitted to one voice.
     the next sentence starts while the last is still dying away. Heroes
     marked `echo` have their pause counted from where the speech stops,
     with the next sentence mixed in over the tail (docs/heroes/familiar.md).
+12. **A swallowed comma can be caught and retried.** Heroes who talk
+    through commas lose typed ones at random: the same sentence pauses with
+    one seed and not with the next. There is no stronger mark to type (the
+    front end collapses repeated commas). With `comma_retries` a sentence
+    that comes out with fewer pauses than it has commas is synthesised
+    again, and the take with the most pauses is kept. Pauses are counted
+    from the audio (`voice.count_pauses`), which agrees with forced
+    alignment about three times in four. See the table below; it is on only
+    where it clearly helped.
+13. **Short words in capitals.** "I said NO" was spoken "N, O": any capital
+    word under four letters was taken for an initialism. Common short words
+    are now said as words, and an initialism next to another capital ("the
+    OSIC, I ...") is no longer lowered along with it. Found because Mina's
+    "Die, die, DIE!" had been labelled D, I, E; seven lines across the cast
+    were affected, and only hers, a reference clip, was retrained for.
 
 ### The night the desktop died
 
@@ -411,25 +427,79 @@ not fit at batch 12 either and was trained at 6.
 
 ### Results
 
-`dlv-eval`, 84 takes of 21 sentences per hero. In brackets, the same thing
-measured on the hero's real recordings. Arousal is in standard deviations
+`dlv-eval`, 84 takes of 21 sentences per hero, with comma retries where
+they are on (see below). In brackets, the same thing measured on the
+hero's real recordings. Arousal is in standard deviations
 from the hero's own average line.
 
 | Hero | Full stop | Comma | Commas missed | "." | "!" | "!!" | "!" louder | Glitched | Similarity (real / other hero) | Words wrong |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Rat King | 0.60 s (0.59) | 0.24 s (0.12) | 1 of 22 | -0.63 (-0.30) | +1.15 (+0.72) | +2.04 | 24 of 24 | 3 | 0.803 (0.827 / 0.574) | 12% |
-| Vyper | 0.31 s (0.32) | 0.18 s (0.08) | 6 of 28 | -0.60 (-0.53) | +0.92 (+0.98) | +1.61 | 24 of 24 | 1 | 0.746 (0.799 / 0.596) | 11% |
+| Vyper | 0.31 s (0.32) | 0.21 s (0.08) | 4 of 28 | -0.60 (-0.53) | +0.92 (+0.98) | +1.61 | 24 of 24 | 1 | 0.746 (0.799 / 0.596) | 11% |
 | Drifter | 0.80 s (0.78) | 0.19 s (0.08) | 10 of 28 | -0.21 (-0.30) | +0.82 (+0.72) | +1.03 | 24 of 24 | 0 | 0.744 (0.802 / 0.612) | 10% |
 | Deadman Danny | 0.24 s (0.22) | 0.24 s (0.06) | 4 of 28 | -0.16 (-0.33) | +0.64 (+0.73) | +1.06 | 22 of 24 | 0 | 0.804 (0.863 / 0.545) | 1% |
-| The Doorman | 0.56 s (0.56) | 0.13 s (0.14) | 6 of 28 | -0.53 (-0.36) | +0.77 (+0.76) | +1.02 | 24 of 24 | 0 | 0.779 (0.825 / 0.589) | 9% |
-| Venator | 0.69 s (0.69) | 0.30 s (0.06) | 6 of 28 | -0.58 (-0.26) | +1.01 (+0.80) | +1.92 | 23 of 24 | 1 | 0.750 (0.777 / 0.635) | 4% |
-| Viscous | 0.70 s (0.70) | 0.15 s (0.12) | 6 of 28 | -0.29 (-0.31) | +0.98 (+0.75) | +1.39 | 24 of 24 | 0 | 0.759 (0.816 / 0.480) | 4% |
+| The Doorman | 0.56 s (0.56) | 0.18 s (0.14) | 4 of 28 | -0.53 (-0.36) | +0.77 (+0.76) | +1.02 | 24 of 24 | 0 | 0.779 (0.825 / 0.589) | 9% |
+| Venator | 0.69 s (0.69) | 0.32 s (0.06) | 4 of 28 | -0.58 (-0.26) | +1.01 (+0.80) | +1.92 | 23 of 24 | 1 | 0.749 (0.777 / 0.635) | 4% |
+| Viscous | 0.70 s (0.70) | 0.17 s (0.12) | 3 of 28 | -0.29 (-0.31) | +0.98 (+0.75) | +1.39 | 24 of 24 | 0 | 0.758 (0.816 / 0.480) | 4% |
 | Rem | 0.44 s (0.44) | 0.30 s (0.08) | 4 of 28 | -0.44 (-0.33) | +0.83 (+0.71) | +1.57 | 24 of 24 | 0 | 0.715 (0.810 / 0.424) | 10% |
 | Lady Geist | 0.72 s (0.72) | 0.23 s (0.08) | 4 of 28 | -0.29 (-0.39) | +0.86 (+1.00) | +1.20 | 24 of 24 | 0 | 0.758 (0.842 / 0.622) | 2% |
 | Dynamo | 0.56 s (0.56) | 0.22 s (0.06) | 7 of 28 | -0.17 (-0.29) | +1.47 (+1.09) | +1.79 | 24 of 24 | 0 | 0.722 (0.787 / 0.583) | 8% |
 
 Rat King was not retrained; his row is the model from section 7 measured
 again with the changes above that apply at synthesis time.
+
+### Comma retries, hero by hero
+
+Typed commas that came out under 0.1 s, of 28 (22 for Rat King), without
+and with two retries, and how many times a sentence with a comma was
+synthesised on average with retries on:
+
+| Hero | Without | With | Syntheses | On? |
+|---|---|---|---|---|
+| Rat King | 1 | 1 | 1.3 | no |
+| Vyper | 6 | 4 | 2.0 | yes |
+| Drifter | 10 | 11 | | no |
+| Deadman Danny | 4 | 4 | 1.8 | no |
+| The Doorman | 6 | 4 | 2.4 | yes |
+| Venator | 6 | 4 | 2.2 | yes |
+| Viscous | 6 | 3 | 1.9 | yes |
+| Rem | 4 | 4 | 1.9 | no |
+| Lady Geist | 7 | 4 | 2.1 | yes |
+| Dynamo | 14 | 7 | 2.3 | yes |
+
+Retries roughly double the time a sentence with a comma takes (a sentence
+without one is unaffected). They are on wherever they removed two or more
+misses, and off for the four heroes they did nothing for; it is one line
+per hero in `heroes.py` either way. Most of what is left for everyone is
+the list "Billy, Haze, Abrams,": three names in a row are said as one
+phrase however many times the model is asked.
+
+### Questions
+
+Whether a typed "?" changes how a sentence ends had not been measured
+(section 7). Six sentences were synthesised ending in "." and in "?", three
+seeds each, for the first ten heroes, and the pitch of the last fifth of
+each take compared with the rest of it.
+
+| Hero | "." ends higher | "?" ends higher | Median change at the end, "." then "?" |
+|---|---|---|---|
+| Rat King | 0 of 16 | 6 of 16 | -12.9, -1.8 semitones |
+| Vyper | 0 of 18 | 9 of 18 | -5.7, +1.1 |
+| Drifter | 0 of 18 | 4 of 18 | -9.5, -6.7 |
+| Deadman Danny | 5 of 18 | 10 of 18 | -3.9, +2.9 |
+| The Doorman | 2 of 18 | 5 of 18 | -4.0, -2.5 |
+| Venator | 3 of 17 | 13 of 18 | -1.7, +4.6 |
+| Viscous | 1 of 18 | 9 of 18 | -8.4, +1.1 |
+| Rem | 0 of 17 | 8 of 18 | -15.1, -5.9 |
+| Lady Geist | 0 of 18 | 2 of 18 | -5.5, -3.8 |
+| Dynamo | 0 of 18 | 9 of 16 | -3.6, +2.2 |
+
+A question mark lifts the ending for every hero, and the pitch rises
+outright in about four takes in ten. That is close to what the heroes
+themselves do: in their recordings, yes/no questions end on a rise 30 to
+50% of the time and statements 10 to 20% (Deadman Danny, who ends
+everything on the up, 40%). Drifter, The Doorman and Lady Geist respond
+least. Nothing was changed on the strength of this.
 
 ### Tried and dropped
 

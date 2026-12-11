@@ -43,10 +43,11 @@ Pronunciations fixed for his lines: `protoplasmic`, `oubliette`, `tricksy`,
 
 | Setting | Clip | Why |
 |---|---|---|
-| Ordinary sentences | `viscous_kill_bookworm_04`: "Maybe later we could be friends, Paige." | His usual self: friendly to someone he has just killed. The audition's own pick, "If you don't die today I'll tell you everything.", measured slightly better on commas (4 missed of 28 against 6) but is from the one conversation where he is grave, about the Adversary. This clip matches his voice as well (0.80 against 0.80) and gives a comma nearer his own length. A third candidate, "He loves Fairfax Industries as much as I love the cube.", missed 8. |
+| Ordinary sentences | `viscous_kill_bookworm_04`: "Maybe later we could be friends, Paige." | His usual self: friendly to someone he has just killed. The audition's own pick, "If you don't die today I'll tell you everything.", measured slightly better on commas (4 missed of 28 against 6, before retries) but is from the one conversation where he is grave, about the Adversary. This clip matches his voice as well (0.80 against 0.80) and gives a comma nearer his own length. A third candidate, "He loves Fairfax Industries as much as I love the cube.", missed 8. |
 | `!` | `viscous_ally_krill_killed_in_lane_01` + `viscous_enemy_krill_grabbed_02`, joined: "They took out Krill! Someone help me!" | Two short alarms joined. Best of twelve tried: pauses kept, no glitches. |
 | `!!` / ALL CAPS | `viscous_kill_ghost_03` + `viscous_ally_shiv_killed_in_lane_01`, joined: "I stopped Geist! They stopped Shiv!" | The loudest result of thirteen. |
 | Pause between sentences | 0.31 s inserted | Gives 0.70 s between sentences, his own full stop. |
+| Comma retries | 2 | A sentence whose commas come out without a pause is synthesised again, up to twice. Missed commas went from 6 to 3 of 28. It costs time: sentences with a comma were synthesised 1.9 times on average. |
 
 ## Measured result
 
@@ -56,18 +57,20 @@ measurements on his real recordings:
 | | Synthesised | Real recordings |
 |---|---|---|
 | Silence where nothing is written | 0.10 s | 0.08 s |
-| Silence at a comma | 0.15 s | 0.12 s |
+| Silence at a comma | 0.17 s | 0.12 s |
 | Silence at a full stop | 0.70 s | 0.70 s |
-| Commas that came out under 0.1 s | 6 of 28 | |
+| Commas that came out under 0.1 s | 3 of 28 | |
 | Arousal of "." lines | -0.29 | -0.31 |
 | Arousal of "!" lines | +0.98 | +0.75 |
 | Arousal of "!!" / CAPS lines | +1.39 | +2.08 (his most forceful) |
 | "!" more forceful than the same words with "." | 24 of 24 pairs | |
 | Glitched takes | 0 of 84 | |
-| Speaker similarity | 0.759 | 0.816 (Rat King scores 0.480 against him) |
+| Speaker similarity | 0.758 | 0.816 (Rat King scores 0.480 against him) |
 | Words a speech recogniser got wrong | 4% | |
 
-Five of the six swallowed commas are in the list "Billy, Haze, Abrams,".
+Without retries six commas were swallowed, five of them in the list
+"Billy, Haze, Abrams,"; with them the list comes out whole and three are
+missed elsewhere.
 
 His raised voice drifts from him more than it should. By level, similarity
 is 0.80 on plain lines, 0.71 on "!" and 0.67 on "!!", while his real

@@ -61,6 +61,7 @@ HEROES: dict[str, dict] = {
         # +1.73: "That lady needs to get off my ass! Come back any time pal!"
         "shouted_reference": ["viper_kill_werewolf_05", "viper_near_miss_02"],
         "sentence_pause": 0.10,
+        "comma_retries": 2,
     },
     "drifter": {
         "name": "Drifter",
@@ -91,6 +92,7 @@ HEROES: dict[str, dict] = {
         # +1.55: "Don't stop fighting Abrams! You're too predictable Lash!"
         "shouted_reference": ["doorman_ally_atlas_unkillable_03", "doorman_kill_lash_01"],
         "sentence_pause": 0.33,
+        "comma_retries": 2,
         # His answer to Vyper's plan to rob the Baroness: seven seconds of
         # "<scoff that turns into uproarious laughter with sigh on the comedown>".
         "laugh": "doorman_match_start_doorman_viper_convo01_02",
@@ -107,6 +109,7 @@ HEROES: dict[str, dict] = {
         # +2.5: "I fear nothing! I stopped the Time Thief!"
         "shouted_reference": ["priest_use_power2_03", "priest_kill_chrono_03"],
         "sentence_pause": 0.39,
+        "comma_retries": 2,
     },
     "viscous": {
         "name": "Viscous",
@@ -117,6 +120,7 @@ HEROES: dict[str, dict] = {
         # +1.8: "I stopped Geist! They stopped Shiv!"
         "shouted_reference": ["viscous_kill_ghost_03", "viscous_ally_shiv_killed_in_lane_01"],
         "sentence_pause": 0.31,
+        "comma_retries": 2,
     },
     "familiar": {
         "name": "Rem",
