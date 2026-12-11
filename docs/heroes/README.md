@@ -14,6 +14,7 @@ was set up in the mod because of it.
 | Viscous | `viscous` | [viscous.md](viscous.md) |
 | Rem | `familiar` | [familiar.md](familiar.md) |
 | Lady Geist | `ghost` | [ghost.md](ghost.md) |
+| Dynamo | `dynamo` | [dynamo.md](dynamo.md) |
 
 ## Where the information comes from
 

@@ -141,4 +141,16 @@ HEROES: dict[str, dict] = {
         "sentence_pause": 0.48,
         "comma_retries": 2,
     },
+    "dynamo": {
+        "name": "Dynamo",
+        # -0.07: "Then close enough. The point is if I hold someone in a black hole are you ok
+        # with shooting them?"
+        "default_reference": "dynamo_match_start_dynamo_wraith_convo03_09",
+        # +0.86: "I admire what the Baxter Society does but I can't let you stop me!"
+        "forceful_reference": "dynamo_kill_shiv_03",
+        # +0.11: "And now I've picked a fight with the O S I C. great."
+        "shouted_reference": "dynamo_kill_haze_03",
+        "sentence_pause": 0.34,
+        "comma_retries": 2,
+    },
 }

@@ -426,6 +426,7 @@ from the hero's own average line.
 | Viscous | 0.70 s (0.70) | 0.15 s (0.12) | 6 of 28 | -0.29 (-0.31) | +0.98 (+0.75) | +1.39 | 24 of 24 | 0 | 0.759 (0.816 / 0.480) | 4% |
 | Rem | 0.44 s (0.44) | 0.30 s (0.08) | 4 of 28 | -0.44 (-0.33) | +0.83 (+0.71) | +1.57 | 24 of 24 | 0 | 0.715 (0.810 / 0.424) | 10% |
 | Lady Geist | 0.72 s (0.72) | 0.23 s (0.08) | 4 of 28 | -0.29 (-0.39) | +0.86 (+1.00) | +1.20 | 24 of 24 | 0 | 0.758 (0.842 / 0.622) | 2% |
+| Dynamo | 0.56 s (0.56) | 0.22 s (0.06) | 7 of 28 | -0.17 (-0.29) | +1.47 (+1.09) | +1.79 | 24 of 24 | 0 | 0.722 (0.787 / 0.583) | 8% |
 
 Rat King was not retrained; his row is the model from section 7 measured
 again with the changes above that apply at synthesis time.
