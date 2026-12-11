@@ -3,6 +3,8 @@ name = "deadlock-voice"
 version = "0.1.0"
 description = "Speak Deadlock chat messages in your hero's voice"
 requires-python = ">=3.12,<3.13"
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = [
     "fastapi>=0.166.0",
     "httpx>=0.29.0",
