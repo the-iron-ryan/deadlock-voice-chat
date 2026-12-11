@@ -180,4 +180,15 @@ HEROES: dict[str, dict] = {
         "sentence_pause": 0.24,
         "comma_retries": 2,
     },
+    "vampirebat": {
+        "name": "Mina",
+        # -0.04: "Stupid Arin with their stupid scarf and their stupid case and their stupid family."
+        "default_reference": "vampirebat_ally_synth_pass_on_zipline_01",
+        # +1.0: "Lady Geist is amazing! You missed your chance to kill me!"
+        "forceful_reference": ["vampirebat_ally_ghost_see_big_swap_01", "vampirebat_desperation_power4_01"],
+        # +1.8: "Die, die, die! Help me kill this stupid Detective!"
+        "shouted_reference": ["vampirebat_desperation_power4_04", "vampirebat_enemy_atlas_unkillable_03"],
+        "sentence_pause": 0.23,
+        "comma_retries": 2,
+    },
 }
