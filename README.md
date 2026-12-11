@@ -65,14 +65,31 @@ accent.
    the extract step) maps them to display names.
 2. See how the front end reads the hero's unusual words and fix the wrong
    ones in `pronunciations.rep` *before* training (below).
-3. `uv run dlv-train --hero <codename>`. Train one hero at a time: two runs
-   do not fit in 24 GiB of video memory.
-4. `uv run dlv-eval --hero <codename> --audition` tries candidate reference
-   clips for each intensity level and ranks them. Put the winners in
-   `heroes.py`.
-5. `uv run dlv-eval --hero <codename> --name check` confirms pauses,
-   intensity, speaker similarity and intelligibility, and prints the
-   `sentence_pause` that matches the hero's own full stop.
+3. `scripts/add_hero.sh <codename>` trains the hero, tries candidate
+   reference clips for each intensity level and saves the best
+   (`dlv-eval --audition --apply`), then measures pauses, intensity, speaker
+   similarity and intelligibility (`dlv-eval --name auto`). About an hour.
+   The three steps can also be run by hand.
+4. Add the hero to `heroes.py`. A name is enough: the saved audition picks are
+   used for anything left unset. Replace them with clips of your own choosing
+   if the automatic ones are out of character, and set `sentence_pause` to
+   the value the evaluation printed.
+
+### Long runs on a desktop machine
+
+Training shares the video card with the desktop, so:
+
+- One GPU job at a time. `scripts/run_queue.sh` runs the scripts in
+  `data/queue/` in name order; drop a new one in while it is running and it
+  takes its place in line. Start it with
+  `scripts/train_detached.sh queue scripts/run_queue.sh`.
+- `scripts/train_detached.sh <name> <command>` detaches a job from the
+  terminal and holds a systemd lock against sleep, idle actions and the lid
+  switch until it ends.
+- Every job is capped at 75% of the card and stopped if the card has under
+  2 GiB free. Before this, one training run on a hero with long lines took
+  all the video memory, the compositor crashed, and the laptop went to sleep
+  for the night with the job half done.
 
 ## What goes where
 
@@ -89,8 +106,10 @@ accent.
 | `src/deadlock_voice/server.py`, `web/` | The chat page and `POST /api/speak` |
 | `src/deadlock_voice/pronunciations.rep` | Phoneme overrides for words the TTS front end gets wrong |
 | `scripts/gsv_g2p.py`, `scripts/gsv_phones.py` | What the front end makes of a word, and what the actors actually say |
+| `scripts/gsv_eval.py`, `scripts/gsv_similarity.py`, `scripts/gsv_prosody.py` | The measurements behind `dlv-eval`: speaker similarity, word errors, timing and pitch |
 | `eval/chat_lines.txt`, `scripts/gsv_synth.py` | Fixed test sentences and a batch synthesiser for comparing models |
-| `scripts/train_detached.sh` | Runs a long job so that it survives the terminal that started it |
+| `scripts/add_hero.sh`, `scripts/run_queue.sh`, `scripts/train_detached.sh` | Train-audition-evaluate in one go; a one-at-a-time job queue; detached jobs that keep the machine awake |
+| `scripts/gsv_site/` | Caps the video memory of every GPT-SoVITS subprocess |
 | `data/`, `models/`, `tools/` | Git-ignored: extracted audio, trained weights, GPT-SoVITS itself |
 
 The audio belongs to Valve and its voice actors. Keep it, and anything trained
