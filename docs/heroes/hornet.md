@@ -50,7 +50,7 @@ Pronunciations fixed for her lines: `naivety` (she says "naivete"),
 | `!` | `hornet_kill_magician_02` + `hornet_kill_familiar_02`, joined: "I have no time for your petty squabbles. The little night terror is dead." | As raised as her longer lines get. No other candidate outside her pings came out above +0.2. |
 | `!!` / ALL CAPS | `hornet_ping_attack_deadpack` + `hornet_ping_use_ability4_09`, joined: "Let's take out the Test Pilot. Ready to take their heads off." | Her shouts are all pings, so two of the longer ones are joined. With the audition's own pick "!!" was no louder than "!" (+0.61 against +0.62); this gives +0.93. A louder join of three pings (+1.58 in the audition) sounded less like her (0.62 against 0.70) and was passed over. |
 | Pause between sentences | 0.39 s inserted | Gives 0.75 s between sentences; her own full stop is 0.74 s. |
-| Comma retries | 2 | A sentence whose commas come out without a pause is synthesised again, up to twice. Missed commas went from 10 to 5 of 28. It costs time: sentences with a comma were synthesised 2.2 times on average. |
+| Comma retries | 2 | A sentence with a comma is made three times over, all at once, and the first take with the most pauses is kept. Missed commas went from 10 to 5 of 28. Three takes made together take about 40% longer than one. |
 
 ## Measured result
 

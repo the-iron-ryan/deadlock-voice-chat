@@ -1,7 +1,9 @@
 # In the game
 
 Status: working in the game for your own messages (2026-12-11, game build
-6911). Not yet seen with other players.
+6911). Not yet seen with other players. A message is heard a quarter of a
+second to a second after it appears, sentences with commas up to two; see
+[How soon it is heard](#how-soon-it-is-heard).
 
 What the first runs in the game showed:
 
@@ -13,9 +15,6 @@ What the first runs in the game showed:
 | Chat-wheel lines ("Thanks", "Going In", "Headed to Broadway") | Arrive as ping rows, as the layout says, and are left alone |
 | "thanks" typed by hand | Spoken: it is a typed message, and the game does not voice those |
 | A plain ping (middle click) | Makes no chat row at all |
-
-A sentence took 1.3 to 3.8 s to synthesise with the game running on the same
-graphics card.
 
 ## Trying it
 
@@ -39,6 +38,9 @@ reports and what was done with it:
 - `--game-hero` is the voice used when the sender's hero is not known. Without
   it such messages are not spoken.
 - `--volume 0` to `100` sets the loudness.
+- `--voices N` sets how many heroes' voices are kept on the graphics card at
+  once (default 12, a full match; about 0.8 GiB each). Fewer are kept when
+  the card is short of room, whatever this says.
 - `http://127.0.0.1:8765/game/recent` lists the last fifty rows and decisions.
 - The first dozen rows of a debug build (the default for now) also record
   which panels each row is made of, never its text, in `data/addon/rows.log`.
@@ -99,22 +101,28 @@ should a ping ever arrive as ordinary text.
 ## The pieces
 
 1. **The add-on** (`addon/`, built by `addon.py`): `chat.xml` as your game
-   ships it, plus one script. Every fifth of a second the script looks for
+   ships it, plus one script. Every tenth of a second the script looks for
    rows it has not seen and reports each one to the local server: what kind
    of row it is (typed, ping, the game's own), the sender, the sender's hero
    from the top bar, the channel and the text. What is already in the chat
-   when the panel loads is not reported. It is built on your machine from
-   your game's layout, so no game file ships with this project, and a
-   changed layout stops the build.
+   when the panel loads is not reported. It also reports which heroes the
+   top bar shows, once that has stopped changing. It is built on your
+   machine from your game's layout, so no game file ships with this project,
+   and a changed layout stops the build.
 2. **The listener** (`game.py`, `GET /game/chat.png` in `server.py`): sorts
    the reports. Typed messages from a hero with a voice are queued; ping-menu
    lines and the game's own lines are left alone; a row reported twice (the
    chat panel can exist twice) counts once. The add-on carries a token made
    at build time, so a web page open in your browser cannot make it speak.
-3. **Playback**: one voice at a time through `ffplay`. At most four messages
-   wait; a fifth pushes out the oldest, and one that has waited twelve
-   seconds is dropped.
-4. **Install and removal** (`dlv-addon`): the VPK goes into the addons folder
+3. **Voices** (`gsv.py`, `scripts/gsv_api.py`): the heroes the add-on reports
+   in the match have their voices loaded onto the graphics card before
+   anyone types, and kept there, so that a change of speaker costs nothing.
+4. **Playback** (`game.py`): one message at a time, through an `ffplay` that
+   is kept running. A message is played a sentence at a time, each as soon
+   as it is made, and the next message is made while this one plays. At most
+   four messages wait; a fifth pushes out the oldest, and one that has
+   waited twelve seconds is dropped.
+5. **Install and removal** (`dlv-addon`): the VPK goes into the addons folder
    under the first free `pakNN_dir.vpk` name, and `gameinfo.gi` gets the five
    search-path lines mods need (the original is kept in `data/addon/`).
    Removal undoes both. The addons folder cannot simply be listed first: the
@@ -123,13 +131,129 @@ should a ping ever arrive as ordinary text.
    default keybinding configuration".
 
 Tests: `node --test tests/` runs the script against fake game panels, and
-`uv run python -m unittest discover tests` covers the listener's decisions.
-The packer's output is byte for byte what the reference mod's packer writes
-for the same input, and Source 2 Viewer reads the built VPK back.
+`uv run python -m unittest discover tests` covers the listener's decisions,
+the order and spacing of what is played, and which voices are kept on the
+card. The packer's output is byte for byte what the reference mod's packer
+writes for the same input, and Source 2 Viewer reads the built VPK back.
 
-Measured outside the game: a two-sentence message took 3.8 s to synthesise.
-Each change of speaker also reloads a voice's weights, which this has not
-been timed for.
+## How soon it is heard
+
+Measured on 2026-12-11 on one machine (RX 7900 XTX, Ryzen 9 7940HS), from a
+chat row reaching the server to the first sound.
+
+| A message that is | Before | Now, card otherwise idle | Now, with the game running |
+|---|---|---|---|
+| one sentence, from the hero who spoke last | 0.7 to 1.0 s | 0.2 to 0.8 s | 0.3 to 1.2 s |
+| one sentence, from another hero in the match | 1.6 to 1.8 s | the same | the same |
+| a hero's first message of the session | about 3 s | the same | the same |
+| three short sentences | 1.9 s | 0.3 s | 0.3 s |
+| a sentence with commas (ten of the heroes make three takes of it) | about twice a plain one | 0.7 to 1.0 s | 0.7 to 2.0 s |
+| a line the hero says in the game, replayed | 0.1 s | 0.1 s | 0.1 s |
+
+"Before" is with the card otherwise idle, and includes a tenth of a second
+for the player that was started for each message (60 to 100 ms, measured
+on a player started the same way). With the game running, a message used
+to take 1.3 to 3.8 s.
+
+The idle column is sound measured as it left the machine, for twelve
+messages from nine heroes after the server had been told of a twelve-hero
+match. The last column is the server's own reckoning for eighteen messages
+in the hideout, six typed in the game and twelve reported in the add-on's
+place, with the game drawing about 300 frames a second at 3840x2160 and
+using 86% of the card. A capped frame rate should bring that column
+towards the idle one; that has not been measured. Nor has a real match.
+
+A hero who is not in the match the add-on reported (or anyone, in a version
+of the game where that report fails) takes 1.1 to 1.4 s for a first
+sentence, most of it reading the weights from disk.
+
+What makes the difference:
+
+- **Voices stay on the card.** GPT-SoVITS's own server holds one voice and
+  reads the next from disk at every change of speaker, 0.9 s. Ours
+  (`scripts/gsv_api.py`) keeps each one it has loaded, and a change of
+  speaker is a swap of under two milliseconds. What it works out about a
+  reference clip (0.05 to 0.23 s) is kept for every clip too, not only the
+  last one.
+- **The match is made ready ahead.** When the add-on says who is in the
+  match, each hero's weights are loaded and their three mood clips worked
+  out: 1.8 s a hero with the card idle, 2.9 s with the game running, in the
+  background. A message that arrives meanwhile waits for one step of that
+  at most.
+- **Sentences are played as they are made.** The first sentence of a message
+  starts while the second is being synthesised, with the hero's own pause
+  between them. Rem is the exception: his sentences are laid over each
+  other's echo, so a stretch of his is made whole.
+- **Takes of a comma sentence are made together.** The extra takes that pick
+  out a pause at each comma used to be made one after another, as needed:
+  twice the time on average, three times at worst. Now they are one batch,
+  and three takes cost 1.09 s where one costs 0.77 s.
+- **Tidying up waits.** GPT-SoVITS ends every request with a full garbage
+  collection and returns its spare video memory before it answers: 0.27 s on
+  every sentence. That now happens after four seconds without a request.
+- **The player is already running.** Starting `ffplay` for each message cost
+  60 to 100 ms before the first sound; one that is kept running takes about
+  15 ms.
+- **Smaller things.** The spelling pass loaded its English dictionary once
+  per hero (1.2 s on each hero's first message; now once at start), and
+  the add-on looks at the chat ten times a second, not five.
+
+The speech itself is unchanged. The same request with the same seed gives
+the same samples as GPT-SoVITS's own server, to within one step of 16-bit
+audio, and Vyper measures as she did (`dlv-eval`: similarity 0.758 against
+0.757, comma pause 0.24 s both times, pace 14.9 letters a second both
+times, 5 of 28 commas missed against 6).
+
+Two more faults are caught on the way. A take that stops after a word or
+two (4 of 800 takes of long sentences with two commas; 2 of 5,900 stored
+one-sentence test takes) is thrown out like one that runs away, and a
+runaway take is now cut off instead of being synthesised to its end.
+
+### What is left
+
+- **The prosody half sets the pace.** It writes 25 tokens for a second of
+  speech and manages about 150 a second on this card, so a three-second
+  sentence takes half a second before any sound exists. It is held back by
+  the cost of starting thousands of small steps on the card, not by the
+  card's speed: the same model on the processor manages 37 to 44 tokens a
+  second. The speed-ups GPT-SoVITS ships for this (CUDA graphs, flash
+  attention) are for NVIDIA cards only.
+- **The game shares the card.** Uncapped, it roughly doubles some times
+  above.
+- **Not tried:** GPT-SoVITS's streaming mode, which hands over sound while a
+  sentence is still being made (the checks on a take's pauses and length
+  need the whole take); and keeping what has been said before, so that a
+  repeated "nice" or "ty" is played at once.
+
+### Video memory
+
+Measured on the same machine, a 24 GiB card:
+
+| | GiB |
+|---|---|
+| The synthesis server with one voice | 2.0 |
+| Each further voice | 0.77 |
+| A full match, twelve voices | 10.6 |
+| Deadlock at 3840x2160 in the hideout (3.7 at the title screen) | 6.8 |
+| The desktop and other programs | 1.8 |
+| Twelve voices, the game and the desktop together, as measured | 19.1 |
+
+A match will take the game more than the hideout does; that was not
+measured. Only heroes that have a voice are loaded, so with fifteen voices
+made so far a real match usually needs fewer than twelve.
+
+Before these changes the server took 3.9 GiB with one voice and 0.93 GiB for
+each further one, which would have been 14 GiB for twelve. The difference is
+a model that is only needed for Chinese text (1.2 GiB, now kept off the
+card) and the parts of each voice that only training uses.
+
+The card is never filled on purpose. A voice is loaded only while that
+leaves 1.5 GiB free; past that, or past `--voices`, the voice used longest
+ago gives way to the new one. If the game later grows to within 0.75 GiB
+of the card's limit, voices are let go, oldest first, as messages arrive. A
+voice that has been let go costs its second of loading the next time its
+hero speaks. (These limits are read from the AMD driver's counters; with
+another make of card only `--voices` applies.)
 
 ## Risks and unknowns
 

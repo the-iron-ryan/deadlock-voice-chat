@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import importlib.resources
 import re
 from dataclasses import dataclass, field
@@ -73,6 +74,15 @@ def split_laughs(text: str) -> list[tuple[str, bool]]:
     return [(piece.lstrip(".!? "), laugh) if not laugh else (piece, laugh) for piece, laugh in pieces]
 
 
+@functools.cache
+def _english() -> SymSpell:
+    """The English dictionary, loaded once for every hero."""
+    spell = SymSpell(max_dictionary_edit_distance=2)
+    spell.load_dictionary(str(importlib.resources.files("symspellpy") / "frequency_dictionary_en_82_765.txt"),
+                          term_index=0, count_index=1)
+    return spell
+
+
 @dataclass
 class Corrected:
     text: str
@@ -89,19 +99,20 @@ class ChatNormalizer:
 
     def __init__(self, game_words: set[str]):
         self._game_words = {w.lower() for w in game_words}
-        self._spell = SymSpell(max_dictionary_edit_distance=2)
-        english = importlib.resources.files("symspellpy") / "frequency_dictionary_en_82_765.txt"
-        self._spell.load_dictionary(str(english), term_index=0, count_index=1)
+        self._english = _english()
         # Words only the game uses ("crumbum", "Infernus") become correction
         # targets. Short ones are left out: subtitle debris like "th" (from
         # "4th") would otherwise sit one edit away from half the language.
         # Nor anything with an apostrophe: the dictionary has no contractions,
         # which does not make "ain't" or "you're" game vocabulary.
         self.game_only = {
-            w for w in self._game_words - self._spell.words.keys() if len(w) >= 4 and "'" not in w
+            w for w in self._game_words - self._english.words.keys() if len(w) >= 4 and "'" not in w
         }
+        # In a dictionary of their own, beside the English one that every
+        # hero shares: loading English takes over a second.
+        self._game = SymSpell(max_dictionary_edit_distance=2)
         for word in self.game_only:
-            self._spell.create_dictionary_entry(word, 1)
+            self._game.create_dictionary_entry(word, 1)
 
     def __call__(self, text: str) -> Corrected:
         changes: list[tuple[str, str]] = []
@@ -125,14 +136,17 @@ class ChatNormalizer:
             return SPOKEN_LAUGH
         if unstretch(lower) != lower:  # "noooo": speakable() cuts it back to "no"
             return word
-        if lower in self._spell.words or "'" in word or len(word) < 3:
+        if lower in self._english.words or "'" in word or len(word) < 3:
             return word
         # Short words have many neighbours one edit away; only trust a single
         # edit there. Longer words can absorb two.
         budget = 1 if len(word) <= 4 else 2
-        hits = self._spell.lookup(lower, Verbosity.CLOSEST, max_edit_distance=budget)
+        hits = [hit for spell in (self._english, self._game)
+                for hit in spell.lookup(lower, Verbosity.CLOSEST, max_edit_distance=budget)]
         if not hits:
             return word  # unknown and nothing close: leave it for the TTS front end
+        closest = min(hit.distance for hit in hits)
+        hits = [hit for hit in hits if hit.distance == closest]
         fixed = min(hits, key=lambda hit: self._rank(lower, hit.term, hit.count)).term
         return fixed.capitalize() if word[0].isupper() else fixed
 

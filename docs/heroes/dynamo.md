@@ -50,7 +50,7 @@ letter).
 | `!` | `dynamo_kill_shiv_03`: "I admire what the Baxter Society does but I can't let you stop me..." | Forceful and apologetic in the same breath. Best of twelve, and it keeps a pause at commas (0.25 s). |
 | `!!` / ALL CAPS | `dynamo_kill_haze_03`: "And now I've picked a fight with the OSIC... great." | The loudest result, and no loud clip matched his voice better. Its own measured arousal is low (+0.11) and what it produces is not (+1.79): the dismay in it carries. |
 | Pause between sentences | 0.34 s inserted | Gives 0.56 s between sentences, his own full stop. |
-| Comma retries | 2 | A sentence whose commas come out without a pause is synthesised again, up to twice. Missed commas went from 14 to 7 of 28. It costs time: sentences with a comma were synthesised 2.3 times on average. |
+| Comma retries | 2 | A sentence with a comma is made three times over, all at once, and the first take with the most pauses is kept. Missed commas went from 14 to 7 of 28. Three takes made together take about 40% longer than one. |
 
 ## Measured result
 

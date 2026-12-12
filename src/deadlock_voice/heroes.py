@@ -10,10 +10,11 @@ Keyed by codename, the name the game files use (`sounds/vo/<codename>/`).
                          are played back to back as one reference: several
                          short shouts make one that is long enough to use)
     sentence_pause       seconds of silence inserted between sentences
-    comma_retries        extra attempts at a sentence that came out with fewer
-                         pauses than it has commas (the take with the most
-                         pauses is kept); for heroes who run through commas,
-                         where it measured better. Costs time: see the page.
+    comma_retries        extra takes of a sentence that has commas, made
+                         together with the first; the take with the most
+                         pauses is kept. For heroes who run through commas,
+                         where it measured better. Two extra takes add about
+                         40% to the sentence's time.
     speed                how fast the speech is synthesised: 1.0 as the model
                          produces it, 0.88 a little slower (pauses stretch with
                          it). For a voice that comes out quicker than wanted.

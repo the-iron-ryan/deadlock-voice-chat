@@ -8,6 +8,8 @@ through its "1A/1B/1C" dataset tabs and its two training buttons.
 
 from __future__ import annotations
 
+import base64
+import collections
 import json
 import os
 import shutil
@@ -351,17 +353,32 @@ def _train_gpt_fitting(hero: str, epochs: int, batch_size: int) -> Path:
             print(f"GPT fine-tune failed; trying again at batch size {batch_size}", flush=True)
 
 
-class GsvServer:
-    """GPT-SoVITS's own HTTP API (`api_v2.py`) run as a child process.
+# What one more held voice takes on the card (measured: 0.77 GiB, see
+# docs/in-game.md), and what is left free for the game and the desktop to grow
+# into: a voice is not loaded into less room than both together. And if the
+# card later fills to within VRAM_FLOOR all the same, voices are let go.
+VOICE_BYTES = int(0.8 * 2**30)
+VRAM_HEADROOM = int(1.5 * 2**30)
+VRAM_FLOOR = int(0.75 * 2**30)
 
-    One process holds one hero's weights at a time; `use()` swaps them.
+
+class GsvServer:
+    """GPT-SoVITS's HTTP API with our additions (scripts/gsv_api.py), run as a child process.
+
+    One process holds several heroes' weights on the video card at once, so
+    that a change of speaker is a swap and not a second of reading from disk.
+    `use()` picks who speaks. At most `max_voices` are held, fewer when the
+    card is short of room: the voice used longest ago gives way.
     """
 
-    def __init__(self, port: int = 9880):
+    def __init__(self, port: int = 9880, max_voices: int = 12):
         self._url = f"http://127.0.0.1:{port}"
         self._port = port
+        self.max_voices = max(1, max_voices)
         self._process: subprocess.Popen | None = None
         self._hero: str | None = None
+        # hero -> (gpt weights, sovits weights), used longest ago first
+        self._held: collections.OrderedDict[str, tuple[str, str]] = collections.OrderedDict()
         self._http = httpx.Client(timeout=120)
 
     @staticmethod
@@ -390,11 +407,12 @@ class GsvServer:
         }}))
         log = (PROJECT_ROOT / "data" / f"gsv_server_{self._port}.log").open("w")
         self._process = subprocess.Popen(
-            [str(GSV_PYTHON), "-s", "api_v2.py", "-a", "127.0.0.1",
+            [str(GSV_PYTHON), "-s", str(PROJECT_ROOT / "scripts" / "gsv_api.py"), "-a", "127.0.0.1",
              "-p", str(self._port), "-c", str(config)],
             cwd=GSV_DIR, env=gsv_env(), stdout=log, stderr=subprocess.STDOUT,
         )
         self._hero = hero
+        self._held = collections.OrderedDict({hero: (gpt, sovits)})
         deadline = time.monotonic() + 180
         while True:
             if self._process.poll() is not None:
@@ -407,22 +425,85 @@ class GsvServer:
                     raise RuntimeError(f"GPT-SoVITS did not come up, see {log.name}") from None
                 time.sleep(0.5)
 
-    def use(self, hero: str) -> None:
-        if hero == self._hero:
-            return
-        gpt, sovits, _ = self.weights(hero)
-        for endpoint, path in (("set_gpt_weights", gpt), ("set_sovits_weights", sovits)):
-            self._http.get(f"{self._url}/{endpoint}", params={"weights_path": path}).raise_for_status()
-        self._hero = hero
+    @property
+    def held(self) -> list[str]:
+        """The heroes whose weights are on the card now, used longest ago first."""
+        return list(self._held)
 
-    def tts(self, text: str, reference_wav: Path, reference_text: str, seed: int = -1,
-            temperature: float = 1.0, top_k: int = 15, speed: float = 1.0) -> bytes:
-        """Synthesise `text` in the voice and delivery of the reference clip; returns wav bytes.
+    def use(self, hero: str) -> bool:
+        """Make `hero` the speaker. True if the weights had to be read from disk (about a second)."""
+        self._make_room(hero)
+        if hero == self._hero:
+            return False
+        gpt, sovits = self._held.get(hero) or self.weights(hero)[:2]
+        answer = self._http.get(f"{self._url}/voice", params={"gpt": gpt, "sovits": sovits})
+        if answer.status_code != 200 and len(self._held) > 1:
+            # Most likely it did not fit. Everyone else off the card, and once more.
+            for other in [h for h in self._held if h not in (hero, self._hero)]:
+                self.drop(other)
+            answer = self._http.get(f"{self._url}/voice", params={"gpt": gpt, "sovits": sovits})
+        if answer.status_code != 200:
+            raise RuntimeError(f"GPT-SoVITS could not load {hero}: {answer.text}")
+        self._held[hero] = (gpt, sovits)
+        self._held.move_to_end(hero)
+        self._hero = hero
+        while len(self._held) > self.max_voices:  # the last speaker could not give way until now
+            self.drop(next(iter(self._held)))
+        return bool(answer.json()["loaded"])
+
+    def has_room(self) -> bool:
+        """True if one more voice could be loaded without another giving way."""
+        return len(self._held) < self.max_voices and self._free() >= VOICE_BYTES + VRAM_HEADROOM
+
+    def _make_room(self, hero: str) -> None:
+        """Before `hero` speaks: let go of the voices used longest ago, as far as needed.
+
+        Needed when `hero` has to be loaded and there are `max_voices`
+        already or the card has no room for one more, and whenever the card
+        is all but full (the game has grown since the voices were loaded).
+        """
+        def crowded() -> bool:
+            if hero in self._held:
+                return self._free() < VRAM_FLOOR
+            return len(self._held) >= self.max_voices or self._free() < VOICE_BYTES + VRAM_HEADROOM
+
+        while len(self._held) > 1 and crowded():
+            oldest = next((h for h in self._held if h not in (hero, self._hero)), None)
+            if oldest is None:
+                return
+            self.drop(oldest)
+
+    @staticmethod
+    def _free() -> float:
+        """Bytes of video memory free on the card; no limit if the driver does not say."""
+        vram = _vram()
+        return float("inf") if vram is None else vram[1] - vram[0]
+
+    def drop(self, hero: str) -> None:
+        """Take `hero`'s weights off the card (not the current speaker's)."""
+        if hero == self._hero or hero not in self._held:
+            return
+        weights = self._held.pop(hero)
+        if weights not in self._held.values():  # untrained heroes share the base model
+            self._http.get(f"{self._url}/voice/drop", params={"gpt": weights[0], "sovits": weights[1]})
+
+    def memory(self) -> dict:
+        """What the server holds: `held` weights, and the bytes PyTorch has `allocated` and `reserved`."""
+        return self._http.get(self._url + "/voices").json()
+
+    def takes(self, text: str, reference_wav: Path, reference_text: str, seed: int = -1, takes: int = 1,
+              max_seconds: float | None = None, temperature: float = 1.0, top_k: int = 15,
+              speed: float = 1.0) -> list[bytes]:
+        """Synthesise `text` in the voice and delivery of the reference clip, `takes` times over.
+
+        Returns that many wavs. The takes are made together, in little more
+        time than one; each is sampled on its own, so they differ as separate
+        requests would. A take that runs past `max_seconds` is cut off there.
 
         `speed` under 1 slows the speech down without lowering its pitch (the
         acoustic model is asked for more frames per sound), pauses included.
         """
-        response = self._http.post(self._url + "/tts", json={
+        response = self._http.post(self._url + "/takes", json={
             "text": text,
             "text_lang": "en",
             "ref_audio_path": str(reference_wav),
@@ -438,10 +519,12 @@ class GsvServer:
             # 0.3 s); pauses between sentences are added by the caller instead.
             "fragment_interval": 0.01,
             "use_flash_attention": False,  # CUDA-only
+            "takes": takes,
+            "max_seconds": max_seconds,
         })
         if response.status_code != 200:
             raise RuntimeError(f"GPT-SoVITS refused the request: {response.text}")
-        return response.content
+        return [base64.b64decode(take) for take in response.json()["takes"]]
 
     def stop(self) -> None:
         if self._process and self._process.poll() is None:

@@ -47,7 +47,7 @@ Pronunciations fixed for his lines: `protoplasmic`, `oubliette`, `tricksy`,
 | `!` | `viscous_ally_krill_killed_in_lane_01` + `viscous_enemy_krill_grabbed_02`, joined: "They took out Krill! Someone help me!" | Two short alarms joined. Best of twelve tried: pauses kept, no glitches. |
 | `!!` / ALL CAPS | `viscous_kill_ghost_03` + `viscous_ally_shiv_killed_in_lane_01`, joined: "I stopped Geist! They stopped Shiv!" | The loudest result of thirteen. |
 | Pause between sentences | 0.31 s inserted | Gives 0.70 s between sentences, his own full stop. |
-| Comma retries | 2 | A sentence whose commas come out without a pause is synthesised again, up to twice. Missed commas went from 6 to 3 of 28. It costs time: sentences with a comma were synthesised 1.9 times on average. |
+| Comma retries | 2 | A sentence with a comma is made three times over, all at once, and the first take with the most pauses is kept. Missed commas went from 6 to 3 of 28. Three takes made together take about 40% longer than one. |
 
 ## Measured result
 

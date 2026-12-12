@@ -53,7 +53,7 @@ Pronunciations fixed for his lines: `boush` (his punch noise, "bohsh"),
 | `!` | `lash_leave_base_03`: "Time to make a grand entrance." | The showman. Best of twelve tried. |
 | `!!` / ALL CAPS | `lash_use_curse_03` + `lash_use_vampiric_burst_02`, joined: "They're really about to hate me. I'll drain their life..." | The loudest result of thirteen. |
 | Pause between sentences | 0.36 s inserted | Gives 0.66 s between sentences, his own full stop. |
-| Comma retries | 2 | A sentence whose commas come out without a pause is synthesised again, up to twice. Missed commas went from 3 to 1 of 28. Sentences with a comma were synthesised 1.4 times on average. |
+| Comma retries | 2 | A sentence with a comma is made three times over, all at once, and the first take with the most pauses is kept. Missed commas went from 3 to 1 of 28. Three takes made together take about 40% longer than one. |
 
 The audition's picks stood for all three levels.
 

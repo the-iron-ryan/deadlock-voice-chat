@@ -55,7 +55,7 @@ Words that needed a pronunciation fixed for her lines: `whatcha`, `whydidja`,
 | Prosody half trained on | the slower half of her lines (`train_slowest` 0.5: 984 of 1,672) | See "Slowed down" below. |
 | Speed | 0.85 | The same. This is the number to change if she is still too quick (lower) or now drags (higher). |
 | Pause between sentences | 0.32 s inserted | Gives half a second at a full stop. Her own median is 0.32 s and her upper quartile 0.66 s. |
-| Comma retries | 2 | A sentence whose commas come out without a pause is synthesised again, up to twice. Sentences with a comma are synthesised 2.2 times on average. |
+| Comma retries | 2 | A sentence with a comma is made three times over, all at once, and the first take with the most pauses is kept. Three takes made together take about 40% longer than one. |
 
 ## Slowed down (2026-12-11)
 

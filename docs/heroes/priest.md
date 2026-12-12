@@ -51,7 +51,7 @@ itself is read "VEN-uh-ter", which is how most of the cast says it.
 | `!` | `priest_enemy_shiv_unkillable_02` + `priest_kill_bebop_02`, joined: "Damn you Shiv, die! I'll pray for Shelly Fisher, Bebop." | Wrath, then the prayer for the man inside the robot: both halves of him. Closest of thirteen to his real exclamations and the best at keeping his voice (0.73). |
 | `!!` / ALL CAPS | `priest_use_power2_03` + `priest_kill_chrono_03`, joined: "I fear nothing! I stopped the Time Thief." | The loudest result that still sounded like him. "Let the fire claim them! The fire will claim you!" was louder still (+2.15) but scored 0.53, below what another hero scores against him. |
 | Pause between sentences | 0.39 s inserted | Gives 0.69 s between sentences, his own full stop. |
-| Comma retries | 2 | A sentence whose commas come out without a pause is synthesised again, up to twice. Missed commas went from 6 to 4 of 28. It costs time: sentences with a comma were synthesised 2.2 times on average. |
+| Comma retries | 2 | A sentence with a comma is made three times over, all at once, and the first take with the most pauses is kept. Missed commas went from 6 to 4 of 28. Three takes made together take about 40% longer than one. |
 
 ## Measured result
 

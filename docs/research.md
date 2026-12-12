@@ -397,7 +397,8 @@ showed where the method had been fitted to one voice.
     again, and the take with the most pauses is kept. Pauses are counted
     from the audio (`voice.count_pauses`), which agrees with forced
     alignment about three times in four. See the table below; it is on only
-    where it clearly helped.
+    where it clearly helped. (Since section 10 the extra takes are made
+    together with the first, not one after another as needed.)
 13. **Short words in capitals.** "I said NO" was spoken "N, O": any capital
     word under four letters was taken for an initialism. Common short words
     are now said as words, and an initialism next to another capital ("the
@@ -478,7 +479,9 @@ synthesised on average with retries on:
 | Lash | 3 | 1 | 1.4 | yes |
 
 Retries roughly double the time a sentence with a comma takes (a sentence
-without one is unaffected). They are on wherever they removed two or more
+without one is unaffected). That was with the takes made one after another;
+made together, as they are since section 10, three cost about 40% more than
+one. They are on wherever they removed two or more
 misses, and off for the four heroes they did nothing for; it is one line
 per hero in `heroes.py` either way. Most of what is left for everyone is
 the list "Billy, Haze, Abrams,": three names in a row are said as one
@@ -555,10 +558,45 @@ speech, does not see these, and comma retries could prefer them, since a take
 with noise in it has pauses. A take much longer than the sentence could need
 is now thrown out and synthesised again.
 
-## 10. Open questions
+## 10. Speed (2026-12-11)
 
-- **In-game chat.** How to read chat inside the game and play the voice is
-  being worked out in [in-game.md](in-game.md).
+Once chat was being spoken in the game, a message took 1.3 to 3.8 s to be
+heard. Little of that was the model: a sentence needs about half a second
+of it on an idle card. The rest was the work around it, and most of that
+is gone. A message is now heard 0.2 to 0.8 s after it appears with the card
+idle, and 0.3 to 1.2 s with the game drawing 300 frames a second on the same
+card (sentences with commas up to 2 s). The table, the list of changes and
+the video memory a full match needs (10.6 GiB for twelve voices) are in
+[in-game.md](in-game.md#how-soon-it-is-heard).
+
+What was learned:
+
+- GPT-SoVITS's server reloads weights from disk at every change of speaker
+  (0.9 s), and ends every request with a garbage collection and a return of
+  video memory (0.27 s). Neither is needed. Both are worked around in
+  `scripts/gsv_api.py`, which wraps upstream's server without changing its
+  files.
+- A batch of three takes of one sentence costs about 40% more than one
+  take, not 200%: the prosody half spends its time starting small steps on
+  the card, and a step for three rows starts as fast as a step for one (147
+  tokens a second for one take, 133 for three).
+- For the same reason the processor is no escape: 37 to 44 tokens a second
+  on a Ryzen 9 7940HS, at any thread count.
+- A third of a loaded voice was dead weight: a part used only in training,
+  and a second copy of every weight-normalised convolution. With a 1.2 GiB
+  model for Chinese text moved off the card, twelve voices take 10.6 GiB
+  where they would have taken 14.
+- Takes also fail short. About 1 in 200 takes of long two-comma sentences
+  stops after a word or two (2 of 5,900 stored one-sentence takes over all
+  heroes). Whole takes are never under 0.42 of the length the hero's own
+  pace predicts, the broken ones are at 0.19 and 0.30, and takes under 0.35
+  are now thrown out.
+
+## 11. Open questions
+
+- **In-game chat** works for one's own messages ([in-game.md](in-game.md)).
+  Other players' messages and a whole match have not been seen, and how
+  much a capped frame rate speeds the speech up has not been measured.
 - **Do pings help or hurt** the character's delivery when included in
   training? Leaving them out of Vyper's prosody half slowed her as much as
   any other subset did, and nobody has listened for a difference in character.

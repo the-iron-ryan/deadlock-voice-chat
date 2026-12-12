@@ -5,6 +5,8 @@
 // entities, no memory. Its only way out is an image request to this machine
 // (127.0.0.1), one per chat row, with the row's sender, hero and text in the
 // address. The server answers with an empty picture and speaks the message.
+// The same way it says which heroes the top bar shows, when that changes, so
+// that the server can have their voices ready before anyone types.
 //
 // DlvBoot ({port, token, debug}) is written at build time (addon.py).
 (function () {
@@ -18,6 +20,7 @@
     var sent = 0, primed = false, described = 0;
     var sinks = [], nextSink = 0, outbox = [];
     var hud = null, players = [], nextSearch = 0, roster = {}, nextRoster = 0;
+    var match = "", matchSince = 0, matchSaid = "";
 
     function valid(p) { return !!p && p.IsValid(); }
     function find(p, id) { return valid(p) ? p.FindChildTraverse(id) : null; }
@@ -78,7 +81,7 @@
         if (now < nextRoster) return;
         nextRoster = now + 1000;
         findPlayers();
-        var next = {};
+        var next = {}, heroes = [];
         for (var i = 0; i < players.length; i++) {
             if (!valid(players[i])) continue;
             var found = labels(find(players[i], "PlayerNameNWContainer"), []), name = "", hero = "";
@@ -86,11 +89,21 @@
                 if (found[j].BHasClass("PlayerName")) name = plain(found[j].text);
                 if (found[j].BHasClass("HeroName")) hero = plain(found[j].text);
             }
+            if (!hero || hero.indexOf("{") >= 0 || hero.charAt(0) === "#") continue;   // not filled in yet
+            if (heroes.indexOf(hero) < 0) heroes.push(hero);
             // Two players with one name and different heroes: say neither.
-            if (name && hero && hero.indexOf("{") < 0 && hero.charAt(0) !== "#")
-                next[name] = next[name] === undefined || next[name] === hero ? hero : "";
+            if (name) next[name] = next[name] === undefined || next[name] === hero ? hero : "";
         }
         roster = next;
+        var shown = heroes.sort().join("|");
+        if (shown !== match) { match = shown; matchSince = now; }
+    }
+    // The heroes in the match, said once the top bar has stopped changing
+    // (it fills in a name at a time as a match loads).
+    function sayMatch() {
+        if (!match || match === matchSaid || Date.now() - matchSince < 1500) return;
+        matchSaid = match;
+        outbox.push({ k: "roster", m: match });
     }
 
     function send(fields) {
@@ -164,11 +177,11 @@
 
     function tick() {
         if (!valid(host)) return;                      // the panel is gone: stop
-        try { scan(); } catch (e) { $.Msg("[dlv] " + e); }
+        try { scan(); sayMatch(); } catch (e) { $.Msg("[dlv] " + e); }
         // One request per sink per tick: a second address given to a panel in
         // the same moment could replace the first before it was fetched.
         for (var k = 0; k < 4 && outbox.length; k++) send(outbox.shift());
-        $.Schedule(0.2, tick);
+        $.Schedule(0.1, tick);
     }
     $.Schedule(0.5, tick);
 })();

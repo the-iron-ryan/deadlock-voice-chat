@@ -16,6 +16,7 @@ import base64
 import secrets
 import struct
 import threading
+import time
 import zlib
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -27,7 +28,7 @@ from pydantic import BaseModel
 
 from . import addon, weights
 from .dataset import dataset_dir
-from .game import GameChat, play_wav
+from .game import GameChat, Speaker
 from .gsv import GsvServer
 from .heroes import HEROES, speed
 from .voice import HeroVoice
@@ -37,8 +38,11 @@ _PAGE = Path(__file__).parent / "web" / "index.html"
 gsv = GsvServer()
 _gsv_lock = threading.Lock()  # one GPU, one synthesis at a time
 _voices: dict[str, HeroVoice] = {}
+_voices_lock = threading.Lock()
 _game: GameChat | None = None
 _options = {"game_hero": None, "volume": 100}
+# Sentences of different lengths: the first of each rough size is slow.
+_WARM_UP = "Ready. Warming up the voice, give me a second. This one is a little longer than the others, so that long sentences are quick too."
 
 
 def _png_chunk(kind: bytes, data: bytes) -> bytes:
@@ -55,14 +59,46 @@ def _available_heroes() -> list[str]:
 
 
 def _voice(hero: str) -> HeroVoice:
-    if hero not in _voices:
-        def synthesise(text: str, reference_wav: Path, reference_text: str, seed: int) -> bytes:
-            with _gsv_lock:
-                gsv.use(hero)
-                return gsv.tts(text, reference_wav, reference_text, seed, speed=speed(hero))
+    with _voices_lock:
+        if hero not in _voices:
+            def synthesise(text: str, reference_wav: Path, reference_text: str, seed: int,
+                           takes: int, longest: float) -> list[bytes]:
+                with _gsv_lock:
+                    gsv.use(hero)
+                    return gsv.takes(text, reference_wav, reference_text, seed, takes, longest, speed=speed(hero))
 
-        _voices[hero] = HeroVoice(hero, synthesise)
-    return _voices[hero]
+            _voices[hero] = HeroVoice(hero, synthesise)
+        return _voices[hero]
+
+
+def _make_ready(heroes: list[str], still_wanted) -> None:
+    """Have the voices of the heroes in the match on the video card before any of them speaks.
+
+    For each: its weights (a second to read from disk, which the first
+    message would otherwise wait for), and its three mood clips worked out
+    (a tenth of a second or two each). One step at a time, so that a
+    message that arrives meanwhile waits for one step at most. Voices the
+    card has no room for are left to be loaded when they speak.
+    """
+    started, loaded = time.monotonic(), []
+    for hero in heroes:
+        with _gsv_lock:
+            if not still_wanted():
+                return
+            if hero not in gsv.held and not gsv.has_room():
+                continue
+            if gsv.use(hero):
+                loaded.append(hero)
+        voice = _voice(hero)
+        for clip in voice.level_references:
+            with _gsv_lock:
+                if not still_wanted():
+                    return
+                gsv.use(hero)
+                gsv.takes("Hi.", clip["wav"], clip["tts_text"], max_seconds=1.0, speed=speed(hero))
+    if loaded:
+        print(f"[game] voices made ready in {time.monotonic() - started:.1f} s: "
+              f"{', '.join(HEROES[h]['name'] for h in loaded)} ({len(gsv.held)} held)", flush=True)
 
 
 @asynccontextmanager
@@ -77,18 +113,22 @@ async def lifespan(app: FastAPI):
     print("Starting GPT-SoVITS ...")
     gsv.start(heroes[0])
     print("Warming up (first synthesis compiles GPU kernels) ...")
-    _voice(heroes[0]).say("Warming up the voice, give me a second.")
+    _voice(heroes[0]).synthesise(_WARM_UP)
     global _game
+    speaker = Speaker(_options["volume"])
     _game = GameChat(
-        speak=lambda hero, text: _voice(hero).say(text).audio,
+        speak=lambda hero, text: _voice(hero).stream(text),
         voiced=lambda: [h for h in _available_heroes() if GsvServer.weights(h)[2]],
         fallback_hero=_options["game_hero"],
-        play=lambda wav: play_wav(wav, _options["volume"]),
+        speaker=speaker,
+        pause=lambda hero: _voice(hero).sentence_pause,
+        prepare=_make_ready,
     )
     print("Ready.")
     try:
         yield
     finally:
+        speaker.close()
         gsv.stop()
 
 
@@ -144,6 +184,7 @@ def game_chat(t: str = "", s: str = "", n: int = 0, k: str = "", p: str = "", h:
     k kind (text, ping, system), p player, h hero as the top bar names it,
     c channel, m the message, o whose side (self, ally, enemy); d and r are a
     debug build's description of the row's panels and the top bar's size.
+    A row of kind `roster` is not chat: its m lists the heroes in the match.
     """
     if not secrets.compare_digest(t.encode(), addon.token().encode()):
         raise HTTPException(403, "This is for the game's add-on only")
@@ -169,8 +210,12 @@ def main() -> None:
                         help="in the game: the voice for a player whose hero is not known "
                              "(without this, such messages are not spoken)")
     parser.add_argument("--volume", type=int, default=100, help="in the game: loudness, 0 to 100")
+    parser.add_argument("--voices", type=int, default=gsv.max_voices,
+                        help="how many heroes' voices to keep on the video card at once, about 0.6 GiB "
+                             "each (default %(default)s, a full match; fewer are kept if the card is short of room)")
     args = parser.parse_args()
     _options.update(game_hero=args.game_hero, volume=args.volume)
+    gsv.max_voices = max(1, args.voices)
     uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
 
 

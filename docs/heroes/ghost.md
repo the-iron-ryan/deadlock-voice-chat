@@ -50,7 +50,7 @@ Pronunciations fixed for her lines: `haberdasher`, `alchemists`,
 | `!` | `ghost_enemy_orion_see_missile_01` + `ghost_kill_fencer_05`, joined: "Look out for the damn owl! That brat tried to stab me!" | Irritation rather than rage, which is how she raises her voice. |
 | `!!` / ALL CAPS | `ghost_kill_kelvin_05`: "Fighting for them after everything I've done for you..." | Her most forceful line that is long enough to use. The audition preferred a quieter pair, which left "!!" no louder than "!" (+0.85 against +0.86); this gives +1.20. |
 | Pause between sentences | 0.48 s inserted | Gives 0.72 s between sentences, her own full stop. |
-| Comma retries | 2 | A sentence whose commas come out without a pause is synthesised again, up to twice. Missed commas went from 7 to 4 of 28. It costs time: sentences with a comma were synthesised 2.1 times on average. |
+| Comma retries | 2 | A sentence with a comma is made three times over, all at once, and the first take with the most pauses is kept. Missed commas went from 7 to 4 of 28. Three takes made together take about 40% longer than one. |
 
 ## Measured result
 

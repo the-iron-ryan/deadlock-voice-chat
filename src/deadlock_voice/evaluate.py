@@ -132,10 +132,10 @@ def evaluate(hero: str, name: str, gpt: Path, sovits: Path, mood_references: boo
     server.start(hero, str(gpt), str(sovits))
     calls = {"all": 0, "with_comma": 0}
 
-    def synthesise(text: str, wav: Path, ref_text: str, seed: int) -> bytes:
+    def synthesise(text: str, wav: Path, ref_text: str, seed: int, takes: int, longest: float) -> list[bytes]:
         calls["all"] += 1
         calls["with_comma"] += "," in text
-        return server.tts(text, wav, ref_text, seed, temperature, top_k, speed(hero))
+        return server.takes(text, wav, ref_text, seed, takes, longest, temperature, top_k, speed(hero))
 
     try:
         voice = HeroVoice(hero, synthesise, mood_references)
@@ -203,11 +203,13 @@ def evaluate(hero: str, name: str, gpt: Path, sovits: Path, mood_references: boo
         "pairs_louder": f"{sum(b > a for a, b in pairs)}/{len(pairs)}",
         "arousal_shouted": statistics.mean(shouted) if shouted else None,
         "sentence_pause": voice.sentence_pause,
-        # What comma retries cost: sentences with a comma, and how often each
-        # was synthesised on average (1.0 without retries).
+        # Sentences with a comma, and how many requests each took on average:
+        # 1.0 unless a sentence had to be made again because no take of it
+        # was of a plausible length. (Each request makes 1 + comma_retries
+        # takes at once.)
         "comma_sentences": (comma_sentences := sum(
             "," in s for t in texts for s in split_sentences(t)) * len(SEEDS)),
-        "syntheses_per_comma_sentence": calls["with_comma"] / max(1, comma_sentences),
+        "requests_per_comma_sentence": calls["with_comma"] / max(1, comma_sentences),
         # The inserted silence that would land the full-stop gap on the hero's own.
         "sentence_pause_to_match": round(
             min(0.7, max(0.05, voice.sentence_pause + real["gap_stop"] - gap_stop)), 2),
@@ -237,9 +239,9 @@ def report(result: dict) -> None:
           f"'!' more forceful than '.' in {result['pairs_louder']} pairs")
     print(f"  sentence_pause {result['sentence_pause']:.2f}s; "
           f"{result['sentence_pause_to_match']:.2f}s would match the real full stop")
-    if result.get("syntheses_per_comma_sentence", 1.0) > 1.0:
-        print(f"  comma retries: {result['syntheses_per_comma_sentence']:.2f} syntheses per sentence "
-              f"with a comma ({result['comma_sentences']} such sentences)")
+    if result.get("requests_per_comma_sentence", 1.0) > 1.0:
+        print(f"  made again for want of a plausible take: {result['requests_per_comma_sentence']:.2f} requests "
+              f"per sentence with a comma ({result['comma_sentences']} such sentences)")
 
 
 def _usable(clip: dict, measured: dict[str, dict], glitch_rate: float, min_words: int) -> bool:
@@ -318,7 +320,8 @@ def audition(hero: str, gpt: Path, sovits: Path, also: list[str], count: int = 8
     server.start(hero, str(gpt), str(sovits))
     takes = []
     try:
-        voice = HeroVoice(hero, lambda text, wav, ref_text, seed: server.tts(text, wav, ref_text, seed, speed=speed(hero)))
+        voice = HeroVoice(hero, lambda text, wav, ref_text, seed, takes, longest: server.takes(
+            text, wav, ref_text, seed, takes, longest, speed=speed(hero)))
         configured = [c["id"] for c in voice.level_references]
         tried: dict[str, dict] = {}
         # `--also a+b` asks for clips a and b joined into one reference.

@@ -51,7 +51,7 @@ subtitled `WhatHHAAh!`.
 | `!` | `vampirebat_ally_ghost_see_big_swap_01` + `vampirebat_desperation_power4_01`, joined: "Lady Geist is amazing. You missed your chance to kill me..." | Gushing, then gloating. The audition wanted her loudest pair here as well, which left "!!" no louder than "!" (+1.25 against +1.21) and ran through commas in exclaimed sentences. |
 | `!!` / ALL CAPS | `vampirebat_desperation_power4_04` + `vampirebat_enemy_atlas_unkillable_03`, joined: "Die, die, DIE! Help me kill this stupid Detective." | Her loudest lines. |
 | Pause between sentences | 0.23 s inserted | Gives 0.43 s between sentences; her own full stop is 0.44 s. |
-| Comma retries | 2 | A sentence whose commas come out without a pause is synthesised again, up to twice. Missed commas went from 5 to 3 of 28. Sentences with a comma were synthesised 1.4 times on average. |
+| Comma retries | 2 | A sentence with a comma is made three times over, all at once, and the first take with the most pauses is kept. Missed commas went from 5 to 3 of 28. Three takes made together take about 40% longer than one. |
 
 Her prosody half was trained twice. "Die, die, DIE!" had been labelled for
 training as "Die, die, D, I, E": a capital word under four letters was

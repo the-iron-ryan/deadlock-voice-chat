@@ -8,6 +8,11 @@
 
 A hero with a recorded laugh (see heroes.py) plays it wherever the message
 laughs ("hahaha", "lol"); the words either side go through the steps above.
+
+`HeroVoice.say` returns the whole message as one wav (the chat page).
+`HeroVoice.stream` hands the same speech over a sentence at a time, each as
+soon as it is made, so that the first can be playing while the next is
+synthesised (the game).
 """
 
 from __future__ import annotations
@@ -24,7 +29,7 @@ import wave
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterator
 
 from .dataset import (
     dataset_dir, load_cast_counts, load_game_terms, load_manifest, load_sounds, speakable,
@@ -49,12 +54,15 @@ _SENTENCE_PAUSE_SECONDS = 0.45
 # each end. It is cut back to this much, so that the pause between sentences
 # is the inserted silence and nothing else.
 _EDGE_SECONDS = 0.04
-# Further attempts at a sentence whose take came out implausibly long.
-_RUNAWAY_RETRIES = 2
+# Further rounds for a sentence none of whose takes was of a plausible length.
+_IMPLAUSIBLE_RETRIES = 2
+# A take is cut off this long after it has become implausibly long.
+_CUT_OFF_SECONDS = 0.5
 _SENTENCE = re.compile(r"[^.!?]+(?:[.!?]+|$)")
 
-# (text, reference wav, reference text, seed) -> wav bytes; seed -1 means random
-Synthesiser = Callable[[str, Path, str, int], bytes]
+# (text, reference wav, reference text, seed, takes, seconds at which to cut a take off)
+#     -> that many wavs, each a separate attempt at the text; seed -1 means random
+Synthesiser = Callable[[str, Path, str, int, int, float], list[bytes]]
 
 
 def split_sentences(text: str) -> list[str]:
@@ -300,10 +308,10 @@ class HeroVoice:
         self.sentence_pause = config.get("sentence_pause", _SENTENCE_PAUSE_SECONDS)
         # A voice recorded with an echo: sentences are joined over the tail.
         self._echo = bool(config.get("echo"))
-        # Extra attempts at a sentence whose commas came out without a pause.
+        # Extra takes of a sentence with commas, to pick one that pauses at them.
         self._comma_retries = int(config.get("comma_retries", 0))
         # How long the hero takes over a letter, from their recordings and the
-        # speed they are synthesised at: the yardstick for a runaway take.
+        # speed they are synthesised at: the yardstick for a take's length.
         paces = [c["duration_s"] / n for c in clips if (n := sum(ch.isalpha() for ch in c["text"])) >= 10]
         self._letter_seconds = (sorted(paces)[len(paces) // 2] if paces else 0.1) / float(config.get("speed", 1.0))
 
@@ -355,21 +363,7 @@ class HeroVoice:
 
     def say(self, typed: str, seed: int = -1) -> Utterance:
         start = time.perf_counter()
-        # A hero with a recorded laugh plays it wherever the message laughs,
-        # and the words around it are spoken as separate pieces. Once per
-        # message: the laugh can be long.
-        cut = split_laughs(typed) if self._laugh else []
-        if not any(laugh for _, laugh in cut):
-            pieces = [self._speak(typed, seed)]
-        else:
-            pieces, laughed = [], False
-            for text, laugh in cut:
-                if not laugh:
-                    pieces.append(self._speak(text, seed))
-                elif not laughed:
-                    pieces.append(self._laugh_piece())
-                    laughed = True
-
+        pieces = [self._laugh_piece() if laugh else self._speak(text, seed) for text, laugh in self._cut(typed)]
         audio = pieces[0].audio
         if len(pieces) > 1:
             # Recordings are 44.1 kHz and synthesis is not; join at the rate of
@@ -391,14 +385,60 @@ class HeroVoice:
             time.perf_counter() - start,
         )
 
+    def stream(self, typed: str, seed: int = -1) -> Iterator[bytes]:
+        """What `say` would speak, as wavs to play one after another with `sentence_pause` between.
+
+        Each is handed over as soon as it is ready: a recording at once, a
+        synthesised sentence when it is made. They are not all of one sample
+        rate (recordings are 44.1 kHz).
+
+        A voice recorded with an echo (Rem) comes a whole stretch of words at
+        a time: its sentences are laid over each other's tails, which cannot
+        be done to a sentence that is already playing.
+        """
+        for text, laugh in self._cut(typed):
+            if laugh:
+                yield self._laugh_piece().audio
+                continue
+            spoken = self._normalise(text).text
+            recorded = self._recorded(spoken)
+            if recorded:
+                yield recorded["wav"].read_bytes()
+            elif self._echo:
+                yield self.synthesise(spoken, seed)[0]
+            else:
+                for audio, _ in self.sentences(spoken, seed):
+                    yield audio
+
+    def _cut(self, typed: str) -> list[tuple[str, bool]]:
+        """`typed` as stretches of (text, is it a laugh to play from the recording?).
+
+        A hero with a recorded laugh plays it wherever the message laughs,
+        and the words around it are spoken as separate pieces. Once per
+        message: the laugh can be long.
+        """
+        cut = split_laughs(typed) if self._laugh else []
+        if not any(laugh for _, laugh in cut):
+            return [(typed, False)]
+        stretches, laughed = [], False
+        for text, laugh in cut:
+            if not laugh or not laughed:
+                stretches.append((text, laugh))
+            laughed = laughed or laugh
+        return stretches
+
+    def _recorded(self, spoken: str) -> dict | None:
+        """A recording of the hero saying exactly this, if there is one (some lines have several takes)."""
+        recorded = self._lines.get(" ".join(_words(spoken)))
+        return random.choice(recorded) if recorded else None
+
     def _speak(self, typed: str, seed: int) -> _Piece:
         """Words: the original recording if the hero has this very line, else synthesis."""
         corrected = self._normalise(typed)
         spoken = corrected.text
 
-        recorded = self._lines.get(" ".join(_words(spoken)))
-        if recorded:
-            clip = random.choice(recorded)  # some lines have several takes
+        clip = self._recorded(spoken)
+        if clip:
             return _Piece(clip["text"], corrected.changes, "replay", [clip["id"]],
                           clip["text"], clip["wav"].read_bytes())
 
@@ -423,54 +463,65 @@ class HeroVoice:
         whole, gets its own mood, and the pause between them is exact: each
         is trimmed of its own quiet, then the hero's `sentence_pause` goes in.
         """
-        clips, parts = [], []
+        parts, clips = zip(*self.sentences(text, seed))
+        return join_wavs(list(parts), self.sentence_pause, ringing=self._echo), list(clips)
+
+    def sentences(self, text: str, seed: int = -1) -> Iterator[tuple[bytes, dict]]:
+        """`text` sentence by sentence, each as soon as it is made: (wav, reference clip used)."""
         for raw in split_sentences(text):
             # Intensity is read before clean-up, which folds "!!" and capitals
             # into a single "!".
             level = intensity(raw) if self._mood_references else 0
             sentence = speakable(raw)
             clip = self.pick_reference(sentence, level)
-            clips.append(clip)
-            parts.append(self._sentence(sentence, clip, seed))
-        return join_wavs(parts, self.sentence_pause, ringing=self._echo), clips
+            yield self._sentence(sentence, clip, seed), clip
 
     def _sentence(self, sentence: str, clip: dict, seed: int) -> bytes:
         """One sentence, trimmed of its own quiet.
 
-        Two things are caught by synthesising again. The model sometimes runs
-        straight through a comma: with `comma_retries`, a sentence that comes
-        out with fewer pauses than it has commas gets another go, and the
-        take with the most pauses is kept. And about one take in two hundred
-        runs away, with seconds of noise or a drawn-out "aaah" before the
-        words: a take far longer than the sentence could need is thrown out.
+        Three things are caught by having more than one take to choose from.
+        The model sometimes runs straight through a comma: with
+        `comma_retries`, a sentence with commas is made that many extra times
+        (all together, in little more time than once), and the first take
+        with the most pauses is kept. About one take in two hundred runs
+        away, with seconds of noise or a drawn-out "aaah" before the words,
+        and now and then one stops after a word or two: a take far longer
+        or shorter than the sentence could be is thrown out, and if none is
+        left the sentence is made again.
         """
         commas = sentence.count(",")
-        retries = self._comma_retries if commas else 0
-        longest = self._longest_plausible(sentence)
-        best, most, runaway = b"", -1, b""
-        for attempt in range(1 + max(retries, _RUNAWAY_RETRIES)):
+        takes = 1 + (self._comma_retries if commas else 0)
+        shortest, longest = self._plausible(sentence)
+        spare = b""
+        for attempt in range(1 + _IMPLAUSIBLE_RETRIES):
             take_seed = seed if seed < 0 else seed + 1000 * attempt
-            audio = trim_silence(self._synthesise(sentence, clip["wav"], clip["tts_text"], take_seed))
-            if wav_seconds(audio) > longest:
-                runaway = runaway or audio
-                continue
-            pauses = min(count_pauses(audio), commas)
-            if pauses > most:
-                best, most = audio, pauses
-            if pauses >= commas or attempt >= retries:
-                break
-        return best or runaway
+            best, most = b"", -1
+            for audio in self._synthesise(sentence, clip["wav"], clip["tts_text"], take_seed, takes,
+                                          longest + _CUT_OFF_SECONDS):
+                audio = trim_silence(audio)
+                if not shortest <= wav_seconds(audio) <= longest:
+                    spare = spare or audio
+                    continue
+                pauses = min(count_pauses(audio), commas)
+                if pauses > most:
+                    best, most = audio, pauses
+            if best:
+                return best
+        return spare
 
-    def _longest_plausible(self, sentence: str) -> float:
-        """Seconds beyond which a take of `sentence` is not just the sentence.
+    def _plausible(self, sentence: str) -> tuple[float, float]:
+        """The shortest and longest, in seconds, that a take of `sentence` can really be.
 
-        Half a second over 1.6 times what the hero's own recordings take per
-        letter, with 0.3 s for each comma. Of 1,080 stored test takes across
-        fifteen heroes this marks two, both with over a second of noise in
-        front of the words.
+        Against what the hero's own recordings take per letter, with 0.3 s
+        for each comma: no less than 0.35 of that, no more than 1.6 times it
+        and half a second. Of 5,900 stored one-sentence test takes across
+        fifteen heroes the shortest whole one is at 0.42 (the two below 0.35
+        stop after a word or two), and of 1,080 stored takes the upper limit
+        marks two, both with over a second of noise in front of the words.
         """
         letters = sum(c.isalpha() for c in sentence)
-        return 0.5 + 1.6 * (letters * self._letter_seconds + 0.3 * sentence.count(","))
+        usual = letters * self._letter_seconds + 0.3 * sentence.count(",")
+        return 0.35 * usual, 0.5 + 1.6 * usual
 
     def pick_reference(self, sentence: str, level: int = 0) -> dict:
         """The clip whose delivery the synthesis should imitate.

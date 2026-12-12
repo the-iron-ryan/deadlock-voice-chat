@@ -162,7 +162,7 @@ toward the repository's storage.
 | Path | Contents |
 |---|---|
 | `src/deadlock_voice/extract.py` | Game files → `data/dataset/<hero>/` (wavs, `manifest.jsonl`, `lexicon.json`) |
-| `src/deadlock_voice/gsv.py` | Drives GPT-SoVITS: dataset prep, training, its HTTP server |
+| `src/deadlock_voice/gsv.py`, `scripts/gsv_api.py` | Drives GPT-SoVITS: dataset prep, training, and its HTTP server with our additions (several voices held on the card at once, several takes of a sentence in one request) |
 | `src/deadlock_voice/text.py` | Shorthand table and game-aware spell checker |
 | `src/deadlock_voice/prosody.py`, `scripts/gsv_prosody.py` | Measures how each clip is delivered and relabels its transcript to match |
 | `src/deadlock_voice/heroes.py` | The hero list: display name, reference clips, sentence pause, and per-hero extras (a recorded laugh, comma retries, speed, training on the slower lines only, joining over an echo, clips never to imitate) |
@@ -171,7 +171,7 @@ toward the repository's storage.
 | `docs/heroes/` | Per hero: who they are (from the Deadlock wiki), how they talk, and what was configured because of it |
 | `src/deadlock_voice/server.py`, `web/` | The chat page and `POST /api/speak` |
 | `src/deadlock_voice/game.py`, `src/deadlock_voice/addon.py`, `addon/` | Chat from inside the game: the listener and playback, and the add-on that reports chat to it (`dlv-addon`). See [in-game.md](in-game.md) |
-| `tests/` | The add-on's script against fake game panels (Node), and the listener's decisions (Python) |
+| `tests/` | The add-on's script against fake game panels (Node); the listener's decisions, the order and spacing of what is played, and which voices are kept on the card (Python) |
 | `src/deadlock_voice/weights.py` | `dlv-download` and `dlv-upload`: published voices as tagged releases on Hugging Face |
 | `src/deadlock_voice/pronunciations.rep` | Phoneme overrides for words the TTS front end gets wrong |
 | `scripts/gsv_g2p.py`, `scripts/gsv_phones.py` | What the front end makes of a word, and what the actors actually say |

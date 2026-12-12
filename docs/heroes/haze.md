@@ -53,7 +53,7 @@ books, "SEF-rin"), `cretins`, `protegee`, `oughtta`, `martyring`, and
 | `!` | `haze_kill_ghost_02`: "Geist and her shackled specter will be back." | Lands on her real exclamations (+1.07 against +1.04). |
 | `!!` / ALL CAPS | `haze_killstreak_mid_02`: "I'll show you what power really looks like." | The best of twelve: a real shout (+1.85) that kept her voice better than the louder ones. |
 | Pause between sentences | 0.24 s inserted | Gives 0.58 s between sentences, her own full stop. |
-| Comma retries | 2 | A sentence whose commas come out without a pause is synthesised again, up to twice. Missed commas went from 4 of 28 to none. It costs time: sentences with a comma were synthesised 1.8 times on average. |
+| Comma retries | 2 | A sentence with a comma is made three times over, all at once, and the first take with the most pauses is kept. Missed commas went from 4 of 28 to none. Three takes made together take about 40% longer than one. |
 
 The audition's picks stood for all three levels.
 

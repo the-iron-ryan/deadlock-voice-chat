@@ -61,8 +61,10 @@ function game(players = [["Ryan", "VYPER"], ["Sam", "HAZE"]]) {
         Schedule: (delay, fn) => { scheduled.push(fn); },
         Msg: () => {},
     };
-    vm.runInNewContext(source, { $, DlvBoot: { port: 8765, token: "secret", debug: false }, URL });
-    const tick = () => { const run = scheduled.splice(0); run.forEach((fn) => fn()); };
+    // The script's clock stands still unless a test moves it on.
+    const clock = { now: 1000000 };
+    vm.runInNewContext(source, { $, DlvBoot: { port: 8765, token: "secret", debug: false }, URL, Date: { now: () => clock.now } });
+    const tick = (seconds = 0) => { clock.now += seconds * 1000; const run = scheduled.splice(0); run.forEach((fn) => fn()); };
     // `bare` is how the game draws a player's second message in a row: no sender, no channel.
     function row({ sender = "Ryan", channel = "ALL", text = "", kind = "Text", classes = [], system = false, bare = false } = {}) {
         const r = new Panel("Panel", "", ["ChatMessage", "Expired", ...classes], messages);
@@ -79,7 +81,7 @@ function game(players = [["Ryan", "VYPER"], ["Sam", "HAZE"]]) {
         return { panel: r, said, contents };
     }
     const sentFields = () => requests.map((u) => Object.fromEntries(u.searchParams));
-    return { tick, row, requests, sentFields, chat, messages };
+    return { tick, row, requests, sentFields, chat, messages, topBar };
 }
 
 test("what is already in the chat when the panel loads is not sent", () => {
@@ -191,4 +193,20 @@ test("the script stops when its panel is gone", () => {
     g.row({ text: "nobody home" });
     g.tick();
     assert.equal(g.requests.length, 0);
+});
+
+test("the heroes in the match are said once the top bar has settled, and again when it changes", () => {
+    const g = game([["Ryan", "VYPER"], ["Sam", "HAZE"], ["Twin", "LASH"], ["Twin", "HAZE"], ["Late", "{s:hero_name}"]]);
+    g.tick();
+    g.tick(1);                                         // it may still be filling in
+    assert.equal(g.requests.length, 0);
+    g.tick(1);
+    g.tick(1);
+    assert.deepEqual(g.sentFields().map((f) => [f.k, f.m]), [["roster", "HAZE|LASH|VYPER"]]);
+    g.tick(5);
+    assert.equal(g.requests.length, 1);                // said once
+    const late = g.topBar.kids[4].kids[0].kids[1];
+    late.text = "WRAITH";                              // the last player's hero appears
+    for (let i = 0; i < 4; i++) g.tick(1);
+    assert.deepEqual(g.sentFields().map((f) => f.m), ["HAZE|LASH|VYPER", "HAZE|LASH|VYPER|WRAITH"]);
 });

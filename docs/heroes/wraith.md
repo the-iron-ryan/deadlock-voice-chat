@@ -51,7 +51,7 @@ the front end spelled out), `incentivize`, `fight'll`.
 | `!` | `wraith_enemy_bebop_kill_mid_laser_02` + `wraith_ally_atlas_unkillable_01`, joined: "All you did was make yourself a target... You just can't stop that guy..." | Best of the loud candidates at keeping her pace and commas. |
 | `!!` / ALL CAPS | `wraith_use_power3_08` + `wraith_angry_09` + `wraith_enemy_krill_grabbed_03`, joined: "Don't stop firing! This is absurd! Shoot the damn mole!" | Her loudest lines are a second and a half long, so three are joined. The audition's own pick left "!!" quieter than "!" (+0.36 against +1.01); a pair of two-second lines gave +1.19; this gives +1.78. |
 | Pause between sentences | 0.34 s inserted | Gives 0.52 s between sentences, her own full stop. |
-| Comma retries | 2 | A sentence whose commas come out without a pause is synthesised again, up to twice. Missed commas went from 10 to 7 of 28. It costs time: sentences with a comma were synthesised 2.4 times on average. |
+| Comma retries | 2 | A sentence with a comma is made three times over, all at once, and the first take with the most pauses is kept. Missed commas went from 10 to 7 of 28. Three takes made together take about 40% longer than one. |
 
 ## Measured result
 
