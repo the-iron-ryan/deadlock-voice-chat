@@ -32,6 +32,7 @@ was set up in the mod because of it.
 | Seven | `gigawatt` | [gigawatt.md](gigawatt.md) |
 | Bebop | `bebop` | [bebop.md](bebop.md) |
 | Mirage | `mirage` | [mirage.md](mirage.md) |
+| Calico | `nano` | [nano.md](nano.md) |
 
 ## Where the information comes from
 

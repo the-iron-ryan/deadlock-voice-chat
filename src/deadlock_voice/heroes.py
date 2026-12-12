@@ -439,6 +439,36 @@ HEROES: dict[str, dict] = {
         "shouted_reference": ["mirage_use_power1_10", "mirage_desperation_power3_04", "mirage_use_power2_07"],
         "sentence_pause": 0.61,
     },
+    "nano": {
+        "name": "Calico",
+        # -0.19: "I don't care if he tried to kill me, The Baroness is still
+        # the best hotel in Manhattan." The snob: cool, brisk, unbothered.
+        # Chosen from the wiki's description; first in the audition too.
+        "default_reference": "nano_kill_doorman_02",
+        # +1.5: "Damn it Mc Ginnis stop dying! Ignore her Ava. she's an
+        # idiot!" Sharp contempt, composure kept.
+        "forceful_reference": ["nano_ally_forge_killed_in_lane_01", "nano_match_start_werewolf_nano_convo02_07"],
+        # +2.3: "Next time, just stay out of my way! Damn it Mc Ginnis stop dying!"
+        "shouted_reference": ["nano_kill_chrono_04", "nano_ally_forge_killed_in_lane_01"],
+        "sentence_pause": 0.23,
+        "comma_retries": 2,
+    },
+    "shiv": {
+        "name": "Shiv",
+        # -0.28: "Don't worry Holliday, when this is over I'll kill The
+        # Troubadour on your behalf." Cocky and easy. The audition's pick
+        # ("The Baxter Society saved my life. and now I'm gonna save yours.")
+        # is him in earnest, and plain chat came out as forceful as his "!".
+        "default_reference": "shiv_kill_astro_03",
+        # +1.8: "Time to tap into my baser instincts! Get out of here with
+        # that trash!" The rage.
+        "forceful_reference": ["shiv_upgrade_power4_08", "shiv_angry_03"],
+        # +3.0: "Wait till you see me stab something! I'll show 'em the tricks
+        # of the trade!" Bloodthirsty glee, and one of only two candidates of
+        # sixteen that produced a real shout.
+        "shouted_reference": ["shiv_match_start_ghost_shiv_convo03_04", "shiv_upgrade_power4_09"],
+        "sentence_pause": 0.42,
+    },
 }
 
 
