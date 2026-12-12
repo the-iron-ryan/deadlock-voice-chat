@@ -511,7 +511,7 @@ HEROES: dict[str, dict] = {
         # your ass!" Furious. The audition used the "!" clip again, which
         # left "!!" no louder than "!".
         "shouted_reference": ["punkgoat_enemy_astro_lassoed_02", "punkgoat_enemy_astro_lassoed_03"],
-        "sentence_pause": 0.19,
+        "sentence_pause": 0.22,
     },
 }
 
