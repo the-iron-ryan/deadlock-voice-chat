@@ -20,12 +20,19 @@ was set up in the mod because of it.
 | Mina | `vampirebat` | [vampirebat.md](vampirebat.md) |
 | Wraith | `wraith` | [wraith.md](wraith.md) |
 | Lash | `lash` | [lash.md](lash.md) |
+| Abrams | `atlas` | [atlas.md](atlas.md) |
+| Grey Talon | `orion` | [orion.md](orion.md) |
+| McGinnis | `forge` | [forge.md](forge.md) |
+| Infernus | `inferno` | [inferno.md](inferno.md) |
+| Kelvin | `kelvin` | [kelvin.md](kelvin.md) |
+| Ivy | `tengu` | [tengu.md](tengu.md) |
+| Pocket | `synth` | [synth.md](synth.md) |
 
 ## Where the information comes from
 
 - **The Deadlock wiki** (<https://deadlock.wiki>): each hero's main page, its
   `/Lore` page (biography, personality, relationships) and its `/Quotes` page.
-  Read on 2026-12-09.
+  Read on 2026-12-09 (the first fifteen heroes) and 2026-12-11 (the rest).
 - **The game's own files**: every subtitled voice line (`dlv-extract`), and
   the hero biographies in `resource/localization/citadel_heroes/`.
 - **Measurement of the recordings** (`prosody.py`): how long the hero pauses

@@ -276,6 +276,11 @@ def _quantile(values: list[float], q: float) -> float:
     return ordered[min(len(ordered) - 1, int(q * len(ordered)))]
 
 
+# What the cast does on average: for a hero with so few lines that a kind of
+# gap never occurs in them (Savannah never says two sentences in one clip).
+_TYPICAL_GAPS = {"unmarked": 0.05, "comma": 0.07, "stop": 0.6}
+
+
 def profile(hero: str) -> dict:
     """How the hero really speaks, from the measured clips: the yardstick for synthesis.
 
@@ -306,9 +311,9 @@ def profile(hero: str) -> dict:
     return {
         "clips": len(items),
         "unaligned": sum(not word_gaps(i) and len(i["words"]) != 1 for i in items),
-        "gap_unmarked": statistics.median(gaps["unmarked"]),
-        "gap_comma": statistics.median(gaps["comma"]),
-        "gap_stop": statistics.median(gaps["stop"]),
+        "gap_unmarked": statistics.median(gaps["unmarked"] or [_TYPICAL_GAPS["unmarked"]]),
+        "gap_comma": statistics.median(gaps["comma"] or [_TYPICAL_GAPS["comma"]]),
+        "gap_stop": statistics.median(gaps["stop"] or [_TYPICAL_GAPS["stop"]]),
         "arousal_calm": statistics.median(by_mark["."]),
         "arousal_exclaimed": statistics.median(by_mark["!"]),
         "arousal_exclaimed_p90": _quantile(by_mark["!"], 0.9),

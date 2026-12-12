@@ -228,6 +228,144 @@ HEROES: dict[str, dict] = {
         "sentence_pause": 0.36,
         "comma_retries": 2,
     },
+    "atlas": {
+        "name": "Abrams",
+        # +0.00: "I'm going to be holding onto a book for dear life. great." The
+        # hard-boiled detective's dry understatement, with the beat before
+        # the punchline. Third in the audition; the two above it are shorter
+        # and say less about him.
+        "default_reference": "atlas_upgrade_power4_07",
+        # +0.65: "One day I'm gonna die. but it ain't gonna be today!" Stubborn,
+        # not excited. The audition's own first choice.
+        "forceful_reference": "atlas_select_09",
+        # +1.95: "Nothing stops me! This is the end!" The charge and the slam.
+        # His loudest recordings are cheers for his team ("Thanks for the
+        # assist Ivy!"), which is not how a bruiser shouts at an enemy.
+        "shouted_reference": ["atlas_use_power1_10", "atlas_use_power4_07"],
+        "sentence_pause": 0.38,
+    },
+    "orion": {
+        "name": "Grey Talon",
+        # -0.35: "I will find their trail. and I will end them." The hunter:
+        # low, grave, few words. The audition's first choice ("I've survived
+        # certain death before. I can do it again.") came out livelier than
+        # he is and a little quick.
+        "default_reference": "orion_upgrade_power1_08",
+        # +1.9: "Damn it Shiv. die! I'll fight 'till my dying breath!" Cold
+        # fury, never excitement.
+        "forceful_reference": ["orion_enemy_shiv_unkillable_03", "orion_angry_10"],
+        # +1.8: "I can call on the spirits again! Victory is slipping through
+        # my fingers!" The only pair that put "!!" clearly above "!".
+        "shouted_reference": ["orion_use_ability_refresher_03", "orion_sad_03"],
+        # His own full stop is 0.90 s, the longest of the cast.
+        "sentence_pause": 0.70,
+        "comma_retries": 2,
+    },
+    "gigawatt": {
+        "name": "Seven",
+        # +0.06: "Heavens no. I'm interested in becoming a god not playing one."
+        # The megalomaniac at his most measured, and the slowest-spoken of the
+        # candidates: the audition's first choice ("You've never hunted anyone
+        # like me before, Father.") gave chat lines a fifth quicker than he is.
+        "default_reference": "gigawatt_match_start_frank_gigawatt_convo01_03",
+        # +2.29: "Their abilities will be, useless!" Imperious, and the only
+        # candidate that made "!" louder than "."; used for "!!" as well.
+        "forceful_reference": "gigawatt_use_silencer_03",
+        "shouted_reference": "gigawatt_use_silencer_03",
+        "sentence_pause": 0.46,
+        "comma_retries": 2,
+    },
+    "bebop": {
+        "name": "Bebop",
+        # -0.17: "Mina. you weren't ready to face someone like me."
+        "default_reference": "bebop_kill_vampirebat_05",
+        "sentence_pause": 0.32,
+        "comma_retries": 2,
+    },
+    "forge": {
+        "name": "McGinnis",
+        # -0.19: "You guys want to keep throwing yourselves on the murder pile
+        # that's your business." Wry, blunt, and as quick as she is.
+        "default_reference": "forge_killstreak_high_01",
+        # +1.3: "Hey we were just starting to have fun! Then let's have some
+        # healthy arrogance!" Glee, which is what raises her voice.
+        "forceful_reference": ["forge_near_miss_03", "forge_match_start_kelvin_forge_convo03_05"],
+        # +1.8: "Don't let them out position us! Hey we were just starting to have fun!"
+        "shouted_reference": ["forge_use_power3_05", "forge_near_miss_03"],
+        "sentence_pause": 0.33,
+        "comma_retries": 2,
+    },
+    "chrono": {
+        "name": "Paradox",
+        # -0.17: "For, such a brilliant mind, you made some stupid choices."
+        # Smug and unhurried. The audition's first choice was her time joke
+        # ("Time's wasting. Heh. That was a little time joke."), which has a
+        # two-second silence in it and sounded least like her (0.68 to 0.80).
+        "default_reference": "chrono_kill_dynamo_01",
+        "sentence_pause": 0.40,
+    },
+    "inferno": {
+        "name": "Infernus",
+        # -0.45: "Brother. if you don't take her to Jezebel's. I will take it as
+        # a personal insult." The laid-back bartender talking up his bar. It
+        # tied with the audition's first choice and, unlike it, keeps commas.
+        "default_reference": "inferno_match_start_inferno_mirage_convo01_02",
+        # +1.6: "I'll set a fire, like New York's never seen! No one escapes!"
+        # Fired up but still cool.
+        "forceful_reference": ["inferno_upgrade_power3_09", "inferno_use_phantom_strike_02"],
+        # +2.1: "Turn them to ashes! You're not killing me!" The fire let
+        # loose. The audition's pick was louder still, but it is a complaint
+        # and a warning ("I need to get my shit together! Vindicta's taking
+        # shots!") and sounded less like him (0.60 to 0.64).
+        "shouted_reference": ["inferno_use_power4_06", "inferno_desperation_power2_03"],
+        "sentence_pause": 0.60,
+        "comma_retries": 2,
+    },
+    "kelvin": {
+        "name": "Kelvin",
+        # -0.03: "We're all looking for answers Holliday. sadly, you won't be
+        # getting yours today." Warm and unhurried, kindly even to an enemy.
+        "default_reference": "kelvin_kill_astro_03",
+        # +1.5: "I, never give up! Come out and face me with courage!" Hearty bravado.
+        "forceful_reference": ["kelvin_angry_10", "kelvin_hunt_02"],
+        # +2.1: "They can't stop me! Admit it! You're outmatched!" As loud as
+        # the audition's pick ("For god's sake die! They can't stop me!") and
+        # closer to his voice (0.77 to 0.71), without the exasperation.
+        "shouted_reference": ["kelvin_use_unstoppable_01", "kelvin_kill_anyhero_08"],
+        "sentence_pause": 0.43,
+    },
+    "tengu": {
+        "name": "Ivy",
+        # -0.06: "Well. They had moxie. I mean, they're dead but. moxie."
+        # Upbeat and a little goofy. Level with the audition's first choice
+        # ("They can keep the money. we got what we came for.") on every
+        # figure, and more like her.
+        "default_reference": "tengu_melee_kill_04",
+        # +1.3: "Abrams is leading the charge! Welcome to New York!" Cheerful
+        # and fierce. The audition preferred two alarm calls ("Someone stop
+        # Abrams from healing! Shiv isn't going down!"): louder, but worried.
+        "forceful_reference": ["tengu_ally_atlas_unkillable_03", "tengu_killstreak_start_02"],
+        # +1.4: those alarm calls, the loudest she gets.
+        "shouted_reference": ["tengu_enemy_atlas_unkillable_03", "tengu_enemy_shiv_unkillable_03"],
+        "sentence_pause": 0.18,
+    },
+    "synth": {
+        "name": "Pocket",
+        # -0.35: "We have the same goals it's a shame we couldn't work
+        # together." Quiet and guarded. The audition's pick ("...you're just
+        # another rich asshole.") is their cheeky side, and plain chat came
+        # out livelier than Pocket is (-0.03 against -0.24).
+        "default_reference": "synth_kill_punkgoat_05",
+        # +0.34: "The government was never going to stop Fairfax Industries. but I can."
+        "forceful_reference": "synth_kill_haze_01",
+        # +2.2: "I wish it didn't have to be like this! I'm a Fairfax. I can
+        # handle the pressure!" Strained, not boastful: they hate violence.
+        "shouted_reference": ["synth_kill_trapper_04", "synth_last_one_standing_02"],
+        # A fast talker (18.4 letters a second) whose model went faster still.
+        "speed": 0.93,
+        "sentence_pause": 0.58,
+        "comma_retries": 2,
+    },
 }
 
 
