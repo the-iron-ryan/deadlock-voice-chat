@@ -69,7 +69,7 @@ against the same measurements on his real recordings:
 | "!" more forceful than the same words with "." | 23 of 24 pairs | |
 | Glitched takes | 0 of 84 | |
 | Speaker similarity | 0.699 | 0.764 (another hero scores 0.599) |
-| Words a speech recogniser got wrong | 4% | |
+| Words a speech recogniser got wrong | 4% | 8% (of 301 words in 50 recordings) |
 
 Pace, the full stop and all three levels sit where his recordings do; plain
 chat is a shade quicker than his median (18.6 against 18.1 letters a second),

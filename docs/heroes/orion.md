@@ -68,7 +68,7 @@ the same measurements on his real recordings:
 | "!" more forceful than the same words with "." | 24 of 24 pairs | |
 | Glitched takes | 0 of 84 | |
 | Speaker similarity | 0.726 | 0.814 (another hero scores 0.642) |
-| Words a speech recogniser got wrong | 4% | |
+| Words a speech recogniser got wrong | 4% | 5% (of 306 words in 50 recordings) |
 
 Graver than his recordings on plain lines (-0.59 against -0.35) and slower
 than his median, by choice of the reference clip. The gap between sentences is

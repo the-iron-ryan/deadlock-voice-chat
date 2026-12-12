@@ -28,6 +28,7 @@ was set up in the mod because of it.
 | Ivy | `tengu` | [tengu.md](tengu.md) |
 | Pocket | `synth` | [synth.md](synth.md) |
 | Holliday | `astro` | [astro.md](astro.md) |
+| Paradox | `chrono` | [chrono.md](chrono.md) |
 
 ## Where the information comes from
 
@@ -66,6 +67,12 @@ Each page ends with a table from `dlv-eval`. "Arousal" is how forcefully a
 line is delivered, relative to that hero: 0 is their average line, +1 is one
 standard deviation more forceful (higher pitch, brighter voice). The target
 for each row is the same figure measured on the hero's real recordings.
+
+"Words a speech recogniser got wrong" has a second column for the pages
+written from 2026-12-12 on: the same recogniser on fifty of the hero's real
+recordings. It gets a fifth of Bebop's own words wrong (he is Cockney) and a
+fiftieth of Pocket's, so the synthesised figure only means something beside
+it.
 
 No number here says the voice sounds right. They say the model pauses where
 asked, raises its voice when asked, stays intelligible to a speech

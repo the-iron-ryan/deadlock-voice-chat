@@ -69,7 +69,7 @@ the same measurements on his real recordings:
 | "!" more forceful than the same words with "." | 23 of 24 pairs | |
 | Glitched takes | 0 of 84 | |
 | Speaker similarity | 0.791 | 0.815 (another hero scores 0.584) |
-| Words a speech recogniser got wrong | 5% | |
+| Words a speech recogniser got wrong | 5% | 5% (of 303 words in 50 recordings) |
 
 Plain lines come out a little livelier than his recordings (+0.06 against
 -0.24) and "!" well above his usual exclamation, so the levels are further

@@ -67,7 +67,7 @@ the same measurements on her real recordings:
 | "!" more forceful than the same words with "." | 24 of 24 pairs | |
 | Glitched takes | 0 of 84 | |
 | Speaker similarity | 0.757 | 0.787 (another hero scores 0.518) |
-| Words a speech recogniser got wrong | 5% | |
+| Words a speech recogniser got wrong | 5% | 5% (of 296 words in 50 recordings) |
 
 Every comma got its pause (0 of 28 missed), the levels are hers, and nothing
 is stuck in where no pause is written, although her reference clip is full of

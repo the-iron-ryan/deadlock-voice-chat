@@ -66,7 +66,7 @@ the same measurements on their real recordings:
 | "!" more forceful than the same words with "." | 24 of 24 pairs | |
 | Glitched takes | 0 of 84 | |
 | Speaker similarity | 0.738 | 0.807 (another hero scores 0.550) |
-| Words a speech recogniser got wrong | 3% | |
+| Words a speech recogniser got wrong | 3% | 2% (of 322 words in 50 recordings) |
 
 Plain lines come out quieter than their recordings (-0.58 against -0.24), by
 choice of the reference clip: the wiki describes Pocket as quiet and guarded.

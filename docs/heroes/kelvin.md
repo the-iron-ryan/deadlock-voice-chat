@@ -63,7 +63,7 @@ the same measurements on his real recordings:
 | "!" more forceful than the same words with "." | 24 of 24 pairs | |
 | Glitched takes | 0 of 84 | |
 | Speaker similarity | 0.797 | 0.809 (another hero scores 0.666) |
-| Words a speech recogniser got wrong | 6% | |
+| Words a speech recogniser got wrong | 6% | 7% (of 326 words in 50 recordings) |
 
 The closest voice match of the batch (0.80 against a ceiling of 0.81). He
 comes out a little slower than his median and a little livelier on plain lines

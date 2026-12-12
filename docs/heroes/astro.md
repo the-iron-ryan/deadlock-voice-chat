@@ -67,7 +67,7 @@ the same measurements on her real recordings:
 | "!" more forceful than the same words with "." | 24 of 24 pairs | |
 | Glitched takes | 0 of 84 | |
 | Speaker similarity | 0.772 | 0.800 (another hero scores 0.574) |
-| Words a speech recogniser got wrong | 5% | |
+| Words a speech recogniser got wrong | 5% | 5% (of 319 words in 50 recordings) |
 
 Close to her on everything: pace, pauses and all three levels. Exclaimed lines
 are a little quicker than her median (16.7 against 15.6 letters a second),

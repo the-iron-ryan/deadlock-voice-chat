@@ -268,27 +268,34 @@ HEROES: dict[str, dict] = {
     },
     "gigawatt": {
         "name": "Seven",
-        # -0.07: "This city suits me. and it will be mine." The megalomaniac
-        # in one sentence, measured and unhurried; the audition's first choice.
-        "default_reference": "gigawatt_select_09",
-        # +0.60: "Never compare yourself to me again. worm!" Imperious, and
-        # it lands on his own usual exclamation (+0.54) without speeding up.
-        "forceful_reference": "gigawatt_match_start_viper_gigawatt_convo01_02",
-        # +2.29: "Their abilities will be, useless!"
+        # +0.06: "Heavens no. I'm interested in becoming a god not playing one."
+        # The megalomaniac at his most measured. The audition's first choice
+        # ("This city suits me. and it will be mine.") is as much him, but a
+        # recogniser lost half as many words again with it.
+        "default_reference": "gigawatt_match_start_frank_gigawatt_convo01_03",
+        # +2.29: "Their abilities will be, useless!" Imperious, and the only
+        # clip that makes "!" louder than "." for him; the six others tried
+        # left the two the same. Used for "!!" as well.
+        "forceful_reference": "gigawatt_use_silencer_03",
         "shouted_reference": "gigawatt_use_silencer_03",
-        # His prosody half is trained for 30 epochs, not 15 (`dlv-train --hero
-        # gigawatt --gpt-only --gpt-epochs 30`): after 15 it was the least
-        # fitted of the cast and a recogniser got 23% of his words wrong.
+        # The hardest voice of the cast to get words out of. His prosody half
+        # is trained for 30 epochs, not 15 (`dlv-train --hero gigawatt
+        # --gpt-only --gpt-epochs 30`), and sampled more cautiously: together
+        # they took a recogniser's errors from 23% of his words to 9% (it
+        # gets 4% of his real recordings wrong).
+        "temperature": 0.8,
+        "top_k": 10,
+        # That "!" clip makes short lines quick (16.8 letters a second; he
+        # speaks at 13.3), so everything is slowed a little.
+        "speed": 0.92,
         "sentence_pause": 0.43,
         "comma_retries": 2,
     },
     "bebop": {
         "name": "Bebop",
-        # -0.24: "Nothing like a good ol' fist fight to get the proverbial
-        # blood pumping." His relish for a fight, and the one calm clip that
-        # gives chat at his pace (14.7 letters a second; the audition's own
-        # pick gave 12.5, slower than three quarters of his lines).
-        "default_reference": "bebop_melee_kill_04",
+        # -0.17: "Mina. you weren't ready to face someone like me." Confident
+        # and plain-spoken; the audition's first choice.
+        "default_reference": "bebop_kill_vampirebat_05",
         # +2.4: "Come here! Hello hello hello! Doesn't get better than this!"
         # The hook, the Cockney greeting and his relish for a fight. His loud
         # lines are all under two seconds, so three are joined.
@@ -297,6 +304,12 @@ HEROES: dict[str, dict] = {
         # there!" No reference makes his shout louder than his raised voice:
         # fourteen were auditioned and three measured in full.
         "shouted_reference": ["bebop_kill_anyhero_05", "bebop_t4_shop_reminder_03"],
+        # His model talks slowly: 12.5 letters a second on one-sentence
+        # lines, under three quarters of his own. The one calm clip that
+        # gave his pace ("Nothing like a good ol' fist fight...") lost whole
+        # words ("Nice shot." heard as "Not sure."), so the speech is sped up
+        # instead.
+        "speed": 1.13,
         "sentence_pause": 0.32,
         "comma_retries": 2,
     },
@@ -408,6 +421,21 @@ HEROES: dict[str, dict] = {
         # not shout much: her loud lines are all under two seconds.
         "shouted_reference": ["astro_angry_08", "astro_use_power1_09", "astro_use_power4_10"],
         "sentence_pause": 0.39,
+    },
+    "mirage": {
+        "name": "Mirage",
+        # -0.51: "The Djinn won't rest until Paradox, is dismantled." Calm and
+        # formal: the bodyguard speaking for his employer. Chosen from the
+        # wiki's description and first in the audition too.
+        "default_reference": "mirage_kill_chrono_03",
+        # +1.4: "This. is our moment of triumph! Your abilities, are useless!"
+        "forceful_reference": ["mirage_leave_base_05", "mirage_use_unstoppable_03"],
+        # +2.1: "Don't let them escape! For the djinn! I will not, fail
+        # Nashala!" The scream the rest of the cast teases him about: the
+        # loudest of eighteen candidates. The audition preferred a quieter
+        # triple that sounded a little more like him (0.64 to 0.58).
+        "shouted_reference": ["mirage_use_power1_10", "mirage_desperation_power3_04", "mirage_use_power2_07"],
+        "sentence_pause": 0.61,
     },
 }
 
