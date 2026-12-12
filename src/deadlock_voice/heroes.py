@@ -498,6 +498,21 @@ HEROES: dict[str, dict] = {
         "shouted_reference": ["krill_killstreak_high_02", "krill_use_power1_10"],
         "sentence_pause": 0.33,
     },
+    "punkgoat": {
+        "name": "Billy",
+        # -0.06: "Goat horns get zero respect in this city, it's all Ixian
+        # this, ram horns that." Already irritated, mid-rant. Chosen from the
+        # wiki's description, and the audition's clear first choice as well.
+        "default_reference": "punkgoat_upgrade_power2_07",
+        # +1.20: "You sucked in the arctic, you suck in the city, what are you
+        # good at?" Angry.
+        "forceful_reference": "punkgoat_kill_kelvin_05",
+        # +1.4: "Put me down pig! I'm gonna get out of here and I'm gonna kick
+        # your ass!" Furious. The audition used the "!" clip again, which
+        # left "!!" no louder than "!".
+        "shouted_reference": ["punkgoat_enemy_astro_lassoed_02", "punkgoat_enemy_astro_lassoed_03"],
+        "sentence_pause": 0.19,
+    },
 }
 
 

@@ -35,6 +35,7 @@ was set up in the mod because of it.
 | Calico | `nano` | [nano.md](nano.md) |
 | Shiv | `shiv` | [shiv.md](shiv.md) |
 | Warden | `warden` | [warden.md](warden.md) |
+| Mo & Krill | `krill` | [krill.md](krill.md) |
 
 ## Where the information comes from
 
