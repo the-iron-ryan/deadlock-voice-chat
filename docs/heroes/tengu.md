@@ -44,7 +44,7 @@ Typing one of the recorded lines plays the recording.
 
 | Setting | Clip | Why |
 |---|---|---|
-| Ordinary sentences | `tengu_melee_kill_04`: "Well. They had moxie. I mean, they're dead but. moxie." | Upbeat and a little goofy, which is how the wiki describes her. Third of eighteen in the audition and level with the first on every figure (0.32 against 0.28; same voice match, 0.77). |
+| Ordinary sentences | `tengu_melee_kill_04`: "Well. They had moxie. I mean, they're dead but. moxie." | Upbeat and a little goofy, which is how the wiki describes her. Third of thirteen in the audition and level with the first on every figure (0.32 against 0.28; same voice match, 0.77). |
 | `!` | `tengu_ally_atlas_unkillable_03` + `tengu_killstreak_start_02`, joined: "Abrams is leading the charge! Welcome to New York!" | Cheerful and fierce. Fourth of the raised candidates (0.54; the best 0.34). The audition preferred two alarm calls ("Someone stop Abrams from healing! Shiv isn't going down!"), which are louder but worried; this pair has the best voice match of the loud ones (0.73). |
 | `!!` / ALL CAPS | `tengu_enemy_atlas_unkillable_03` + `tengu_enemy_shiv_unkillable_03`, joined: "Someone stop Abrams from healing! Shiv isn't going down!" | Those two alarm calls: the loudest she gets (+1.23), and the audition's own choice. |
 | Pause between sentences | 0.18 s inserted | Gives 0.50 s between sentences; her own full stop is 0.46 s. |

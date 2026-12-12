@@ -40,7 +40,7 @@ from pathlib import Path
 
 from .dataset import is_holdout, load_manifest, speakable
 from .gsv import MODELS_DIR, GsvServer, _run
-from .heroes import speed
+from .heroes import sampling, speed
 from .paths import DATA_DIR, PROJECT_ROOT
 from .prosody import arousal_scale, fastest_stretch, load_measurements, profile, rate, word_gaps
 from .voice import _LEVEL_KEYS, HeroVoice, intensity, split_sentences
@@ -120,7 +120,14 @@ def _gap_kind(between: str) -> str:
 
 
 def evaluate(hero: str, name: str, gpt: Path, sovits: Path, mood_references: bool,
-             temperature: float = 1.0, top_k: int = 15) -> dict:
+             temperature: float | None = None, top_k: int | None = None) -> dict:
+    """Synthesise the test lines as the chat window would and measure them.
+
+    `temperature` and `top_k` default to the hero's own (heroes.py).
+    """
+    own = sampling(hero)
+    temperature = own["temperature"] if temperature is None else temperature
+    top_k = own["top_k"] if top_k is None else top_k
     typed = [t.strip() for t in _LINES.read_text(encoding="utf-8").splitlines() if t.strip()]
     texts = [speakable(t) for t in typed]
     out = DATA_DIR / "samples" / hero / name
@@ -321,7 +328,7 @@ def audition(hero: str, gpt: Path, sovits: Path, also: list[str], count: int = 8
     takes = []
     try:
         voice = HeroVoice(hero, lambda text, wav, ref_text, seed, takes, longest: server.takes(
-            text, wav, ref_text, seed, takes, longest, speed=speed(hero)))
+            text, wav, ref_text, seed, takes, longest, speed=speed(hero), **sampling(hero)))
         configured = [c["id"] for c in voice.level_references]
         tried: dict[str, dict] = {}
         # `--also a+b` asks for clips a and b joined into one reference.
@@ -443,8 +450,9 @@ def main() -> None:
     parser.add_argument("--fixed-reference", action="store_true",
                         help="use the calm default clip for every line, to isolate what the "
                              "model does with punctuation alone")
-    parser.add_argument("--temperature", type=float, default=1.0)
-    parser.add_argument("--top-k", type=int, default=15)
+    parser.add_argument("--temperature", type=float,
+                        help="how freely the model samples (default: the hero's own, 1.0 unless set)")
+    parser.add_argument("--top-k", type=int, help="default: the hero's own, 15 unless set")
     parser.add_argument("--audition", action="store_true",
                         help="try candidate reference clips for each intensity level")
     parser.add_argument("--also", default="",

@@ -45,7 +45,7 @@ Typing one of the recorded lines plays the recording.
 
 | Setting | Clip | Why |
 |---|---|---|
-| Ordinary sentences | `inferno_match_start_inferno_mirage_convo01_02`: "Brother. if you don't take her to Jezebel's. I will take it as a personal insult." | The bartender talking up his bar: friendly, unhurried, pauses where the commas are. It tied with the audition's first choice (0.49 each, of eighteen) and, unlike that one, kept a pause at commas (0.52 s against 0.19 s). |
+| Ordinary sentences | `inferno_match_start_inferno_mirage_convo01_02`: "Brother. if you don't take her to Jezebel's. I will take it as a personal insult." | The bartender talking up his bar: friendly, unhurried, pauses where the commas are. It tied with the audition's first choice (0.49 each, of sixteen) and, unlike that one, kept a pause at commas (0.52 s against 0.19 s). |
 | `!` | `inferno_upgrade_power3_09` + `inferno_use_phantom_strike_02`, joined: "I'll set a fire, like New York's never seen! No one escapes!" | Fired up but still cool. Chosen for the character and also the audition's first (0.53). |
 | `!!` / ALL CAPS | `inferno_use_power4_06` + `inferno_desperation_power2_03`, joined: "Turn them to ashes! You're not killing me!" | The fire let loose. The audition's pick was louder (+2.52 against +1.81) but is a complaint and a warning ("I need to get my shit together! Vindicta's taking shots!") and sounded less like him (0.60 against 0.64). |
 | Pause between sentences | 0.60 s inserted | Gives 0.82 s between sentences; his own full stop is 0.82 s. |

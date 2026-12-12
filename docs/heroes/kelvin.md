@@ -40,7 +40,7 @@ Typing one of the recorded lines plays the recording.
 
 | Setting | Clip | Why |
 |---|---|---|
-| Ordinary sentences | `kelvin_kill_astro_03`: "We're all looking for answers Holliday. sadly, you won't be getting yours today." | Warm, unhurried and kindly even to an enemy, which is him. Chosen from the wiki's description and also the audition's clear first of seventeen (0.19; the next scored 0.32), at his pace and the closest to his voice (0.80). |
+| Ordinary sentences | `kelvin_kill_astro_03`: "We're all looking for answers Holliday. sadly, you won't be getting yours today." | Warm, unhurried and kindly even to an enemy, which is him. Chosen from the wiki's description and also the audition's clear first of sixteen (0.19; the next scored 0.32), at his pace and as close to his voice as any (0.80). |
 | `!` | `kelvin_angry_10` + `kelvin_hunt_02`, joined: "I, never give up! Come out and face me with courage!" | Hearty bravado. The audition's first choice of the raised candidates (0.31). |
 | `!!` / ALL CAPS | `kelvin_use_unstoppable_01` + `kelvin_kill_anyhero_08`, joined: "They can't stop me! Admit it! You're outmatched!" | As loud as the audition's pick (+1.75 against +1.82, "For god's sake die! They can't stop me!") and closer to his voice (0.77 against 0.71), without the exasperation. |
 | Pause between sentences | 0.43 s inserted | Gives 0.67 s between sentences; his own full stop is 0.68 s. |

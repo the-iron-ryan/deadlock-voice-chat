@@ -27,6 +27,7 @@ was set up in the mod because of it.
 | Kelvin | `kelvin` | [kelvin.md](kelvin.md) |
 | Ivy | `tengu` | [tengu.md](tengu.md) |
 | Pocket | `synth` | [synth.md](synth.md) |
+| Holliday | `astro` | [astro.md](astro.md) |
 
 ## Where the information comes from
 

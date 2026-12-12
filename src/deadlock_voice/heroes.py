@@ -16,8 +16,13 @@ Keyed by codename, the name the game files use (`sounds/vo/<codename>/`).
                          where it measured better. Two extra takes add about
                          40% to the sentence's time.
     speed                how fast the speech is synthesised: 1.0 as the model
-                         produces it, 0.88 a little slower (pauses stretch with
-                         it). For a voice that comes out quicker than wanted.
+                         produces it, 0.88 a little slower, 1.14 a little
+                         quicker (pauses stretch or shrink with it). For a
+                         voice that comes out quicker or slower than the hero.
+    temperature, top_k   how freely the prosody half picks each next sound:
+                         1.0 and 15 unless set. Lower both for a voice whose
+                         words come out slurred or swapped (0.8 and 10): it
+                         then keeps to its likeliest reading of the text.
     train_slowest        the share of the hero's lines, slowest first, that the
                          prosody half is trained on (`dlv-train`; default all).
                          For a fast talker, whose model otherwise rushes.
@@ -263,22 +268,35 @@ HEROES: dict[str, dict] = {
     },
     "gigawatt": {
         "name": "Seven",
-        # +0.06: "Heavens no. I'm interested in becoming a god not playing one."
-        # The megalomaniac at his most measured, and the slowest-spoken of the
-        # candidates: the audition's first choice ("You've never hunted anyone
-        # like me before, Father.") gave chat lines a fifth quicker than he is.
-        "default_reference": "gigawatt_match_start_frank_gigawatt_convo01_03",
-        # +2.29: "Their abilities will be, useless!" Imperious, and the only
-        # candidate that made "!" louder than "."; used for "!!" as well.
-        "forceful_reference": "gigawatt_use_silencer_03",
+        # -0.07: "This city suits me. and it will be mine." The megalomaniac
+        # in one sentence, measured and unhurried; the audition's first choice.
+        "default_reference": "gigawatt_select_09",
+        # +0.60: "Never compare yourself to me again. worm!" Imperious, and
+        # it lands on his own usual exclamation (+0.54) without speeding up.
+        "forceful_reference": "gigawatt_match_start_viper_gigawatt_convo01_02",
+        # +2.29: "Their abilities will be, useless!"
         "shouted_reference": "gigawatt_use_silencer_03",
-        "sentence_pause": 0.46,
+        # His prosody half is trained for 30 epochs, not 15 (`dlv-train --hero
+        # gigawatt --gpt-only --gpt-epochs 30`): after 15 it was the least
+        # fitted of the cast and a recogniser got 23% of his words wrong.
+        "sentence_pause": 0.43,
         "comma_retries": 2,
     },
     "bebop": {
         "name": "Bebop",
-        # -0.17: "Mina. you weren't ready to face someone like me."
-        "default_reference": "bebop_kill_vampirebat_05",
+        # -0.24: "Nothing like a good ol' fist fight to get the proverbial
+        # blood pumping." His relish for a fight, and the one calm clip that
+        # gives chat at his pace (14.7 letters a second; the audition's own
+        # pick gave 12.5, slower than three quarters of his lines).
+        "default_reference": "bebop_melee_kill_04",
+        # +2.4: "Come here! Hello hello hello! Doesn't get better than this!"
+        # The hook, the Cockney greeting and his relish for a fight. His loud
+        # lines are all under two seconds, so three are joined.
+        "forceful_reference": ["bebop_hook_lands_01", "bebop_use_power1_04", "bebop_kill_anyhero_05"],
+        # +2.5: "Doesn't get better than this! Time to get the best gear out
+        # there!" No reference makes his shout louder than his raised voice:
+        # fourteen were auditioned and three measured in full.
+        "shouted_reference": ["bebop_kill_anyhero_05", "bebop_t4_shop_reminder_03"],
         "sentence_pause": 0.32,
         "comma_retries": 2,
     },
@@ -302,6 +320,17 @@ HEROES: dict[str, dict] = {
         # ("Time's wasting. Heh. That was a little time joke."), which has a
         # two-second silence in it and sounded least like her (0.68 to 0.80).
         "default_reference": "chrono_kill_dynamo_01",
+        # +0.86: "Took out the egomaniac! You can't hide forever!" A taunt.
+        "forceful_reference": ["chrono_kill_lash_03", "chrono_hunt_02"],
+        # +2.0: "Surprise! Took out Haze! I took out Geist!" Delight in the
+        # job. The audition's pick for both levels was an alarm call ("They
+        # took the Rejuvenator we need to be smart!"), a little louder but
+        # the same for "!" and "!!".
+        "shouted_reference": ["chrono_desperation_power4_03", "chrono_kill_haze_04", "chrono_kill_ghost_01"],
+        # Her model talks slowly whatever it imitates: 12.3 letters a second
+        # on one-sentence lines, under three quarters of her own. Sped up to
+        # her slower lines' pace.
+        "speed": 1.14,
         "sentence_pause": 0.40,
     },
     "inferno": {
@@ -366,9 +395,29 @@ HEROES: dict[str, dict] = {
         "sentence_pause": 0.58,
         "comma_retries": 2,
     },
+    "astro": {
+        "name": "Holliday",
+        # -0.42: "Great, now there's blood on my boots. Those were a gift."
+        # Dry and tired. Chosen from the wiki's description of her, and the
+        # audition's clear first choice as well.
+        "default_reference": "astro_melee_kill_04",
+        # +1.1: "Take 'em out before they escape! Setting up a bounce pad!"
+        "forceful_reference": ["astro_use_power4_08", "astro_use_power2_01"],
+        # +1.9: "That's it! I got something for ya! Shoot 'em before they
+        # escape!" Her angriest line and two calls from a gunfight. She does
+        # not shout much: her loud lines are all under two seconds.
+        "shouted_reference": ["astro_angry_08", "astro_use_power1_09", "astro_use_power4_10"],
+        "sentence_pause": 0.39,
+    },
 }
 
 
 def speed(hero: str) -> float:
     """The hero's `speed` setting; 1.0 when it is not set."""
     return float(HEROES.get(hero, {}).get("speed", 1.0))
+
+
+def sampling(hero: str) -> dict:
+    """The hero's `temperature` and `top_k`, as keyword arguments for `GsvServer.takes`."""
+    config = HEROES.get(hero, {})
+    return {"temperature": float(config.get("temperature", 1.0)), "top_k": int(config.get("top_k", 15))}

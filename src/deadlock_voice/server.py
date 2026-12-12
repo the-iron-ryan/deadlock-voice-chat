@@ -30,7 +30,7 @@ from . import addon, weights
 from .dataset import dataset_dir
 from .game import GameChat, Speaker
 from .gsv import GsvServer
-from .heroes import HEROES, speed
+from .heroes import HEROES, sampling, speed
 from .voice import HeroVoice
 
 _PAGE = Path(__file__).parent / "web" / "index.html"
@@ -65,7 +65,8 @@ def _voice(hero: str) -> HeroVoice:
                            takes: int, longest: float) -> list[bytes]:
                 with _gsv_lock:
                     gsv.use(hero)
-                    return gsv.takes(text, reference_wav, reference_text, seed, takes, longest, speed=speed(hero))
+                    return gsv.takes(text, reference_wav, reference_text, seed, takes, longest,
+                                     speed=speed(hero), **sampling(hero))
 
             _voices[hero] = HeroVoice(hero, synthesise)
         return _voices[hero]
