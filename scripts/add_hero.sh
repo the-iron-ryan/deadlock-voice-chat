@@ -8,6 +8,12 @@
 #   2. dlv-eval --audition --apply (tries reference clips, saves the best)
 #   3. dlv-eval --name auto        (pauses, intensity, similarity, word errors)
 #
+# The audition picks its candidates by measurement alone. To have it also try
+# clips chosen for the character (a line that sounds like who the hero is),
+# list their ids in data/dataset/<codename>/also.txt before step 2 starts, one
+# per line; `a+b` tries two clips joined. The file can be written while step 1
+# runs: the measurements it needs (labels.json) are there after a few minutes.
+#
 # --gpt-only retrains just the prosody half of a hero that is already trained;
 # --check-only skips training. Each step logs to data/logs/<step>_<hero>.log,
 # data/logs/status.txt gets a line when each starts and ends, and
@@ -18,6 +24,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 hero="$1"; shift
 mode="${1:-}"
 mkdir -p data/logs
+rm -f "data/logs/done_$hero"
 status=data/logs/status.txt
 
 step() {
@@ -46,7 +53,8 @@ case "$mode" in
 esac
 
 if [ -f "models/$hero/sovits.pth" ] && [ -f "models/$hero/gpt.ckpt" ]; then
-    step "audition_$hero" uv run dlv-eval --hero "$hero" --audition --apply
+    also=$(grep -v '^#' "data/dataset/$hero/also.txt" 2> /dev/null | tr -s ' \n' ',,' | sed 's/^,//; s/,$//')
+    step "audition_$hero" uv run dlv-eval --hero "$hero" --audition --apply ${also:+--also "$also"}
     step "eval_$hero" uv run dlv-eval --hero "$hero" --name auto
 else
     echo "$(date '+%m-%d %H:%M') SKIP  $hero: no trained weights" >> "$status"

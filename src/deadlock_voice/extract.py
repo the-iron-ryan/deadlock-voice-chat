@@ -5,7 +5,8 @@
 Produces, under data/dataset/<hero>/:
     wavs/<clip>.wav   44.1 kHz mono PCM, one per subtitled voice line
     manifest.jsonl    one JSON object per clip: id, wav, text, category, duration_s
-    sounds.jsonl      clips that are a sound, not words ("<laughs>"): id, wav, sound, ...
+    sounds.jsonl      clips that are a sound, not words ("<laughs>"), or words the
+                      subtitle does not give ("Speaks Japanese"): id, wav, sound, ...
     lexicon.json      every word the hero says -> the clips that contain it
 
 and data/game_terms.json: hero names, item names, and how many heroes say
@@ -40,10 +41,25 @@ _TYPOGRAPHY = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "�
 _DIRECTION = re.compile(r"<[^>]*>|\*[^*]+\*")
 # "They took out McGinnis! / (alt with Maggie)"
 _WRITERS_NOTE = re.compile(r"\s*/\s*\(.*\)\s*$")
+# A line in another language is subtitled with a note, not its words:
+# "Speaks Japanese" (532 of Yamato's lines), "Speaks spanish", "Speaks French".
+_OTHER_LANGUAGE = re.compile(r"speaks \w+\.?", re.IGNORECASE)
+
+# Sinclair is two people in one body, each with their own lines: the folder
+# sounds/vo/magician/ holds magician_henry_* and magician_savannah_*. Each is
+# a voice of its own here: codename -> (folder, what its clips' names start
+# with). `magician` is Henry, whose voice a match begins with. In their lines,
+# words in brackets are what the other one says before or after, which is not
+# in the clip ("(Allow us to be of service) Us? I'll be doing 90% of the work").
+SPEAKERS = {
+    "magician": ("magician", "magician_henry_"),
+    "magician_savannah": ("magician", "magician_savannah_"),
+}
+_PARTNERS_WORDS = re.compile(r"\([^)]*\)")
 
 
 def read_subtitles(game_dir: Path, hero: str, language: str = "english") -> dict[str, str]:
-    """Return {subtitle key: text} for every generated-VO line spoken by `hero`."""
+    """Return {subtitle key: text} for every generated-VO line whose key starts with `hero`_."""
     path = (
         game_dir / "resource/localization/citadel_generated_vo"
         / f"citadel_generated_vo_{language}.txt"
@@ -63,8 +79,12 @@ def clean_text(raw: str) -> tuple[str | None, str | None]:
     Subtitles describe sounds as stage directions: "<laughs>", "*sigh*",
     occasionally in the middle of a spoken line ("<scoffs> Ok."). Those are
     not words, so they are taken out of the transcript and reported separately.
+    So is a line whose whole subtitle says it is in another language: what is
+    said is not written down, and "Speaks Japanese" is not a transcript.
     """
     text = raw.translate(_TYPOGRAPHY)
+    if _OTHER_LANGUAGE.fullmatch(text.strip()):
+        return None, text.strip().lower()
     sounds = [m.strip("<>* ") for m in _DIRECTION.findall(text)]
     text = _DIRECTION.sub(" ", text)
     text = _WRITERS_NOTE.sub("", text)
@@ -114,11 +134,14 @@ def extract(hero: str, game_dir: Path, out_root: Path = DATA_DIR) -> Path:
     wav_dir = dataset_dir / "wavs"
     wav_dir.mkdir(parents=True, exist_ok=True)
 
-    subtitles = read_subtitles(game_dir, hero)
+    folder, prefix = SPEAKERS.get(hero, (hero, hero + "_"))
+    subtitles = read_subtitles(game_dir, prefix.rstrip("_"))
     if not subtitles:
         raise SystemExit(f"No subtitles found for hero codename '{hero}'")
+    if hero in SPEAKERS:
+        subtitles = {key: _PARTNERS_WORDS.sub(" ", text) for key, text in subtitles.items()}
 
-    vo_path = f"sounds/vo/{hero}/"
+    vo_path = f"sounds/vo/{folder}/"
     print(f"Exporting {vo_path} from pak01 ...")
     export_sounds(game_dir / "pak01_dir.vpk", vo_path, raw_dir)
 

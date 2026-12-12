@@ -296,6 +296,16 @@ def _fresh_dir(directory: Path) -> None:
     directory.mkdir(parents=True)
 
 
+def _discard_checkpoints(hero: str, half: str) -> None:
+    """Delete a finished trainer's resume checkpoints (2.8 GB a hero for both halves).
+
+    They are only good for resuming, and a retrain never resumes (see
+    `_fresh_dir`). The weights themselves are in models/<hero>/ by now, and
+    each saved epoch stays in GPT-SoVITS's own weight folders.
+    """
+    shutil.rmtree(GSV_DIR / "logs" / hero / f"logs_{half}_{VERSION}", ignore_errors=True)
+
+
 def _latest(directory: Path, pattern: str) -> Path:
     matches = sorted(directory.glob(pattern), key=lambda p: p.stat().st_mtime)
     if not matches:
@@ -330,8 +340,10 @@ def train(hero: str, sovits_epochs: int = 8, gpt_epochs: int = 15, batch_size: i
         # the job without repeating the long half.
         out.mkdir(parents=True, exist_ok=True)
         shutil.copy2(sovits, out / "sovits.pth")
+        _discard_checkpoints(hero, "s2")
     gpt = _train_gpt_fitting(hero, gpt_epochs, gpt_batch_size)
     shutil.copy2(gpt, out / "gpt.ckpt")
+    _discard_checkpoints(hero, "s1")
     print(f"-> {out}")
     return out
 
