@@ -467,7 +467,36 @@ HEROES: dict[str, dict] = {
         # of the trade!" Bloodthirsty glee, and one of only two candidates of
         # sixteen that produced a real shout.
         "shouted_reference": ["shiv_match_start_ghost_shiv_convo03_04", "shiv_upgrade_power4_09"],
-        "sentence_pause": 0.42,
+        "sentence_pause": 0.40,
+        "comma_retries": 2,
+    },
+    "warden": {
+        "name": "Warden",
+        # -0.13: "Your vengeance is justified Vindicta. but your time has long
+        # since passed." A ruling, delivered gravely. The audition's clear
+        # first choice.
+        "default_reference": "warden_kill_hornet_02",
+        # +1.2: "Be careful, Geist can swap! This is slipping through our
+        # grasp!" A call across a battlefield.
+        "forceful_reference": ["warden_enemy_ghost_ping_with_swap_01", "warden_concerned_08"],
+        # +1.0: "This isn't where I die! There's still fight left in me!" His
+        # Last Stand lines. A three-shout war cry was tried for this level
+        # with these as "!", and came out the quieter of the two.
+        "shouted_reference": ["warden_desperation_power4_03", "warden_desperation_power4_04"],
+        "sentence_pause": 0.52,
+    },
+    "krill": {
+        "name": "Mo & Krill",
+        # +0.01: "Sorry, but we're not cat people. Come to think of it we're
+        # not even people." Krill: polite, quick, pleased with his own joke.
+        # Chosen from the wiki's description; first in the audition too.
+        "default_reference": "krill_kill_nano_06",
+        # +1.4: "Who cares if it's not fair it works! Here's sand in your eye!"
+        # Scrappy. The audition's pick was him offering his manuscript.
+        "forceful_reference": ["krill_upgrade_power3_06", "krill_use_power3_02"],
+        # +1.5: "New York belongs to, us! Were not dyin' today!"
+        "shouted_reference": ["krill_killstreak_high_02", "krill_use_power1_10"],
+        "sentence_pause": 0.33,
     },
 }
 

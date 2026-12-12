@@ -33,6 +33,8 @@ was set up in the mod because of it.
 | Bebop | `bebop` | [bebop.md](bebop.md) |
 | Mirage | `mirage` | [mirage.md](mirage.md) |
 | Calico | `nano` | [nano.md](nano.md) |
+| Shiv | `shiv` | [shiv.md](shiv.md) |
+| Warden | `warden` | [warden.md](warden.md) |
 
 ## Where the information comes from
 
