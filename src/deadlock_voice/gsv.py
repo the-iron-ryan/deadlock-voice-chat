@@ -553,7 +553,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Fine-tune GPT-SoVITS on an extracted hero.")
     parser.add_argument("--hero", default="ratking")
     parser.add_argument("--sovits-epochs", type=int, default=8)
-    parser.add_argument("--gpt-epochs", type=int, default=15)
+    parser.add_argument("--gpt-epochs", type=int,
+                        help="default: the hero's `gpt_epochs` in heroes.py, or 15")
     parser.add_argument("--batch-size", type=int, default=8,
                         help="clips per step for the SoVITS half. Video memory grows with it and "
                              "with clip length: 12 needs about 15 GiB on an hour of short lines "
@@ -563,7 +564,8 @@ def main() -> None:
     parser.add_argument("--gpt-only", action="store_true",
                         help="relabel and retrain only the GPT half (prosody); keeps the SoVITS half")
     args = parser.parse_args()
-    train(args.hero, args.sovits_epochs, args.gpt_epochs, args.batch_size,
+    gpt_epochs = args.gpt_epochs or HEROES.get(args.hero, {}).get("gpt_epochs", 15)
+    train(args.hero, args.sovits_epochs, gpt_epochs, args.batch_size,
           args.gpt_batch_size, args.gpt_only)
 
 

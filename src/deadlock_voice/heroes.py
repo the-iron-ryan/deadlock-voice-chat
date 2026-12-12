@@ -23,6 +23,8 @@ Keyed by codename, the name the game files use (`sounds/vo/<codename>/`).
                          1.0 and 15 unless set. Lower both for a voice whose
                          words come out slurred or swapped (0.8 and 10): it
                          then keeps to its likeliest reading of the text.
+    gpt_epochs           how long the prosody half is trained (`dlv-train`;
+                         default 15). More for a hero it fits poorly.
     train_slowest        the share of the hero's lines, slowest first, that the
                          prosody half is trained on (`dlv-train`; default all).
                          For a fast talker, whose model otherwise rushes.
@@ -279,16 +281,16 @@ HEROES: dict[str, dict] = {
         "forceful_reference": "gigawatt_use_silencer_03",
         "shouted_reference": "gigawatt_use_silencer_03",
         # The hardest voice of the cast to get words out of. His prosody half
-        # is trained for 30 epochs, not 15 (`dlv-train --hero gigawatt
-        # --gpt-only --gpt-epochs 30`), and sampled more cautiously: together
-        # they took a recogniser's errors from 23% of his words to 9% (it
-        # gets 4% of his real recordings wrong).
+        # is trained twice as long as the others' and sampled more cautiously:
+        # together they took a recogniser's errors from 23% of his words to
+        # 10% (it gets 5% of his real recordings wrong).
+        "gpt_epochs": 30,
         "temperature": 0.8,
         "top_k": 10,
         # That "!" clip makes short lines quick (16.8 letters a second; he
         # speaks at 13.3), so everything is slowed a little.
         "speed": 0.92,
-        "sentence_pause": 0.43,
+        "sentence_pause": 0.35,
         "comma_retries": 2,
     },
     "bebop": {

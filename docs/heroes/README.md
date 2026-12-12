@@ -29,6 +29,9 @@ was set up in the mod because of it.
 | Pocket | `synth` | [synth.md](synth.md) |
 | Holliday | `astro` | [astro.md](astro.md) |
 | Paradox | `chrono` | [chrono.md](chrono.md) |
+| Seven | `gigawatt` | [gigawatt.md](gigawatt.md) |
+| Bebop | `bebop` | [bebop.md](bebop.md) |
+| Mirage | `mirage` | [mirage.md](mirage.md) |
 
 ## Where the information comes from
 
