@@ -592,11 +592,133 @@ What was learned:
   pace predicts, the broken ones are at 0.19 and 0.30, and takes under 0.35
   are now thrown out.
 
-## 11. Open questions
+## 11. The other thirty voices (2026-12-11 to 12-12)
 
-- **In-game chat** works for one's own messages ([in-game.md](in-game.md)).
-  Other players' messages and a whole match have not been seen, and how
-  much a capped frame rate speeds the speech up has not been measured.
+Every remaining hero was trained the same way, one after another from a
+queue (`scripts/run_queue.sh`): 27 playable heroes, one of them (Sinclair)
+as two voices, and Violet and Baba, which the game's files mark as in
+development but which have full sets of lines. Yamato was left for last
+because most of her lines are in Japanese. Training took 29 to 43 minutes a
+voice (11 for each Sinclair, 25 for Yamato), 17 hours of it in all. Each
+has a page in [docs/heroes/](heroes/README.md).
+
+### What had to change
+
+1. **Clips are chosen for the character, then measured.** The audition of
+   section 8 picks reference clips by measurement alone, and a clip can
+   measure well and be the wrong person. Abrams's most energetic clips are
+   cheers for his allies, which is not how a hard-boiled detective shouts.
+   Nurse Harrow's best-scoring "!" clip was "Perhaps an octopus. Kids love
+   cephalopods.", and with it "!" came out no more forceful than ".". So
+   before training, a brief was written for each hero from the wiki (who
+   they are, their accent, their usual mood, what an exclamation means for
+   them), clips that fit it were listed in `data/dataset/<hero>/also.txt`,
+   and the audition tried those beside its own. The choice among candidates
+   that score well is made by hand, and each hero's page says why.
+2. **The audition gives "!!" the clips it gave "!".** For at least eight
+   heroes its shouted choice was its forceful one again, and "!!" came out
+   level with "!". Each was given a set of its own by hand. The audition's
+   scoring has not been fixed.
+3. **Pace is checked against the hero.** Plain one-sentence lines should
+   fall between the hero's lower quartile and median. Where they did not,
+   another clip was tried, and if the model was slow or fast whatever clip
+   it imitated, `speed` was set: eleven of the thirty run at a speed other
+   than 1, from 0.92 (Seven) to 1.15 (Yamato). The pace a clip shows in the
+   audition does not settle it: the full check came out at 0.86 to 1.00 of
+   that.
+4. **Some subtitles are not what is said.** 532 of Yamato's lines are in
+   Japanese and subtitled only "Speaks Japanese", and 35 of Ivy's and
+   Bebop's are "Speaks spanish" or "Speaks French". They are left out of
+   training. Yamato's 1,216 English lines (28 minutes) were enough.
+5. **The recogniser is measured on the real voice too.** Word errors are
+   now given beside the same recogniser's errors on 50 of the hero's own
+   recordings. It gets 22% of Bebop's real words wrong, so his 12% says
+   nothing against the model.
+6. **Sinclair is two people**, Henry and Savannah, with under ten minutes
+   each, 88% of it pings. They are trained as two voices
+   (`other_speakers` in heroes.py; a chat message is spoken whole in one of
+   them, picked at random). Two things broke on so little audio. Every clip
+   held out of their training is under the 1.5 s the speaker comparison
+   needs, so it had nothing to compare against; with fewer than five such
+   clips it now uses the hero's longest other recordings. And Henry's long
+   lines are all at one level, so his "!!" is four of his loudest short
+   lines joined, three of them pings: +1.56 where the long lines gave
+   +0.74, at a cost in voice match on shouted lines (0.66 against 0.71).
+7. **A script must not be edited while the shell is running it.** Abrams's
+   job stopped after training because `add_hero.sh` was changed under it;
+   bash reads a script as it goes. Follow-up checks are now separate jobs,
+   named to sort straight after the hero in training
+   (`36-baba.a-artist-final.sh`).
+8. **Heat.** On this laptop the processor is at 90 to 92 °C within minutes
+   of a training job starting. Ten-minute rests between heroes did not
+   lower that; only stopping does.
+
+### Results
+
+`dlv-eval`, 84 takes of 21 sentences per hero, as in section 8; in
+brackets, the hero's real recordings. Pace is letters a second on plain
+one-sentence lines. The last column is one take of each sentence, 114 words,
+so a point is about one word.
+
+| Hero | Pace, plain (real) | Full stop | Comma | "." | "!" | "!!" | "!" louder | Glitched | Similarity (real / other hero) | Words wrong (real) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Abrams | 15.0 (15.7) | 0.64 s (0.62) | 0.35 s (0.08) | +0.06 (-0.24) | +1.34 (+0.83) | +1.79 | 23 of 24 | 0 | 0.791 (0.815 / 0.584) | 5% (5%) |
+| Grey Talon | 14.7 (16.5) | 0.92 s (0.90) | 0.16 s (0.06) | -0.59 (-0.35) | +0.93 (+0.80) | +1.66 | 24 of 24 | 0 | 0.726 (0.814 / 0.642) | 4% (5%) |
+| Seven | 12.3 (13.3) | 0.76 s (0.76) | 0.23 s (0.08) | -0.19 (-0.20) | +1.22 (+0.54) | +1.44 | 23 of 24 | 0 | 0.760 (0.860 / 0.348) | 10% (5%) |
+| Bebop | 14.0 (16.4) | 0.60 s (0.62) | 0.24 s (0.06) | -0.51 (-0.26) | +0.90 (+0.78) | +0.82 | 24 of 24 | 0 | 0.770 (0.815 / 0.622) | 12% (22%) |
+| McGinnis | 18.3 (18.4) | 0.53 s (0.52) | 0.30 s (0.06) | -0.31 (-0.30) | +0.83 (+0.68) | +1.36 | 24 of 24 | 0 | 0.773 (0.790 / 0.594) | 6% (4%) |
+| Paradox | 14.0 (15.7) | 0.68 s (0.68) | 0.29 s (0.06) | -0.65 (-0.49) | +0.74 (+1.00) | +1.10 | 24 of 24 | 0 | 0.775 (0.776 / 0.569) | 7% (8%) |
+| Infernus | 18.6 (18.1) | 0.82 s (0.82) | 0.33 s (0.06) | -0.47 (-0.35) | +0.86 (+1.08) | +1.81 | 23 of 24 | 0 | 0.699 (0.764 / 0.599) | 4% (8%) |
+| Kelvin | 13.4 (14.6) | 0.67 s (0.68) | 0.34 s (0.06) | -0.19 (-0.37) | +0.96 (+0.86) | +1.69 | 24 of 24 | 0 | 0.797 (0.809 / 0.666) | 6% (7%) |
+| Ivy | 13.6 (15.2) | 0.50 s (0.46) | 0.36 s (0.06) | -0.32 (-0.38) | +0.66 (+0.73) | +1.24 | 24 of 24 | 0 | 0.757 (0.787 / 0.518) | 5% (5%) |
+| Pocket | 17.4 (18.4) | 0.85 s (0.83) | 0.17 s (0.06) | -0.58 (-0.24) | +0.86 (+0.76) | +2.13 | 24 of 24 | 0 | 0.738 (0.807 / 0.550) | 3% (2%) |
+| Holliday | 15.0 (15.6) | 0.64 s (0.64) | 0.30 s (0.08) | -0.58 (-0.50) | +0.90 (+0.81) | +1.19 | 24 of 24 | 0 | 0.772 (0.800 / 0.574) | 5% (5%) |
+| Mirage | 14.3 (15.4) | 0.84 s (0.84) | 0.26 s (0.08) | -0.55 (-0.56) | +1.23 (+1.02) | +1.73 | 24 of 24 | 0 | 0.687 (0.748 / 0.680) | 4% (4%) |
+| Calico | 17.6 (17.1) | 0.47 s (0.48) | 0.32 s (0.06) | -0.26 (-0.35) | +0.99 (+0.82) | +1.46 | 24 of 24 | 0 | 0.743 (0.766 / 0.555) | 7% (8%) |
+| Shiv | 13.8 (15.0) | 0.62 s (0.62) | 0.24 s (0.06) | -0.50 (-0.27) | +1.25 (+0.79) | +2.10 | 24 of 24 | 3 | 0.711 (0.831 / 0.687) | 8% (8%) |
+| Warden | 13.8 (15.8) | 0.75 s (0.75) | 0.22 s (0.06) | -0.18 (-0.27) | +0.90 (+0.73) | +1.14 | 22 of 24 | 0 | 0.738 (0.794 / 0.571) | 4% (4%) |
+| Mo & Krill | 13.6 (15.2) | 0.62 s (0.62) | 0.44 s (0.08) | -0.11 (-0.30) | +1.01 (+0.85) | +1.63 | 22 of 24 | 0 | 0.780 (0.822 / 0.684) | 1% (4%) |
+| Billy | 15.8 (16.9) | 0.48 s (0.48) | 0.28 s (0.08) | -0.36 (-0.34) | +0.99 (+0.87) | +1.60 | 24 of 24 | 0 | 0.800 (0.820 / 0.675) | 3% (9%) |
+| Paige | 16.7 (16.8) | 0.44 s (0.44) | 0.26 s (0.10) | -0.29 (-0.45) | +0.95 (+0.87) | +1.62 | 24 of 24 | 0 | 0.739 (0.794 / 0.537) | 6% (5%) |
+| Victor | 15.5 (16.1) | 0.60 s (0.60) | 0.13 s (0.06) | -0.81 (-0.23) | +0.70 (+0.77) | +1.52 | 24 of 24 | 0 | 0.740 (0.814 / 0.578) | 5% (5%) |
+| Apollo | 14.7 (16.3) | 0.58 s (0.58) | 0.16 s (0.06) | -0.70 (-0.46) | +0.71 (+0.87) | +0.92 | 24 of 24 | 0 | 0.793 (0.831 / 0.601) | 4% (3%) |
+| Celeste | 15.0 (16.2) | 0.64 s (0.64) | 0.25 s (0.06) | -0.53 (-0.54) | +1.05 (+0.98) | +2.15 | 24 of 24 | 0 | 0.724 (0.811 / 0.494) | 2% (6%) |
+| Graves | 18.1 (18.3) | 0.55 s (0.54) | 0.17 s (0.06) | -0.79 (-0.52) | +0.78 (+1.00) | +1.04 | 24 of 24 | 0 | 0.724 (0.779 / 0.498) | 4% (5%) |
+| Silver | 17.5 (18.3) | 0.62 s (0.62) | 0.22 s (0.06) | -0.59 (-0.55) | +0.64 (+0.89) | +1.28 | 24 of 24 | 0 | 0.725 (0.789 / 0.587) | 6% (6%) |
+| Solomon | 12.4 (12.5) | 0.73 s (0.72) | 0.14 s (0.14) | -0.34 (-0.27) | +0.86 (+0.77) | +1.50 | 24 of 24 | 0 | 0.754 (0.836 / 0.527) | 9% (10%) |
+| Nurse Harrow | 13.6 (15.3) | 0.67 s (0.68) | 0.24 s (0.10) | -0.32 (-0.39) | +0.48 (+0.92) | +0.74 | 22 of 24 | 0 | 0.724 (0.800 / 0.590) | 4% (5%) |
+| Violet | 18.2 (18.0) | 0.68 s (0.68) | 0.08 s (0.08) | -0.37 (-0.38) | +0.66 (+0.89) | +1.31 | 24 of 24 | 0 | 0.716 (0.823 / 0.506) | 10% (6%) |
+| Baba | 16.0 (15.8) | 0.42 s (0.43) | 0.16 s (0.08) | -0.33 (-0.42) | +0.85 (+0.89) | +1.80 | 24 of 24 | 0 | 0.724 (0.775 / 0.546) | 9% (10%) |
+| Sinclair (Henry) | 18.8 (18.9) | 0.53 s (0.52) | 0.26 s (0.10) | -0.53 (-0.54) | +0.69 (+0.72) | +1.56 | 24 of 24 | 0 | 0.743 (0.807 / 0.602) | 7% (3%) |
+| Sinclair (Savannah) | 18.0 (17.8) | 0.60 s (0.60) | 0.27 s (0.06) | -0.29 (-0.39) | +0.78 (+0.85) | +1.23 | 24 of 24 | 0 | 0.738 (0.810 / 0.553) | 5% (2%) |
+| Yamato | 14.8 (16.1) | 0.56 s (0.59) | 0.20 s (0.06) | -0.32 (-0.34) | +0.74 (+0.66) | +1.47 | 24 of 24 | 3 | 0.749 (0.894 / 0.598) | 9% (10%) |
+
+Reading it:
+
+- Plain lines run from the pace of the hero's slower lines to a few
+  percent over the hero's median, as intended, and sentences are spaced as
+  the hero's are.
+- Commas are held longer than the hero's own for all but Solomon and
+  Violet.
+- "!!" is not above "!" for Bebop, and is less than 0.3 above it for
+  Seven, Holliday, Warden, Apollo, Graves and Nurse Harrow.
+- The recogniser gets four or five more words wrong than on the real voice
+  for Seven, Violet and Sinclair (Henry).
+- Shiv and Yamato each have 3 takes of 84 with a run of words faster than
+  the hero ever speaks. Yamato's are from her 15% speed-up.
+- None of the thirty has been listened to one by one. Some were heard in
+  matches on 2026-12-12.
+
+## 12. Open questions
+
+- **In-game chat** has been through whole matches, other players'
+  messages included ([in-game.md](in-game.md)). How much a capped frame
+  rate speeds the speech up has not been measured.
+- **The audition's shout.** It scores "!!" candidates in a way that lets
+  the "!" clips win again (section 11); every hero so far was corrected by
+  hand.
+- **Accents.** Nothing measured says whether Yamato's, Solomon's, Silver's
+  or Nurse Harrow's accent came through.
 - **Do pings help or hurt** the character's delivery when included in
   training? Leaving them out of Vyper's prosody half slowed her as much as
   any other subset did, and nobody has listened for a difference in character.
