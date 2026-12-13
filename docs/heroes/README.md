@@ -47,6 +47,9 @@ was set up in the mod because of it.
 | Nurse Harrow | `nurse` | [nurse.md](nurse.md) |
 | Violet | `artist` | [artist.md](artist.md) |
 | Baba | `baba` | [baba.md](baba.md) |
+| Sinclair (Henry) | `magician` | [magician.md](magician.md) |
+| Sinclair (Savannah) | `magician_savannah` | [magician_savannah.md](magician_savannah.md) |
+| Yamato | `yamato` | [yamato.md](yamato.md) |
 
 ## Where the information comes from
 

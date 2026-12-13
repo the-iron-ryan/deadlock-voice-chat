@@ -690,6 +690,71 @@ HEROES: dict[str, dict] = {
         # "<fun loving cackle>": the wiki calls her "a cackling force".
         "laugh": "baba_use_power2_10",
     },
+    # Sinclair is two people in one body, Henry and Savannah, and the game
+    # swaps between them. Each has a voice; a chat message from Sinclair is
+    # spoken whole in one of the two, picked at random (`other_speakers`).
+    # Both are recorded almost wholly in pings, with under ten minutes each,
+    # so most of their reference clips are two or more short lines joined.
+    "magician": {
+        "name": "Sinclair (Henry)",
+        "game_name": "Sinclair",
+        "other_speakers": ["magician_savannah"],
+        # -0.39: "I'd say we'll do our best, but Savannah consistently gives
+        # it 35%". Sardonic about Savannah. Chosen from the wiki's
+        # description, and the audition's first choice as well.
+        "default_reference": "magician_henry_select_09",
+        # +0.72: "I AM HENRY THE MAGNIFICENT" and "Introducing the spectacular
+        # Savannah". The showman. Likewise both.
+        "forceful_reference": ["magician_henry_use_power4_07", "magician_henry_use_power2_03"],
+        # +1.96: "Savannah!", "Stay together!", "Let's take out the enemy!"
+        # and "Defend the base!" His long lines are all at one level, which
+        # left "!!" no louder than "!"; his loudest lines are short ones.
+        "shouted_reference": ["magician_henry_use_power2_10", "magician_henry_ping_stay_together",
+                              "magician_henry_ping_attack_enemy", "magician_henry_ping_defend_base_01"],
+        "sentence_pause": 0.33,
+        # At full speed plain chat ran at 19.4 letters a second; his median
+        # is 18.9.
+        "speed": 0.97,
+    },
+    "magician_savannah": {
+        "name": "Sinclair (Savannah)",
+        # +0.20: "You're about to watch something you've never seen in your
+        # life". The same patter, more gently. Chosen from the wiki's
+        # description, and the audition's first choice as well.
+        "default_reference": "magician_savannah_select_07",
+        # +1.17: "Meet my lovely assistant" and "Introducing the magnificent
+        # Henry". The audition's first choice.
+        "forceful_reference": ["magician_savannah_use_power2_02", "magician_savannah_use_power2_03"],
+        # +1.33: "Meet my lovely assistant" and "Time for some misdirection".
+        # The audition used its "!" clips again.
+        "shouted_reference": ["magician_savannah_use_power2_02", "magician_savannah_use_power1_08"],
+        "sentence_pause": 0.40,
+        # At full speed plain chat ran at 18.4 letters a second; her median
+        # is 17.9.
+        "speed": 0.97,
+    },
+    # 532 of Yamato's recordings are in Japanese and subtitled only "Speaks
+    # Japanese"; they are left out. The 1,216 in English with her accent are
+    # mostly short, so her reference clips are short lines joined.
+    "yamato": {
+        "name": "Yamato",
+        # +0.03: "I will throw acid in your face." and "And yet you are still
+        # stupid." Cold and curt. Chosen from the wiki's description, and the
+        # audition's first choice as well.
+        "default_reference": ["yamato_match_start_yamato_lash_convo03_04",
+                              "yamato_match_start_yamato_punkgoat_convo01_03"],
+        # +1.37: "Help me kill the Ixian!" and "Follow the Ixian to battle!"
+        # An order. The audition's first choice.
+        "forceful_reference": ["yamato_enemy_atlas_unkillable_02", "yamato_ally_atlas_big_stun_02"],
+        # +2.65: "Shut up.", "Help me kill Shiv!" and "Help me kill the
+        # Ixian!" The audition used its "!" clips again.
+        "shouted_reference": ["yamato_kill_punkgoat_02", "yamato_enemy_shiv_unkillable_02",
+                              "yamato_enemy_atlas_unkillable_02"],
+        "sentence_pause": 0.30,
+        # Her model talks slowly whatever clip it imitates: 13.0 letters a
+        # second on plain lines, where three quarters of her own are over 14.7.
+        "speed": 1.15,
+    },
 }
 
 
