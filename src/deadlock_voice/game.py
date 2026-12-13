@@ -24,6 +24,7 @@ import io
 import json
 import queue
 import re
+import random
 import shutil
 import subprocess
 import threading
@@ -32,8 +33,9 @@ import wave
 from dataclasses import dataclass, field
 from typing import Callable, Iterable
 
-from .heroes import HEROES
+from .heroes import HEROES, speakers
 from .paths import DATA_DIR
+from .text import has_words
 from .voice import convert_wav
 
 # A message that has waited this long is dropped: the moment has passed.
@@ -59,7 +61,7 @@ def _key(name: str) -> str:
 
 def hero_codenames() -> dict[str, str]:
     """{hero's name as the game shows it, lower-case letters only: codename}, for every hero known."""
-    names = {codename: info["name"] for codename, info in HEROES.items()}
+    names = {codename: info.get("game_name", info["name"]) for codename, info in HEROES.items()}
     terms = DATA_DIR / "game_terms.json"
     if terms.is_file():
         names = {**json.loads(terms.read_text(encoding="utf-8"))["heroes"], **names}
@@ -184,17 +186,21 @@ class GameChat:
     hero is not known. `speaker` plays (see Speaker). `prepare(heroes,
     still_wanted)` is told who is in the match whenever that changes, to make
     their voices ready; it should stop when `still_wanted()` turns false.
+    `choose(voices)` picks the voice for one message of a hero who has
+    several (see `heroes.speakers`).
     """
 
     def __init__(self, speak: Callable[[str, str], Iterable[bytes]], voiced: Callable[[], list[str]],
                  fallback_hero: str | None = None, speaker=None,
                  pause: Callable[[str], float] = lambda hero: 0.3,
                  prepare: Callable[[list[str], Callable[[], bool]], None] | None = None,
-                 stale_seconds: float = _STALE_SECONDS):
+                 stale_seconds: float = _STALE_SECONDS,
+                 choose: Callable[[list[str]], str] = random.choice):
         self._speak, self._voiced, self._pause, self._prepare = speak, voiced, pause, prepare
         self._speaker = speaker if speaker is not None else Speaker()
         self.fallback_hero = fallback_hero
         self._stale = stale_seconds
+        self._choose = choose
         self._codenames = hero_codenames()
         self._seen: set[tuple[str, int]] = set()
         self._said: dict[tuple[str, str], float] = {}
@@ -246,6 +252,8 @@ class GameChat:
             return "left alone: not a player's message"
         if not text.strip():
             return "ignored: empty"
+        if not has_words(text):
+            return "left alone: no words in it"  # "?", ":)"
         now = time.monotonic()
         said = (sender, text)
         if now - self._said.get(said, -1e9) < _REPEAT_SECONDS:
@@ -258,8 +266,13 @@ class GameChat:
             if not self.fallback_hero:
                 return "not spoken: hero unknown" + (f" ({hero_name!r})" if hero_name else "")
             hero = self.fallback_hero
-        if hero not in self._voiced():
+        # A hero who is two people (Sinclair) speaks each message whole in one
+        # of the two voices, whichever comes up.
+        voiced = self._voiced()
+        able = [voice for voice in speakers(hero) if voice in voiced]
+        if not able:
             return f"not spoken: no voice for {hero_name or HEROES.get(hero, {}).get('name', hero)}"
+        hero = able[0] if len(able) == 1 else self._choose(able)
         with self._wake:
             dropped = ""
             if len(self._waiting) >= _QUEUE:
@@ -273,11 +286,12 @@ class GameChat:
         """Note which heroes the game shows in the match (names as its top bar writes them)."""
         voiced = self._voiced()
         known = [self._codenames.get(_key(name)) for name in shown if name.strip()]
-        heroes = list(dict.fromkeys(h for h in known if h in voiced))
+        able = [[voice for voice in speakers(hero) if voice in voiced] for hero in known]
+        heroes = list(dict.fromkeys(voice for voices in able for voice in voices))
         with self._match_changed:
             self.match = heroes
             self._match_changed.notify()
-        without = len(known) - len([h for h in known if h in voiced])
+        without = sum(not voices for voices in able)
         return (f"in the match: {', '.join(HEROES[h]['name'] for h in heroes) or 'nobody with a voice'}"
                 + (f" (and {without} without a voice)" if without else ""))
 

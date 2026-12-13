@@ -70,6 +70,9 @@ reports and what was done with it:
 - `--voices N` sets how many heroes' voices are kept on the graphics card at
   once (default 12, a full match; about 0.8 GiB each). Fewer are kept when
   the card is short of room, whatever this says.
+- Sinclair is two people, Henry and Savannah, and each has a voice. Each of
+  Sinclair's messages is spoken whole in one of the two, picked at random. The
+  chat page lists them separately so that each can be heard on its own.
 - `http://127.0.0.1:8765/game/recent` lists the last fifty rows and decisions.
 - The first dozen rows of a debug build (the default for now) also record
   which panels each row is made of, never its text, in `data/addon/rows.log`.

@@ -4,8 +4,10 @@ import threading
 import time
 import unittest
 import wave
+from unittest import mock
 
 from deadlock_voice.game import _BETWEEN_MESSAGES, _PACKET_BYTES, PLAY_RATE, GameChat, Speaker, hero_codenames
+from deadlock_voice.heroes import HEROES
 
 
 class Recorder:
@@ -138,6 +140,58 @@ class Speed(unittest.TestCase):
         time.sleep(0.1)
         self.assertEqual(asked[1:], [(["doorman", "viper"], True)])
         self.assertEqual(r.spoken, [])                  # it is not chat
+
+
+class TwoSpeakers(unittest.TestCase):
+    """A hero who is two people (Sinclair): each message whole, in one of the two voices."""
+
+    def setUp(self):
+        patch = mock.patch.dict(HEROES, {
+            "duo": {"name": "Duo (Hal)", "game_name": "Duo", "other_speakers": ["duo_sal"]},
+            "duo_sal": {"name": "Duo (Sal)"},
+        })
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def chat(self, recorder: Recorder, voiced=("haze", "duo", "duo_sal"), **options) -> GameChat:
+        return GameChat(recorder.speak, lambda: list(voiced), speaker=recorder, **options)
+
+    def test_the_game_knows_the_hero_by_one_name(self):
+        names = hero_codenames()
+        self.assertEqual(names["duo"], "duo")
+        self.assertEqual(names["duosal"], "duo_sal")       # its own codename still finds the second voice
+
+    def test_each_message_is_spoken_whole_by_the_voice_that_was_picked(self):
+        r, turns = Recorder(pieces=2), iter([0, 1, 1])
+        game = self.chat(r, choose=lambda voices: voices[next(turns)])
+        said = [game.receive("s", n, "text", "Sam", "DUO", text)
+                for n, text in enumerate(("one. two.", "three. four.", "five. six."))]
+        self.assertEqual(said, ["queued for Duo (Hal)", "queued for Duo (Sal)", "queued for Duo (Sal)"])
+        deadline = time.monotonic() + 3
+        while len(r.played) < 6 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertEqual(r.spoken, [("duo", "one. two."), ("duo_sal", "three. four."), ("duo_sal", "five. six.")])
+        self.assertEqual(r.played, [b"duo:one. two. 0", b"duo:one. two. 1",
+                                    b"duo_sal:three. four. 0", b"duo_sal:three. four. 1",
+                                    b"duo_sal:five. six. 0", b"duo_sal:five. six. 1"])
+
+    def test_left_to_chance_both_voices_come_up(self):
+        game = self.chat(Recorder())
+        said = {game.receive("s", n, "text", "Sam", "DUO", f"line {n}") for n in range(100)}
+        self.assertEqual({d.split(" (an older")[0] for d in said}, {"queued for Duo (Hal)", "queued for Duo (Sal)"})
+
+    def test_with_one_voice_trained_that_one_speaks_and_with_none_nobody(self):
+        only_second = self.chat(Recorder(), voiced=("haze", "duo_sal"), choose=lambda voices: self.fail("no choice"))
+        self.assertEqual(only_second.receive("s", 1, "text", "Sam", "DUO", "hi"), "queued for Duo (Sal)")
+        self.assertIn("no voice", self.chat(Recorder(), voiced=("haze",)).receive("s", 1, "text", "Sam", "DUO", "hi"))
+
+    def test_both_voices_are_made_ready_for_the_match(self):
+        asked = []
+        game = self.chat(Recorder(), prepare=lambda heroes, still_wanted: asked.append(heroes))
+        self.assertEqual(game.receive("s", 1, "roster", "", "", "HAZE|DUO|ABRAMS"),
+                         "in the match: Haze, Duo (Hal), Duo (Sal) (and 1 without a voice)")
+        time.sleep(0.1)
+        self.assertEqual(asked, [["haze", "duo", "duo_sal"]])
 
 
 def wav_of(seconds: float, rate: int = PLAY_RATE) -> bytes:
