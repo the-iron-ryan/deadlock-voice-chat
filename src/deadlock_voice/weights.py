@@ -35,7 +35,7 @@ from .heroes import HEROES
 from .paths import MODELS_DIR
 
 REPO = "the-iron-ryan/deadlock-voice-chat"
-RELEASE = "v1"
+RELEASE = "v2"
 
 WEIGHTS = ("gpt.ckpt", "sovits.pth")
 DELIVERY = "delivery.json"

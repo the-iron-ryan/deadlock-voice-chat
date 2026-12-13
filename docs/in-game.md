@@ -271,8 +271,8 @@ Measured on the same machine, a 24 GiB card:
 | Twelve voices, the game and the desktop together, as measured | 19.1 |
 
 A match will take the game more than the hideout does; that was not
-measured. Only heroes that have a voice are loaded, so with fifteen voices
-made so far a real match usually needs fewer than twelve.
+measured. Every hero has a voice now, so a full match loads twelve, or
+thirteen when Sinclair is in it (two voices).
 
 Before these changes the server took 3.9 GiB with one voice and 0.93 GiB for
 each further one, which would have been 14 GiB for twelve. The difference is

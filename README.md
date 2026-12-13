@@ -10,8 +10,18 @@ _To fill in: a few sentences and a demo clip or screenshot._
 
 ## Heroes
 
+Every playable hero has a voice, and so do Violet and Baba, who are in the
+game's files but not yet playable:
+
 Rat King, Vyper, Drifter, Deadman Danny, The Doorman, Venator, Viscous, Rem,
-Lady Geist, Dynamo, Vindicta, Haze, Mina, Wraith, Lash.
+Lady Geist, Dynamo, Vindicta, Haze, Mina, Wraith, Lash, Abrams, Grey Talon,
+Seven, Bebop, McGinnis, Paradox, Infernus, Kelvin, Ivy, Pocket, Holliday,
+Mirage, Calico, Shiv, Warden, Mo & Krill, Billy, Paige, Victor, Apollo,
+Celeste, Graves, Silver, Solomon, Nurse Harrow, Violet, Baba, Yamato, and
+Sinclair, who is two people (Henry and Savannah) and has a voice for each.
+
+How each one was set up, and what is weak about it, is on its
+[hero page](docs/heroes/).
 
 ## Requirements
 
@@ -81,7 +91,7 @@ and how to take it out again: [docs/in-game.md](docs/in-game.md).
 
 The trained voices are published at
 [huggingface.co/the-iron-ryan/deadlock-voice-chat](https://huggingface.co/the-iron-ryan/deadlock-voice-chat)
-(4.9 GB for all fifteen heroes) and are fetched with:
+(14.8 GB for all 45 voices) and are fetched with:
 
 ```sh
 uv run dlv-download
