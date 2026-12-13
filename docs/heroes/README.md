@@ -45,6 +45,7 @@ was set up in the mod because of it.
 | Silver | `werewolf` | [werewolf.md](werewolf.md) |
 | Solomon | `chessmaster` | [chessmaster.md](chessmaster.md) |
 | Nurse Harrow | `nurse` | [nurse.md](nurse.md) |
+| Violet | `artist` | [artist.md](artist.md) |
 
 ## Where the information comes from
 
