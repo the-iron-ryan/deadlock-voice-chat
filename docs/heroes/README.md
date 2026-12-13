@@ -41,6 +41,7 @@ was set up in the mod because of it.
 | Victor | `frank` | [frank.md](frank.md) |
 | Apollo | `fencer` | [fencer.md](fencer.md) |
 | Celeste | `unicorn` | [unicorn.md](unicorn.md) |
+| Graves | `necro` | [necro.md](necro.md) |
 
 ## Where the information comes from
 

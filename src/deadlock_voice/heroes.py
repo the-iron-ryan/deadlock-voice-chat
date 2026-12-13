@@ -602,6 +602,25 @@ HEROES: dict[str, dict] = {
         # Plain chat came out at 18.7 letters a second, over her median of 18.3.
         "speed": 0.97,
     },
+    "werewolf": {
+        "name": "Silver",
+        # -0.54: "I threw these at Vyper so many times she started carrying
+        # 'em around herself." Dry and tired. Chosen from the wiki's
+        # description; the audition's first choice was a flatter line and
+        # no better for pace.
+        "default_reference": "werewolf_upgrade_power1_10",
+        # +0.84: "Damn it, there's too many of 'em!" and "You're not giving
+        # me any choice!" Her temper snapping.
+        "forceful_reference": ["werewolf_outnumbered_01", "werewolf_desperation_power4_02"],
+        # +1.68: "Holliday, put me down!" and "Get back here you coward!" The
+        # audition gave "!" and "!!" clips that came out equally loud.
+        "shouted_reference": ["werewolf_enemy_astro_lassoed_01", "werewolf_enemy_astro_bounce_escape_01"],
+        "sentence_pause": 0.43,
+        # The model drawls more than she does: plain chat at 15.1 letters a
+        # second and exclaimed at 15.9, against 16.1 for the slower quarter of
+        # her own lines and a median of 18.3.
+        "speed": 1.08,
+    },
 }
 
 
