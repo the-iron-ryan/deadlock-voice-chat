@@ -42,6 +42,7 @@ was set up in the mod because of it.
 | Apollo | `fencer` | [fencer.md](fencer.md) |
 | Celeste | `unicorn` | [unicorn.md](unicorn.md) |
 | Graves | `necro` | [necro.md](necro.md) |
+| Silver | `werewolf` | [werewolf.md](werewolf.md) |
 
 ## Where the information comes from
 

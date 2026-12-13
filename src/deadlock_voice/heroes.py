@@ -615,11 +615,27 @@ HEROES: dict[str, dict] = {
         # +1.68: "Holliday, put me down!" and "Get back here you coward!" The
         # audition gave "!" and "!!" clips that came out equally loud.
         "shouted_reference": ["werewolf_enemy_astro_lassoed_01", "werewolf_enemy_astro_bounce_escape_01"],
-        "sentence_pause": 0.43,
+        "sentence_pause": 0.41,
         # The model drawls more than she does: plain chat at 15.1 letters a
         # second and exclaimed at 15.9, against 16.1 for the slower quarter of
         # her own lines and a median of 18.3.
         "speed": 1.08,
+    },
+    "chessmaster": {
+        "name": "Solomon",
+        # -0.03: "Who knows what will happen. That's what makes life
+        # exciting." Warm and unhurried. Chosen from the wiki's description,
+        # and the audition's first choice as well.
+        "default_reference": "chessmaster_match_start_chessmaster_gigawatt_convo03_06",
+        # +1.37: "First rule of the hustle: let them think they're winning."
+        # Firm, never frantic.
+        "forceful_reference": "chessmaster_desperation_power4_03",
+        # +2.17: "I'm still in this", "God I love this city" and "I've
+        # stopped the slasher." The audition used its "!" clip again, which
+        # left "!!" no louder than "!".
+        "shouted_reference": ["chessmaster_desperation_power1_04", "chessmaster_killstreak_start_05",
+                              "chessmaster_kill_shiv_04"],
+        "sentence_pause": 0.26,
     },
 }
 
