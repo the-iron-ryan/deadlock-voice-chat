@@ -16,18 +16,47 @@ What the first runs in the game showed:
 | "thanks" typed by hand | Spoken: it is a typed message, and the game does not voice those |
 | A plain ping (middle click) | Makes no chat row at all |
 
-## Trying it
+## Installing and updating
 
 With Deadlock closed:
 
 ```sh
-uv run dlv-addon build        # from your copy of the game's chat layout
-uv run dlv-addon install      # says what it changes and asks first
+scripts/install.sh --game-hero viper
+```
+
+That is the whole installation, and also the update: run it again after a
+Deadlock update, after `git pull`, after training a voice or changing
+`heroes.py`. It remembers its options. It does three things and then reports
+what is installed and which heroes have a voice:
+
+| Step | What | By hand |
+|---|---|---|
+| The add-on | Built from your game's own chat layout and copied into `game/citadel/addons`. The first time it says what it changes and asks. Skipped while the game is running, which reads these files only at start | `uv run dlv-addon build`, `uv run dlv-addon install` |
+| Starting with the game | A service of your user account (systemd) that watches for the Deadlock process: it starts the voices when the game starts and stops them, freeing the video card, about 20 seconds after the game has closed. Restarted by every run of the script, which is how new code and new voices come into use | `uv run dlv-autostart install`, `status`, `remove` |
+| The programs | `uv sync` | |
+
+So once installed there is nothing to start: launch Deadlock, and by the time
+you are in the hideout the voices are ready (about 20 seconds). The add-on
+itself is loaded by the game at every start, until a game update resets
+`gameinfo.gi`; `scripts/install.sh` puts it back.
+
+The voices are not started while a voice is being trained or measured on the
+same machine (`dlv-train`, `dlv-eval`): both need the video card, and the
+training job is the one that would fail. `uv run dlv-autostart status` says
+when that is the case.
+
+What the watcher did is in `journalctl --user -u deadlock-voice`, and what
+the voice server heard and said in `data/logs/game_server.log`.
+
+Without systemd (or with `--no-autostart`), start the server yourself before
+the game:
+
+```sh
 uv run dlv-chat --game-hero viper
 ```
 
 Wait for `Ready.`, start Deadlock, and type in chat (the hideout or the
-sandbox will do). The terminal prints a line for every chat row the game
+sandbox will do). The server prints a line for every chat row the game
 reports and what was done with it:
 
 ```

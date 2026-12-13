@@ -22,6 +22,7 @@ dlv-eval = "deadlock_voice.evaluate:main"
 dlv-download = "deadlock_voice.weights:download_main"
 dlv-upload = "deadlock_voice.weights:upload_main"
 dlv-addon = "deadlock_voice.addon:main"
+dlv-autostart = "deadlock_voice.autostart:main"
 
 # PyTorch and GPT-SoVITS are deliberately not declared here. They live in
 # their own environment (scripts/setup_gptsovits.sh) and this project drives

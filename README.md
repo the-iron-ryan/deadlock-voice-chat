@@ -62,6 +62,21 @@ Punctuation controls the delivery:
 To stop it, press Ctrl+C in the terminal. To use another port, run
 `uv run dlv-chat --port 9000`.
 
+## In the game
+
+With Deadlock closed, from this folder:
+
+```sh
+scripts/install.sh
+```
+
+It builds a small interface add-on from your own copy of the game, puts it in
+the game's addons folder (it says what it changes and asks first), and sets
+the voices to start whenever Deadlock starts. After that, chat typed in the
+game is spoken in the voice of the hero whose player typed it. Run the same
+script again after a Deadlock update or after getting new voices. Details,
+and how to take it out again: [docs/in-game.md](docs/in-game.md).
+
 ## Voice models
 
 The trained voices are published at

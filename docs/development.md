@@ -171,6 +171,7 @@ toward the repository's storage.
 | `docs/heroes/` | Per hero: who they are (from the Deadlock wiki), how they talk, and what was configured because of it |
 | `src/deadlock_voice/server.py`, `web/` | The chat page and `POST /api/speak` |
 | `src/deadlock_voice/game.py`, `src/deadlock_voice/addon.py`, `addon/` | Chat from inside the game: the listener and playback, and the add-on that reports chat to it (`dlv-addon`). See [in-game.md](in-game.md) |
+| `scripts/install.sh`, `src/deadlock_voice/autostart.py` | Installing or updating the mod in the game in one step, and the service that starts the voices with the game and stops them after it (`dlv-autostart`) |
 | `tests/` | The add-on's script against fake game panels (Node); the listener's decisions, the order and spacing of what is played, and which voices are kept on the card (Python) |
 | `src/deadlock_voice/weights.py` | `dlv-download` and `dlv-upload`: published voices as tagged releases on Hugging Face |
 | `src/deadlock_voice/pronunciations.rep` | Phoneme overrides for words the TTS front end gets wrong |
