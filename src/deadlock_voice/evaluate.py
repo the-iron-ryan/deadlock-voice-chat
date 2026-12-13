@@ -46,6 +46,10 @@ from .prosody import arousal_scale, fastest_stretch, load_measurements, profile,
 from .voice import _LEVEL_KEYS, HeroVoice, intensity, split_sentences
 
 _LINES = PROJECT_ROOT / "eval" / "prosody_lines.txt"
+# scripts/gsv_similarity.py and gsv_eval.py leave out real clips shorter than
+# this; with fewer than _FEWEST_REAL_CLIPS left, _holdout_dir adds more.
+_EMBEDDING_SECONDS = 1.5
+_FEWEST_REAL_CLIPS = 5
 _SCRIPTS = PROJECT_ROOT / "scripts"
 SEEDS = (11, 22, 33, 44)
 
@@ -78,12 +82,26 @@ def _measure(out: Path, takes: list[dict]) -> list[dict]:
 
 
 def _holdout_dir(hero: str) -> Path:
-    """data/samples/<hero>/holdout-real/: the real clips the model never trained on."""
+    """data/samples/<hero>/holdout-real/: the real clips the model never trained on.
+
+    The speaker comparison ignores clips under 1.5 s. A hero recorded mostly
+    in pings (Sinclair) may have next to no held-out clip that long. Then the
+    longest of the hero's other clips are added, up to forty in all. Those
+    were trained on, which does not matter for saying whose voice it is.
+    """
     out = DATA_DIR / "samples" / hero / "holdout-real"
+    clips = load_manifest(hero)
     if not out.is_dir():
         out.mkdir(parents=True)
-        for clip in load_manifest(hero):
+        for clip in clips:
             if is_holdout(clip["id"]):
+                shutil.copy2(clip["wav"], out / clip["wav"].name)
+    long_enough = [c for c in clips if c["duration_s"] >= _EMBEDDING_SECONDS and not c.get("sound")]
+    held = sum(is_holdout(c["id"]) for c in long_enough)
+    if held < _FEWEST_REAL_CLIPS:
+        others = sorted((c for c in long_enough if not is_holdout(c["id"])), key=lambda c: -c["duration_s"])
+        for clip in others[:40 - held]:
+            if not (out / clip["wav"].name).is_file():
                 shutil.copy2(clip["wav"], out / clip["wav"].name)
     return out
 
