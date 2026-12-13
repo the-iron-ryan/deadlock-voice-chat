@@ -40,6 +40,7 @@ was set up in the mod because of it.
 | Paige | `bookworm` | [bookworm.md](bookworm.md) |
 | Victor | `frank` | [frank.md](frank.md) |
 | Apollo | `fencer` | [fencer.md](fencer.md) |
+| Celeste | `unicorn` | [unicorn.md](unicorn.md) |
 
 ## Where the information comes from
 

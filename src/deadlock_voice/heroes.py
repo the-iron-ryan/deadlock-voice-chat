@@ -583,6 +583,25 @@ HEROES: dict[str, dict] = {
         "shouted_reference": ["unicorn_use_power4_17", "unicorn_use_power4_13", "unicorn_use_power4_28"],
         "sentence_pause": 0.34,
     },
+    "necro": {
+        "name": "Graves",
+        # -0.73: "The people who worked at Pier 31 don't have kind things to
+        # say about you." Deadpan, and speaking for the dead. The audition's
+        # first choice; the blunter lines picked from the wiki's description
+        # all ran a good deal quicker than she does.
+        "default_reference": "necro_kill_inferno_04",
+        # +1.22: "You can't run from me!" and "For God's sake Infernus, stop
+        # trying to light me on fire!" Annoyed, not heroic.
+        "forceful_reference": ["necro_desperation_power4_03", "necro_kill_inferno_02"],
+        # +1.45: "You can't run from me! Shiv is still in this! I am the
+        # Reaper's handmaiden!" The audition used these for "!" as well,
+        # which left "!!" no louder than "!".
+        "shouted_reference": ["necro_desperation_power4_03", "necro_ally_shiv_unkillable_01",
+                              "necro_desperation_power4_05"],
+        "sentence_pause": 0.36,
+        # Plain chat came out at 18.7 letters a second, over her median of 18.3.
+        "speed": 0.97,
+    },
 }
 
 
