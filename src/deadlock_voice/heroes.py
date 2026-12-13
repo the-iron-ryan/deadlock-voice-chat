@@ -623,10 +623,12 @@ HEROES: dict[str, dict] = {
     },
     "chessmaster": {
         "name": "Solomon",
-        # -0.03: "Who knows what will happen. That's what makes life
-        # exciting." Warm and unhurried. Chosen from the wiki's description,
-        # and the audition's first choice as well.
-        "default_reference": "chessmaster_match_start_chessmaster_gigawatt_convo03_06",
+        # -0.22: "The myth you sell to people is so much less interesting than
+        # the man you truly are." Honest without cruelty, and unhurried.
+        # Chosen from the wiki's description. The audition's first choice
+        # ("Who knows what will happen. That's what makes life exciting.")
+        # crammed short words together in 3 takes of 84; this one in none.
+        "default_reference": "chessmaster_kill_lash_05",
         # +1.37: "First rule of the hustle: let them think they're winning."
         # Firm, never frantic.
         "forceful_reference": "chessmaster_desperation_power4_03",
@@ -635,7 +637,42 @@ HEROES: dict[str, dict] = {
         # left "!!" no louder than "!".
         "shouted_reference": ["chessmaster_desperation_power1_04", "chessmaster_killstreak_start_05",
                               "chessmaster_kill_shiv_04"],
-        "sentence_pause": 0.26,
+        "sentence_pause": 0.41,
+    },
+    "nurse": {
+        "name": "Nurse Harrow",
+        # -0.21: "I don't particularly care if you like me or not. I am
+        # effective and I deliver results." Crisp and severe. Chosen from the
+        # wiki's description, and the audition's first choice as well.
+        "default_reference": "nurse_select_04",
+        # +1.58: "Get out of my sight!", "You have no power here!" and "You
+        # disgust me!" A governess's reprimand. The audition's choice by
+        # measurement ("Perhaps an octopus. Kids love cephalopods.") left "!"
+        # no more forceful than ".".
+        "forceful_reference": ["nurse_use_power5_10", "nurse_desperation_power5_03", "nurse_kill_viper_02"],
+        # +2.12: "Face death with courage!", "Get out of my sight!" and "You
+        # have no power here!" Only these two sets came out clearly forceful.
+        "shouted_reference": ["nurse_desperation_power6_01", "nurse_use_power5_10", "nurse_desperation_power5_03"],
+        "sentence_pause": 0.43,
+    },
+    "artist": {
+        "name": "Violet",
+        # -0.26: "I'm an art major. I know how to deal with pretentious
+        # assholes." Young, casual and dry. Chosen from the wiki's
+        # description; the audition's first choice came out flatter and well
+        # over her pace.
+        "default_reference": "artist_kill_fencer_04",
+        # +1.13: "Gotta finish this piece before I'm dead" and "She thought
+        # she was being sneaky." Worked up about the art, and her commas stay
+        # as short as her own.
+        "forceful_reference": ["artist_desperation_power3_05", "artist_enemy_haze_kill_when_invisible_03"],
+        # +2.14: "Paint fast, paint fast" and "I took out Lady Geist! Oh god I
+        # took out Lady Geist". The audition used its "!" clips again.
+        "shouted_reference": ["artist_desperation_power3_03", "artist_kill_ghost_04"],
+        "sentence_pause": 0.50,
+        # At full speed plain chat ran at 20.2 letters a second; her median
+        # is 18.0.
+        "speed": 0.93,
     },
 }
 

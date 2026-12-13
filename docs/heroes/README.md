@@ -43,6 +43,8 @@ was set up in the mod because of it.
 | Celeste | `unicorn` | [unicorn.md](unicorn.md) |
 | Graves | `necro` | [necro.md](necro.md) |
 | Silver | `werewolf` | [werewolf.md](werewolf.md) |
+| Solomon | `chessmaster` | [chessmaster.md](chessmaster.md) |
+| Nurse Harrow | `nurse` | [nurse.md](nurse.md) |
 
 ## Where the information comes from
 
