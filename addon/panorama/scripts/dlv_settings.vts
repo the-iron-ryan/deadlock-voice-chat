@@ -1,0 +1,135 @@
+// Deadlock Voice Chat: the "Chat Voices (Mod)" slider under Audio > Volume in
+// the game's settings.
+//
+// This runs inside the settings menu (see docs/in-game.md). The slider is the
+// game's own kind, added to the menu's layout at build time (addon.py), but it
+// is tied to no setting of the game's: this script puts it where the loudness
+// stands and tells the local server when you move it.
+//
+// Like the chat script, its only way out is an image request to this machine
+// (127.0.0.1). The answer is a picture, and all a script can tell about a
+// picture is its size, so the size is the answer: the server makes it 16
+// pixels wide for a loudness of 0 and 4 pixels wider for each step up to 100.
+// That is how the slider learns where the loudness stands when the menu
+// opens, and that a change has arrived.
+//
+// DlvBoot ({port, token, debug, volume}) is written at build time (addon.py).
+(function () {
+    "use strict";
+
+    var boot = typeof DlvBoot === "object" && DlvBoot ? DlvBoot : {};
+    var address = "http://127.0.0.1:" + (boot.port || 8765) + "/game/volume.png";
+    var host = $.GetContextPanel();
+    var row = null, slider = null, entry = null, reply = null;
+    var shown = null;        // where the slider was last put or found, 0 to 100
+    var wanted = null;       // your choice, until the server has said it has it
+    var asked = 0, requests = 0, text = "", described = false;
+
+    function valid(p) { return !!p && p.IsValid(); }
+    function find(p, id) { return valid(p) ? p.FindChildTraverse(id) : null; }
+    function has(p, method) { return valid(p) && typeof p[method] === "function" && p[method](); }
+    function percent(value) { return Math.max(0, Math.min(100, Math.round(value * 100))); }
+
+    function put(level) {
+        shown = level;
+        slider.value = level / 100;
+        if (valid(entry) && !has(entry, "BHasKeyFocus")) { text = level + "%"; entry.text = text; }
+    }
+
+    // Ask the server where the loudness stands, or tell it (level given).
+    function ask(level) {
+        var query = "t=" + encodeURIComponent(boot.token || "") + "&n=" + (++requests);
+        if (level !== undefined) query += "&v=" + level;
+        if (boot.debug && !described) { described = true; query += "&d=" + encodeURIComponent(describe()); }
+        try {
+            // A new panel each time: one that is given a second address at
+            // once may never fetch the first, and would still be as wide as
+            // the last answer. It is left its own size, which is what is
+            // read. Nothing of it shows, since every pixel of the picture is
+            // clear; but it must not be made fully transparent itself: the
+            // game does not lay such a panel out, and its size stays 0
+            // (seen in the game on 2026-12-13).
+            if (valid(reply)) reply.DeleteAsync(0);
+            reply = $.CreatePanel("Image", host, "DlvVolumeReply" + requests);
+            reply.hittest = false;
+            reply.style.align = "left top"; reply.style.opacity = "0.01";
+            reply.SetImage(address + "?" + query);
+        } catch (e) { $.Msg("[dlv] could not reach the voice server: " + e); }
+        asked = Date.now();
+    }
+
+    // The loudness the last answer's width stands for, or null while there is none.
+    function answer() {
+        if (!valid(reply)) return null;
+        var scale = reply.actualuiscale_x || 1;
+        var width = (reply.actuallayoutwidth || 0) / scale;
+        var level = Math.round((width - 16) / 4);
+        return width >= 15 && level >= 0 && level <= 100 && Math.abs(width - (16 + 4 * level)) < 1.5 ? level : null;
+    }
+
+    // What the menu gave this to work with, for a debug build: panel types and
+    // which properties exist, nothing of yours.
+    function describe() {
+        var parts = [row.paneltype, valid(slider) ? slider.paneltype : "no slider", valid(entry) ? entry.paneltype : "no entry"];
+        parts.push("value=" + typeof slider.value, "min=" + slider.min, "max=" + slider.max);
+        var methods = ["BHasHoverStyle", "BHasKeyFocus", "BHasDescendantKeyFocus", "DeleteAsync"];
+        for (var i = 0; i < methods.length; i++) parts.push(methods[i] + "=" + typeof row[methods[i]]);
+        parts.push("scale=" + host.actualuiscale_x);
+        return parts.join(" ");
+    }
+
+    // Only your hand moves it: the pointer is on the row, or it is being
+    // dragged, or you are typing a number or stepping it with the keys.
+    // Anything else that moves it (the menu redrawing itself) is put back.
+    function touched() {
+        if (typeof row.BHasHoverStyle !== "function") return true;   // cannot tell: believe it
+        return has(row, "BHasHoverStyle") || row.BHasClass("Dragging") || has(row, "BHasDescendantKeyFocus");
+    }
+
+    function step() {
+        if (!valid(slider)) {
+            row = find(host, "DlvChatVolume");
+            slider = find(row, "Slider");
+            entry = find(row, "Value");
+            if (!valid(slider)) return;                // the menu is not built yet
+            slider.min = 0; slider.max = 1; slider.increment = 0.01;
+            put(typeof boot.volume === "number" ? boot.volume : 100);
+            ask();
+            return;
+        }
+        var now = Date.now();
+        var level = answer();
+        if (level !== null) {
+            if (wanted === null) { if (level !== shown) put(level); }   // changed elsewhere, or first heard
+            else if (level === wanted) wanted = null;                    // it has arrived
+        }
+        // A number typed into the box beside the slider.
+        if (valid(entry) && !has(entry, "BHasKeyFocus") && entry.text !== text) {
+            var typed = parseInt(String(entry.text).replace(/[^0-9]/g, ""), 10);
+            text = entry.text;
+            if (!isNaN(typed) && Math.min(100, typed) !== shown && touched()) {
+                put(Math.min(100, typed)); wanted = shown; ask(shown);
+                return;
+            }
+        }
+        var stands = percent(slider.value);
+        if (stands !== shown) {
+            if (touched()) { put(stands); wanted = stands; ask(stands); }
+            else put(shown);
+        } else if (wanted !== null && now - asked > 1000) {
+            ask(wanted);                               // not heard back: say it again
+        } else if (wanted === null && now - asked > 3000 && (has(host, "BHasHoverStyle") || touched())) {
+            // While the menu is in front of you, keep in step: the voices
+            // may not have been up yet, or the loudness was set elsewhere.
+            ask();
+        }
+        if (valid(entry) && !has(entry, "BHasKeyFocus") && entry.text !== shown + "%") { text = shown + "%"; entry.text = text; }
+    }
+
+    function tick() {
+        if (!valid(host)) return;                      // the menu is gone: stop
+        try { step(); } catch (e) { $.Msg("[dlv] " + e); }
+        $.Schedule(0.1, tick);
+    }
+    $.Schedule(0.2, tick);
+})();

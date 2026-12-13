@@ -1,5 +1,6 @@
 """What is done with each chat row the game reports:  uv run python -m unittest discover tests"""
 import io
+import struct
 import threading
 import time
 import unittest
@@ -194,13 +195,13 @@ class TwoSpeakers(unittest.TestCase):
         self.assertEqual(asked, [["haze", "duo", "duo_sal"]])
 
 
-def wav_of(seconds: float, rate: int = PLAY_RATE) -> bytes:
+def wav_of(seconds: float, rate: int = PLAY_RATE, sample: int = 1) -> bytes:
     out = io.BytesIO()
     with wave.open(out, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(rate)
-        w.writeframes(b"\x01\x00" * int(seconds * rate))
+        w.writeframes(struct.pack("<h", sample) * int(seconds * rate))
     return out.getvalue()
 
 
@@ -239,6 +240,16 @@ class Loudspeaker(unittest.TestCase):
         time.sleep(0.4)                                   # the sentence after was slow to make
         speaker.play(wav_of(0.2), gap=0.3)
         self.assertEqual(speaker.written[1][:2], b"\x01\x00")
+
+    def test_the_loudness_can_be_changed_between_one_sound_and_the_next(self):
+        speaker = Written()
+        heard = []
+        for volume in (100, 50, 0):
+            speaker.volume = volume
+            speaker.play(wav_of(0.1, sample=-1000))
+            heard.append(struct.unpack("<h", speaker.written[-1][:2])[0])
+        self.assertEqual(heard, [-1000, -500, 0])
+        self.assertEqual(len(speaker.written[1]), len(speaker.written[0]))   # quieter, not shorter
 
     def test_a_recording_at_another_rate_is_converted(self):
         speaker = Written()

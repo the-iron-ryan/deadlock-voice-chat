@@ -66,7 +66,8 @@ reports and what was done with it:
 
 - `--game-hero` is the voice used when the sender's hero is not known. Without
   it such messages are not spoken.
-- `--volume 0` to `100` sets the loudness.
+- `--volume 0` to `100` sets the loudness. It is the same setting as the slider in
+  the game's settings ([How loud](#how-loud)) and is remembered.
 - `--voices N` sets how many heroes' voices are kept on the graphics card at
   once (default 12, a full match; about 0.8 GiB each). Fewer are kept when
   the card is short of room, whatever this says.
@@ -80,6 +81,48 @@ reports and what was done with it:
 - `uv run dlv-addon status` says what is built and installed, and whether a
   game update has reset `gameinfo.gi`. `uv run dlv-addon remove` takes the
   add-on out.
+
+## How loud
+
+In the game: **Settings → Audio → Volume → Chat Voices (Mod)**, the last of the
+volume sliders. Moving it changes the loudness at once, and when it comes to
+rest a hero says "Voice check" at the new level, so it can be set by ear.
+
+The level is kept by the voice server (`data/addon/volume`), not by the game,
+so it outlasts game updates and a rebuilt add-on. `scripts/install.sh --volume
+60` and `dlv-chat --volume 60` set the same value, and the slider shows it the
+next time the menu is opened (within a few seconds if it is open already).
+
+How it is done:
+
+- The slider is the game's own slider control, added to the settings menu's
+  layout when the add-on is built, in the same way as the chat script is
+  added to the chat panel. It is tied to none of the game's settings.
+- A script in the menu (`dlv_settings.vts`) watches it. A change counts only
+  while the pointer is on the row, it is being dragged, or a number is being
+  typed beside it; anything else that moves it is put back.
+- A change is reported to the local server with an image request, as chat is.
+  The server answers with a picture whose width says what the level now is
+  (16 pixels for 0, 4 more for each step), and the script reads the level off
+  the width of the panel the picture is shown in. That is how the slider
+  learns where the level stands when the menu opens, and that a change has
+  arrived; a change that was not heard back is sent again.
+- If the settings menu is not laid out as expected (a game update), the
+  add-on is built without the slider and says so; chat is spoken as before.
+
+Seen in the game on 2026-12-13 (build 6913, 3840x2160, interface scale 2): the
+row is drawn like the game's own; a click and a drag reach the server; the
+menu opens with the slider at the level the server holds, not the one the
+add-on was built with; and it follows a change made outside the game while
+the menu is open. Two things learned on the way: a panel made fully
+transparent is not laid out at all, so its size reads 0 (the reply picture is
+clear pixels in a panel left faintly opaque); and the game's slider control
+works without a console variable behind it. `$.AsyncWebRequest` is in the
+game's script interface and might make all this simpler; it was not tried.
+
+Not checked: typing a number in the box beside the slider (covered only by
+the script's tests against fake panels), other screen sizes, and whether the
+"Voice check" is at the right level to judge by: I cannot hear it.
 
 ## What it has to do
 
@@ -133,7 +176,8 @@ should a ping ever arrive as ordinary text.
 ## The pieces
 
 1. **The add-on** (`addon/`, built by `addon.py`): `chat.xml` as your game
-   ships it, plus one script. Every tenth of a second the script looks for
+   ships it, plus one script (and the settings menu plus one slider: see
+   [How loud](#how-loud)). Every tenth of a second the script looks for
    rows it has not seen and reports each one to the local server: what kind
    of row it is (typed, ping, the game's own), the sender, the sender's hero
    from the top bar, the channel and the text. What is already in the chat
@@ -162,7 +206,7 @@ should a ping ever arrive as ordinary text.
    and `Write` say otherwise, and then fails at start with "Unable to read
    default keybinding configuration".
 
-Tests: `node --test tests/` runs the script against fake game panels, and
+Tests: `node --test tests/` runs both scripts against fake game panels, and
 `uv run python -m unittest discover tests` covers the listener's decisions,
 the order and spacing of what is played, and which voices are kept on the
 card. The packer's output is byte for byte what the reference mod's packer
@@ -293,7 +337,12 @@ another make of card only `--voices` applies.)
   the game's memory and no network inspection, and add-ons of this kind are
   in wide use, but Valve has not approved them and could change its mind.
 - **One mod per file.** Any other mod that replaces `chat.xml` (a chat
-  restyler, for example) conflicts with this one.
+  restyler, for example) or the settings menu's layout (`popup_settings.xml`)
+  conflicts with this one.
+- **The settings menu is replaced by a copy of itself plus one row.** The copy
+  is taken from your game when the add-on is built, and a game update switches
+  the add-on off until `scripts/install.sh` is run again, so a stale copy
+  should not hide a setting Valve adds. That has not been seen happen yet.
 - **A game update can change the chat layout.** The add-on should record which
   version of the file it was built from and refuse to install over a
   different one.

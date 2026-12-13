@@ -19,6 +19,7 @@ the match, their voices are made ready before anyone has typed.
 
 from __future__ import annotations
 
+import array
 import collections
 import io
 import json
@@ -88,16 +89,31 @@ def samples_of(wav: bytes, rate: int = PLAY_RATE) -> bytes:
     return samples
 
 
+def at_volume(samples: bytes, volume: int) -> bytes:
+    """16-bit `samples` made quieter: `volume` is 0 (silent) to 100 (as they are)."""
+    if volume >= 100:
+        return samples
+    if volume <= 0:
+        return bytes(len(samples))
+    values = array.array("h")
+    values.frombytes(samples)
+    return array.array("h", [int(value * volume / 100) for value in values]).tobytes()
+
+
 class Speaker:
     """The loudspeaker: one `ffplay` kept running, and fed sound as it is made.
 
     A player started for each message took 60-100 ms to make its first
     sound; one that is already running takes about 15 ms. Sound is played in
     the order it is handed over.
+
+    `volume` (0 to 100) can be changed at any time, and what is handed over
+    from then on is played that loud: the sound is scaled here, and the
+    player is left at full.
     """
 
     def __init__(self, volume: int = 100, rate: int = PLAY_RATE):
-        self._volume, self._rate = volume, rate
+        self.volume, self._rate = volume, rate
         self._process: subprocess.Popen | None = None
         self._starting = threading.Lock()
         self._ends = 0.0     # when, on the monotonic clock, all that was handed over will have been played
@@ -111,8 +127,7 @@ class Speaker:
             if not shutil.which("ffplay"):
                 raise RuntimeError("ffplay (part of ffmpeg) is needed to play sound")
             self._process = subprocess.Popen(
-                ["ffplay", "-nodisp", "-autoexit", "-loglevel", "error", "-volume", str(self._volume),
-                 "-f", "s16le", "-ar", str(self._rate),
+                ["ffplay", "-nodisp", "-autoexit", "-loglevel", "error", "-f", "s16le", "-ar", str(self._rate),
                  # Raw sound needs no looking at before it is played.
                  "-probesize", "32", "-analyzeduration", "0", "-fflags", "nobuffer", "-i", "-"],
                 stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -126,7 +141,7 @@ class Speaker:
         sound is handed over, which waits while more than a couple of
         seconds are still to be played.
         """
-        samples = samples_of(wav, self._rate)
+        samples = at_volume(samples_of(wav, self._rate), self.volume)
         self.start()
         now = time.monotonic()
         silent = self._padding + max(0.0, now - self._ends)

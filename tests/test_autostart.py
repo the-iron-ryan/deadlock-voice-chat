@@ -31,11 +31,15 @@ class Decide(unittest.TestCase):
 
 class Service(unittest.TestCase):
     def test_options_reach_the_server_and_the_service(self):
-        options = {"game_hero": "viper", "volume": 80, "voices": None}
-        self.assertEqual(server_command(options)[3:], ["--game-hero", "viper", "--volume", "80"])
+        options = {"game_hero": "viper", "voices": 6}
+        self.assertEqual(server_command(options)[3:], ["--game-hero", "viper", "--voices", "6"])
         unit = unit_text(options)
-        self.assertIn("-m deadlock_voice.autostart run --game-hero viper --volume 80\n", unit)
+        self.assertIn("-m deadlock_voice.autostart run --game-hero viper --voices 6\n", unit)
         self.assertIn("WantedBy=default.target", unit)
+
+    def test_loudness_is_not_the_services_to_pass_on(self):
+        # It is changed from inside the game too, so it lives in one place (addon.volume).
+        self.assertEqual(server_command({"volume": 80})[3:], [])
 
     def test_no_options_is_a_plain_watcher(self):
         self.assertEqual(server_command({})[3:], [])

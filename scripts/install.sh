@@ -19,7 +19,8 @@
 # --game-hero  the voice for a player whose hero is not known (a hero without a
 #              trained voice, mostly); `none`, the default, leaves such
 #              messages unspoken
-# --volume     loudness, 0 to 100
+# --volume     loudness, 0 to 100: the same setting as the slider under Audio in
+#              the game's settings
 # --voices     how many heroes' voices to keep on the video card at once
 # --no-autostart  leave starting `dlv-chat` to you
 #

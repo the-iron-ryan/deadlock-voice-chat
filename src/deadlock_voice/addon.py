@@ -1,4 +1,5 @@
 """The in-game add-on: the game's chat layout with one script added, packed as a VPK.
+The settings menu gets one more slider the same way: how loud the chat is spoken.
 
     uv run dlv-addon build      make it from your own copy of the game
     uv run dlv-addon install    put it in the game's addons folder (asks first)
@@ -42,11 +43,28 @@ ADDON_DIR = DATA_DIR / "addon"
 VPK = ADDON_DIR / "dlv_chat.vpk"
 _RECORD = ADDON_DIR / "installed.json"
 _LAYOUT = "panorama/layout/chat"
+_SETTINGS_LAYOUT = "panorama/layout/popups/popup_settings"
 _SEARCH_PATH = "citadel/addons"
 PORT = 8765
 
 _HOOK = ('<scripts><include src="s2r://panorama/scripts/dlv_boot.vts" />'
          '<include src="s2r://panorama/scripts/dlv_chat.vts" /></scripts>')
+_SETTINGS_HOOK = ('<scripts><include src="s2r://panorama/scripts/dlv_boot.vts" />'
+                  '<include src="s2r://panorama/scripts/dlv_settings.vts" /></scripts>')
+# The slider goes under Audio > Volume, after the game's own last one there
+# (voice chat), and is the game's own kind of slider so that it looks like the
+# rest. It is tied to no console variable: dlv_settings.vts moves it and
+# reports it. The tooltip is the argument of an event, so it has no commas.
+SLIDER_ID = "DlvChatVolume"
+_SLIDER_AFTER = 'id="SoundVoiceVolume"'
+_SLIDER = (
+    '<PopupSettingsSettingsRow onmouseover="UIShowTextTooltipStyled( How loud typed chat is spoken in hero '
+    'voices. Added by the Deadlock Voice Chat mod, SettingsMenuTooltip )" '
+    'onmouseout="UIHideTextTooltip()">'
+    f'<CitadelSettingsSlider class="suboption volumeSlider" id="{SLIDER_ID}" text="Chat Voices (Mod)" '
+    'min="0.0" max="1.0" snap="0.01" percentage="true" textentry="true" />'
+    '</PopupSettingsSettingsRow>'
+)
 
 
 def resource(text: str, kind: str) -> bytes:
@@ -84,15 +102,15 @@ def pack(files: dict[str, bytes], output: Path) -> None:
     output.write_bytes(struct.pack("<III", 0x55AA1234, 1, len(tree)) + bytes(tree) + bytes(data))
 
 
-def game_layout(game_dir: Path) -> str:
-    """The chat layout as your copy of the game has it, decompiled to XML."""
+def game_layout(game_dir: Path, layout: str = _LAYOUT) -> str:
+    """A layout (the chat panel's, unless another is named) as your copy of the game has it, decompiled to XML."""
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run(
             [str(ensure_s2v()), "-i", str(game_dir / "pak01_dir.vpk"), "-o", tmp, "-d",
-             "-f", _LAYOUT + ".vxml_c", "-q"],
+             "-f", layout + ".vxml_c", "-q"],
             check=True, stdout=subprocess.DEVNULL,
         )
-        text = (Path(tmp) / (_LAYOUT + ".xml")).read_text(encoding="utf-8")
+        text = (Path(tmp) / (layout + ".xml")).read_text(encoding="utf-8")
     # The decompiler signs its output with a comment; the layout starts at <root>.
     return text[text.index("<root"):].replace("\r\n", "\n")
 
@@ -107,6 +125,44 @@ def hook_layout(layout: str) -> str:
     hooked = layout.replace("<snippets>", _HOOK + "\n\t<snippets>")
     ElementTree.fromstring(hooked)  # still well formed
     return hooked
+
+
+def hook_settings(layout: str) -> str:
+    """The settings menu's `layout` with the chat-voices slider under Audio > Volume.
+
+    Raises ValueError if the menu is not built the way this expects: the
+    add-on is then made without the slider, and chat is spoken all the same.
+    """
+    row_end = "</PopupSettingsSettingsRow>"
+    if (layout.count(_SLIDER_AFTER) != 1 or layout.count("<snippets>") != 1 or "<scripts" in layout
+            or SLIDER_ID in layout):
+        raise ValueError("the settings menu is not laid out as this add-on expects (a game update?)")
+    after = layout.find(row_end, layout.index(_SLIDER_AFTER))
+    if after < 0:
+        raise ValueError("the settings menu's volume sliders are not in rows any more")
+    after += len(row_end)
+    line_start = layout.rfind("\n", 0, layout.index(_SLIDER_AFTER))
+    indent = re.match(r"[ \t]*", layout[line_start + 1:]).group()[:-1]  # the slider's line, one level out
+    hooked = layout[:after] + "\n" + indent + _SLIDER + layout[after:]
+    hooked = hooked.replace("<snippets>", _SETTINGS_HOOK + "\n\t<snippets>")
+    ElementTree.fromstring(hooked)  # still well formed
+    return hooked
+
+
+def volume() -> int:
+    """How loud the game's chat is spoken, 0 to 100: what the settings slider or `--volume` last said."""
+    try:
+        return max(0, min(100, int((ADDON_DIR / "volume").read_text(encoding="utf-8").strip())))
+    except (OSError, ValueError):
+        return 100
+
+
+def set_volume(value: int) -> int:
+    """Remember `value` (held to 0-100) as the loudness, and return it."""
+    value = max(0, min(100, int(value)))
+    ADDON_DIR.mkdir(parents=True, exist_ok=True)
+    (ADDON_DIR / "volume").write_text(f"{value}\n", encoding="utf-8")
+    return value
 
 
 def token() -> str:
@@ -124,21 +180,34 @@ def game_build(game_dir: Path) -> str:
 
 
 def build(game_dir: Path, port: int = PORT, debug: bool = True) -> Path:
-    """Build data/addon/dlv_chat.vpk from the game's chat layout and addon/."""
+    """Build data/addon/dlv_chat.vpk from the game's chat and settings layouts and addon/."""
     layout = game_layout(game_dir)
-    boot = "var DlvBoot = " + json.dumps({"port": port, "token": token(), "debug": debug}) + ";"
+    # The loudness as it stands now: what the slider shows until the server has answered.
+    boot = "var DlvBoot = " + json.dumps({"port": port, "token": token(), "debug": debug,
+                                          "volume": volume()}) + ";"
     files = {
         _LAYOUT + ".vxml_c": resource(hook_layout(layout), "xml"),
         "panorama/scripts/dlv_boot.vts_c": resource(boot, "vts"),
     }
-    for script in sorted((_SOURCE / "panorama" / "scripts").glob("*.vts")):
-        files[f"panorama/scripts/{script.stem}.vts_c"] = resource(script.read_text(encoding="utf-8"), "vts")
+    scripts = {script.stem: script.read_text(encoding="utf-8")
+               for script in sorted((_SOURCE / "panorama" / "scripts").glob("*.vts"))}
+    try:
+        files[_SETTINGS_LAYOUT + ".vxml_c"] = resource(hook_settings(game_layout(game_dir, _SETTINGS_LAYOUT)), "xml")
+        slider = ""
+    except (ValueError, OSError, subprocess.CalledProcessError) as problem:
+        slider = str(problem)
+        del scripts["dlv_settings"]
+    for name, text in scripts.items():
+        files[f"panorama/scripts/{name}.vts_c"] = resource(text, "vts")
     pack(files, VPK)
     (ADDON_DIR / "build.json").write_text(json.dumps({
         "game_build": game_build(game_dir),
         "layout_sha256": hashlib.sha256(layout.encode()).hexdigest(),
-        "port": port, "debug": debug, "files": sorted(files),
+        "port": port, "debug": debug, "volume_slider": not slider, "files": sorted(files),
     }, indent=1) + "\n", encoding="utf-8")
+    if slider:
+        print(f"Built without the volume slider in the game's settings: {slider}.\n"
+              f"Chat is spoken as before; set the loudness with `scripts/install.sh --volume N`.")
     return VPK
 
 
@@ -284,7 +353,8 @@ def status(game_dir: Path) -> None:
         info = json.loads(built.read_text(encoding="utf-8"))
         stale = "" if info["game_build"] == current else "  <- the game has updated since: build again"
         print(f"Built: {VPK} for game build {info['game_build']}, port {info['port']}"
-              f"{', debug' if info['debug'] else ''}{stale}")
+              f"{', debug' if info['debug'] else ''}"
+              f"{', with the volume slider' if info.get('volume_slider') else ', no volume slider'}{stale}")
     else:
         print("Built: no")
     record = _record()
@@ -299,7 +369,8 @@ _WARNING = """\
 This puts an unofficial interface add-on into your copy of Deadlock:
 
   - one VPK in game/citadel/addons, replacing the chat panel's layout with the
-    same layout plus a script that reports chat messages to this machine only
+    same layout plus a script that reports chat messages to this machine only,
+    and the settings menu's layout with the same plus one volume slider
   - five lines in game/citadel/gameinfo.gi so the game looks in that folder
     (the original file is kept in data/addon/)
 

@@ -87,6 +87,15 @@ game is spoken in the voice of the hero whose player typed it. Run the same
 script again after a Deadlock update or after getting new voices. Details,
 and how to take it out again: [docs/in-game.md](docs/in-game.md).
 
+### Settings
+
+The mod's setting is in the game's own settings menu, with the volume
+sliders: **Settings → Audio → Volume → Chat Voices (Mod)**. It sets how loud
+the hero voices are. A hero says "Voice check" when you let go of the slider,
+so you can set it by ear, and the level is remembered.
+
+![The "Chat Voices (Mod)" slider under Volume in Deadlock's audio settings](docs/images/volume-setting.png)
+
 ## Voice models
 
 The trained voices are published at

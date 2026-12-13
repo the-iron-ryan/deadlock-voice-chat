@@ -1,0 +1,86 @@
+"""The add-on's build steps that need no game:  uv run python -m unittest discover tests"""
+import struct
+import tempfile
+import unittest
+import zlib
+from pathlib import Path
+from unittest import mock
+from xml.etree import ElementTree
+
+from deadlock_voice import addon
+
+# The settings menu, cut down to what the slider is hung on.
+MENU = """<root>
+	<styles>
+		<include src="s2r://panorama/styles/popups/popup_settings.vcss" />
+	</styles>
+	<snippets>
+		<snippet name="SettingsSectionNavigationButton"><Panel /></snippet>
+	</snippets>
+	<PopupSettings>
+		<PopupSettingsSettingsSubsection id="citadel_settings_volume">
+			<PopupSettingsSettingsRow onmouseover="UIShowTextTooltipStyled( #music, SettingsMenuTooltip )">
+				<CitadelSettingsSlider id="SoundMusicVolume" convar="snd_musicvolume" />
+			</PopupSettingsSettingsRow>
+			<PopupSettingsSettingsRow onmouseover="UIShowTextTooltipStyled( #voice, SettingsMenuTooltip )">
+				<CitadelSettingsSlider id="SoundVoiceVolume" convar="snd_voipvolume" />
+			</PopupSettingsSettingsRow>
+		</PopupSettingsSettingsSubsection>
+		<PopupSettingsSettingsSubsection id="citadel_settings_audio_output" />
+	</PopupSettings>
+</root>"""
+
+
+class SettingsMenu(unittest.TestCase):
+    def test_the_slider_is_the_last_row_of_the_volume_group_and_nothing_else_changes(self):
+        hooked = addon.hook_settings(MENU)
+        rows = ElementTree.fromstring(hooked).find(".//*[@id='citadel_settings_volume']")
+        self.assertEqual([row[0].get("id") for row in rows], ["SoundMusicVolume", "SoundVoiceVolume", addon.SLIDER_ID])
+        ours = rows[-1][0]
+        self.assertEqual(ours.tag, "CitadelSettingsSlider")
+        self.assertIsNone(ours.get("convar"))            # none of the game's settings is tied to it
+        self.assertIn("dlv_settings.vts", hooked)
+        # Taking out what was added gives the game's own layout back.
+        plain = hooked.replace(addon._SETTINGS_HOOK + "\n\t", "").replace("\n\t\t\t" + addon._SLIDER, "")
+        self.assertEqual(plain, MENU)
+
+    def test_the_tooltip_is_one_argument_of_its_event(self):
+        tooltip = addon._SLIDER.split("UIShowTextTooltipStyled(")[1].split(", SettingsMenuTooltip")[0]
+        self.assertNotRegex(tooltip, r"[,()'\"]")
+
+    def test_a_menu_that_has_changed_is_refused(self):
+        for changed in (MENU.replace('id="SoundVoiceVolume"', 'id="VoipVolume"'),
+                        MENU.replace("<snippets>", "<scripts />\n\t<snippets>"),
+                        addon.hook_settings(MENU)):
+            with self.assertRaises(ValueError):
+                addon.hook_settings(changed)
+
+
+class Loudness(unittest.TestCase):
+    def test_it_is_remembered_and_held_between_0_and_100(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(addon, "ADDON_DIR", Path(tmp)):
+            self.assertEqual(addon.volume(), 100)        # never set: full
+            self.assertEqual(addon.set_volume(60), 60)
+            self.assertEqual(addon.volume(), 60)
+            self.assertEqual(addon.set_volume(250), 100)
+            self.assertEqual(addon.set_volume(-5), 0)
+            self.assertEqual(addon.volume(), 0)
+            (Path(tmp) / "volume").write_text("loud")
+            self.assertEqual(addon.volume(), 100)        # unreadable: full
+
+
+class Answer(unittest.TestCase):
+    def test_the_picture_sent_back_is_as_wide_as_the_loudness_says(self):
+        # dlv_settings.vts reads it back as (width - 16) / 4; tests/addon_settings.test.js has the other end.
+        from deadlock_voice import server
+
+        self.assertEqual([server.volume_width(v) for v in (0, 1, 40, 100)], [16, 20, 176, 416])
+        picture = server._png(server.volume_width(40), 4)
+        self.assertEqual(picture[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(struct.unpack(">II", picture[16:24]), (176, 4))
+        rows = zlib.decompress(picture[picture.index(b"IDAT") + 4:picture.index(b"IEND") - 8])
+        self.assertEqual(rows, (b"\0" + bytes(4 * 176)) * 4)      # every pixel clear: nothing of it shows
+
+
+if __name__ == "__main__":
+    unittest.main()

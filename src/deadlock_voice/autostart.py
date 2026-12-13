@@ -33,7 +33,7 @@ import sys
 import time
 from pathlib import Path
 
-from .addon import ADDON_DIR, PORT, game_is_running
+from .addon import ADDON_DIR, PORT, game_is_running, set_volume, volume
 from .paths import DATA_DIR, PROJECT_ROOT
 
 UNIT = "deadlock-voice.service"
@@ -88,8 +88,6 @@ def server_command(options: dict) -> list[str]:
     command = [sys.executable, "-m", "deadlock_voice.server"]
     if options.get("game_hero"):
         command += ["--game-hero", options["game_hero"]]
-    if options.get("volume") is not None:
-        command += ["--volume", str(options["volume"])]
     if options.get("voices") is not None:
         command += ["--voices", str(options["voices"])]
     return command
@@ -196,6 +194,11 @@ def install(options: dict) -> None:
     chosen = {**_saved(), **{k: v for k, v in options.items() if v is not None}}
     if chosen.get("game_hero") == "none":  # back to: a player whose hero is not known is not spoken
         del chosen["game_hero"]
+    # The loudness is not the service's to hold: the slider in the game's
+    # settings changes it too, so it is kept in one place (addon.volume).
+    earlier = chosen.pop("volume", None)  # chosen before this was so
+    if earlier is not None and not (ADDON_DIR / "volume").is_file():
+        set_volume(earlier)
     ADDON_DIR.mkdir(parents=True, exist_ok=True)
     _SETTINGS.write_text(json.dumps(chosen, indent=1) + "\n", encoding="utf-8")
     _UNIT_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -229,7 +232,7 @@ def status() -> None:
         print(f"Starting with the game: {'on' if active == 'active' else 'OFF (' + active + ')'}"
               f"{'' if enabled == 'enabled' else ', not started at login (' + enabled + ')'}"
               f"; voice for an unknown hero: {options.get('game_hero') or 'none'}"
-              f", volume {options.get('volume', 100)}")
+              f", volume {volume()}")
     print(f"Deadlock: {'running' if game_is_running() else 'not running'}")
     print(f"Voice server: {'answering on port ' + str(PORT) if port_in_use() else 'not running'}")
     if training_is_running():
@@ -244,10 +247,14 @@ def main() -> None:
     parser.add_argument("--game-hero", choices=[*HEROES, "none"], metavar="CODENAME",
                         help="the voice for a player whose hero is not known, or `none` for "
                              "not speaking such messages (the default)")
-    parser.add_argument("--volume", type=int, help="loudness, 0 to 100 (default 100)")
+    parser.add_argument("--volume", type=int,
+                        help="loudness, 0 to 100: the same setting as the slider under Audio in the "
+                             "game's settings (default: as last set, or 100)")
     parser.add_argument("--voices", type=int, help="how many heroes' voices to keep on the video card")
     args = parser.parse_args()
-    options = {"game_hero": args.game_hero, "volume": args.volume, "voices": args.voices}
+    options = {"game_hero": args.game_hero, "voices": args.voices}
+    if args.volume is not None and args.action in ("install", "run"):
+        set_volume(args.volume)
     if args.action == "install":
         install(options)
     elif args.action == "remove":
