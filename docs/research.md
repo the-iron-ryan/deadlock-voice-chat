@@ -782,6 +782,32 @@ deaths" as "hero deaths", whether the number is typed as a digit or a word.
   `data/tmp/chat/clips.py` (the real messages, before and after) and
   `numbers_check.py`.
 
+### Every voice on the same real lines (2026-12-13)
+
+Until now each real message had been spoken only by the hero that typed it,
+so 21 of the 45 voices had never said one. All 45 were given the same 91
+messages (every distinct one from the matches), one take each, through the
+path the chat server uses, and the takes were transcribed.
+
+- **Nothing failed:** 4,095 of 4,095 were spoken. 171 were the hero's own
+  recording ("brb", "gg") and were not scored.
+- **Most voices are one pack.** Leaving out laughs and one-word messages, the
+  recogniser gets 22% to 27% of words wrong for the middle half of the
+  voices (median 24%), which is what it does with the heroes' real two- and
+  three-word recordings (23%). It cannot rank voices inside that pack.
+- **Four stand out:** Drifter 40%, Seven 36%, Violet 35%, Bebop 35%. Drifter's
+  takes lose whole words ("good game, well played" heard as "good ten, well
+  paid"); Seven's run half again as long as the usual voice's for the same
+  words. Graves (14%) and Nurse Harrow (16%) are the clearest.
+- **Laughs are weak nearly everywhere.** "lol", "lmao" and "haha" become
+  "ha ha ha", which only The Doorman and Baba have a recording for. Of 164
+  synthesised laughs the recogniser heard a laugh in 62, and in none of them
+  for 22 of the 43 voices; in Victor's half-second ones it hears nothing.
+
+None of this was listened to. The takes, with what the recogniser heard
+beside each, are made into pages by `data/tmp/chat/all_heroes.py` and
+`all_pages.py` (`data/samples/chat_all/index.html`).
+
 ## 13. Open questions
 
 - **In-game chat** has been through whole matches, other players'
@@ -790,6 +816,10 @@ deaths" as "hero deaths", whether the number is typed as a digit or a word.
 - **Short lines.** Most chat is two or three words, and those are the
   lines the model says least clearly (section 12). Nothing tried so far
   helps, and the measurement is too weak to say how bad it is.
+- **Laughs.** "lol" is among the commonest things typed, and a synthesised
+  "ha ha ha" is not heard as a laugh in half the voices (section 12). A
+  recorded laugh per hero, as The Doorman and Baba have, is the likely fix;
+  which heroes have a usable one in their files has not been looked at.
 - **The audition's shout.** It scores "!!" candidates in a way that lets
   the "!" clips win again (section 11); every hero so far was corrected by
   hand.
