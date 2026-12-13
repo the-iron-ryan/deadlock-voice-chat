@@ -46,6 +46,7 @@ was set up in the mod because of it.
 | Solomon | `chessmaster` | [chessmaster.md](chessmaster.md) |
 | Nurse Harrow | `nurse` | [nurse.md](nurse.md) |
 | Violet | `artist` | [artist.md](artist.md) |
+| Baba | `baba` | [baba.md](baba.md) |
 
 ## Where the information comes from
 

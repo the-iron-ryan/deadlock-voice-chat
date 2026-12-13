@@ -674,6 +674,22 @@ HEROES: dict[str, dict] = {
         # is 18.0.
         "speed": 0.93,
     },
+    "baba": {
+        "name": "Baba",
+        # -0.13: "OK, so the government isn't completely useless after all."
+        # A cranky New Yorker's grudging praise. Chosen from the wiki's
+        # description, and the audition's first choice as well.
+        "default_reference": "baba_ally_haze_interrupt_with_finesse_01",
+        # +1.08: "I didn't think the Savior of Spanish Harlem would be such a
+        # coward!" Scolding. The wiki pick and the audition's first choice.
+        "forceful_reference": "baba_enemy_tengu_flies_away_02",
+        # +2.06: "This isn't your jurisdiction Holliday" and "Help me kill
+        # this crazy sonofabitch!" Likewise both.
+        "shouted_reference": ["baba_enemy_astro_lassoed_02", "baba_enemy_shiv_unkillable_01"],
+        "sentence_pause": 0.20,
+        # "<fun loving cackle>": the wiki calls her "a cackling force".
+        "laugh": "baba_use_power2_10",
+    },
 }
 
 
