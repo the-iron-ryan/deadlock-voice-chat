@@ -36,6 +36,13 @@ Keyed by codename, the name the game files use (`sounds/vo/<codename>/`).
                          ("hahaha", "lol"); without one, laughs are synthesised
     effect_clips         pieces of clip ids that mark lines recorded with an
                          effect on the voice (an echo); never used as references
+    game_name            the hero's name in the game, where `name` says more
+                         than that (Sinclair is two people, so the chat page
+                         lists "Sinclair (Henry)" and "Sinclair (Savannah)")
+    other_speakers       codenames of the hero's other voices. In the game each
+                         chat message from the hero is spoken whole by one of
+                         them or by this one, picked at random; the chat page
+                         lists each by itself.
 
 Reference clips are chosen by measured arousal (data/dataset/<hero>/labels.json;
 `dlv-eval --audition` tries the candidates) and then checked with `dlv-eval`.
@@ -513,7 +520,60 @@ HEROES: dict[str, dict] = {
         "shouted_reference": ["punkgoat_enemy_astro_lassoed_02", "punkgoat_enemy_astro_lassoed_03"],
         "sentence_pause": 0.22,
     },
+    "bookworm": {
+        "name": "Paige",
+        # -0.28: "It's not easy to land, but man is it satisfying when I do."
+        # Bright and pleased with herself. Chosen from the wiki's description:
+        # the audition's first choice measured as well, but is a worried line
+        # ("He's going to be back and he'll be looking for retribution.").
+        "default_reference": "bookworm_upgrade_power3_04",
+        # +1.29: "You just got knocked out by Arthur Pendragon!" joined to her
+        # "Butterscotch!" line. Delighted, the heroine of her own story.
+        "forceful_reference": ["bookworm_melee_kill_04", "bookworm_hunt_03"],
+        # +2.06: "I call on the lady of the lake! Fight for Avalon! I'll save
+        # the day!"
+        "shouted_reference": ["bookworm_use_power3_01", "bookworm_use_power4_10", "bookworm_use_power4_08"],
+        "sentence_pause": 0.25,
+    },
+    "frank": {
+        "name": "Victor",
+        # -0.28: "I'm the last one standing... no surprise there." Weary and
+        # dry. Chosen from the wiki's description; the audition's first
+        # choice ran quicker than he does.
+        "default_reference": "frank_last_one_standing_02",
+        # +1.39: "Don't you get it, I can't die!" and "I can control the
+        # pain..." Pain turned outward, not cheer.
+        "forceful_reference": ["frank_killstreak_high_01", "frank_use_power3_05"],
+        # +1.62: "I can control the pain..." and "Get this mole off me!" The
+        # audition used the "!" clips again, which left "!!" no louder.
+        "shouted_reference": ["frank_use_power3_05", "frank_enemy_krill_grabbed_03"],
+        "sentence_pause": 0.37,
+    },
+    "fencer": {
+        "name": "Apollo",
+        # -0.32: "I'm not some drunk pit fighter, Bebop, I'm a real talent."
+        # Poised and haughty. Chosen from the wiki's description, and the
+        # audition's first choice as well.
+        "default_reference": "fencer_kill_bebop_03",
+        # +1.18: "Face me if you dare!" and "Die with some dignity!" A
+        # duellist's flourish: proud, not angry. The audition's first choice
+        # was a warning about another hero ("Keep your distance from Yamato!").
+        "forceful_reference": ["fencer_use_colossus_03", "fencer_near_miss_03"],
+        # +1.50: "Release me at once!" and "Quit hiding, come out and face
+        # me!" The audition used the "!" clips again, which left "!!" quieter
+        # than "!".
+        "shouted_reference": ["fencer_enemy_astro_lassoed_01", "fencer_hunt_02"],
+        "sentence_pause": 0.33,
+        # Plain chat came out at 14.3 letters a second, a shade under the
+        # slower quarter of his own lines (14.4).
+        "speed": 1.04,
+    },
 }
+
+
+def speakers(hero: str) -> list[str]:
+    """The voices a hero's chat messages may be spoken in: the hero's own, then its `other_speakers`."""
+    return [hero, *HEROES.get(hero, {}).get("other_speakers", [])]
 
 
 def speed(hero: str) -> float:

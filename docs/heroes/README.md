@@ -37,6 +37,8 @@ was set up in the mod because of it.
 | Warden | `warden` | [warden.md](warden.md) |
 | Mo & Krill | `krill` | [krill.md](krill.md) |
 | Billy | `punkgoat` | [punkgoat.md](punkgoat.md) |
+| Paige | `bookworm` | [bookworm.md](bookworm.md) |
+| Victor | `frank` | [frank.md](frank.md) |
 
 ## Where the information comes from
 
