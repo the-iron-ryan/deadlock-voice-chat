@@ -709,11 +709,87 @@ Reading it:
 - None of the thirty has been listened to one by one. Some were heard in
   matches on 2026-12-12.
 
-## 12. Open questions
+## 12. Chat as it is typed (2026-12-12)
+
+The first whole matches with the mod on gave 115 real chat messages
+(text only, kept on the author's machine, not in this repository) and one
+complaint by ear: numbers sounded like the wrong word, and slurred, in
+every voice. The messages are not like the test sentences. The typical one
+is two words long, and most of the words are slang.
+
+What that showed, and what was changed in `text.py`:
+
+- **The spell fixer did more harm than good.** On those messages it made
+  15 wrong words against 6 real repairs: "ulting" became "quilting", "sus"
+  became "sums", "theres" became "threes". It now leaves a short unknown
+  word alone unless it is one letter-swap from a very common word, knows
+  chat slang and contractions typed without their apostrophe, and gives
+  slang a pronunciation so that it is not spelled out letter by letter.
+- **Numbers were never counted.** The check that throws out a take for
+  being too long counts letters, and a digit is not one: "679" was allowed
+  half a second and cut off at one. Digits are now spelled out as a player
+  would say them before anything else sees the text ("4 mid" four mid,
+  "3.5k" three point five k, "lvl 12" level twelve, "1 2 3" one, two,
+  three). Before, a letter glued to a number went through the shorthand
+  table: "3k" was said "three okay".
+- **Commas.** Chat is typed without them and said without them it runs
+  together. They are added only where a speaker nearly always pauses: after
+  a greeting, around a set phrase ("good game, well played"), before "but"
+  and "because", before a name the line is addressed to, between call-outs
+  ("two top, one mid"). The word lists are closed on purpose.
+- A message with no words in it ("?") is not sent to the engine, which
+  refused it, and the game's `*****` is dropped.
+
+### Numbers, measured
+
+Six voices said 21 number lines twice each, with the old text handling and
+the new, and the recogniser of `dlv-eval` transcribed every take
+(`data/tmp/chat/numbers_check.py`). A take counts as right when the
+number's words are in the transcript, "for" counting as "four" and "to" as
+"two". Over all lines the number was heard in 69% of 252 takes before and
+79% after.
+
+| Typed | Before | After |
+|---|---|---|
+| 679 | 2 of 12 | 10 of 12 |
+| 3.5k souls | 0 of 12 | 12 of 12 |
+| lvl 12 | 7 of 12 | 11 of 12 |
+| 1 2 3 | 8 of 12 | 10 of 12 |
+| 4 mid | 9 of 12 | 10 of 12 |
+| 3 green | 4 of 12 | 5 of 12 |
+| 4 on green | 6 of 12 | 6 of 12 |
+| ult in 30 | 7 of 12 | 7 of 12 |
+| need 2 more | 3 of 12 | 3 of 12 |
+| i have 9 kills 0 deaths | 5 of 12 | 5 of 12 |
+
+What the text change could fix, it fixed. What is left is short lines:
+"three green" is heard as "sweet green", "thirty" as "dirty", "zero
+deaths" as "hero deaths", whether the number is typed as a digit or a word.
+
+### Short lines: tried, and not settled
+
+- **It is not the trimming.** Takes as the engine returns them and as they
+  are trimmed of silence are heard the same (90 pairs, three voices).
+- **No setting helped beyond noise.** On 16 short lines in four voices,
+  three takes each: the number was heard in 66% of takes as now, 66% at
+  temperature 0.7, 70% with top_k 5, 67% slowed by a tenth, and 70% when
+  three takes were made and one no quicker than the hero's own short lines
+  was kept. Nothing was changed.
+- **The recogniser is a poor judge here.** Given 240 of the heroes' real
+  recordings of two or three words, it gets the whole line right for 60%.
+  So how much worse a synthesised short line is than a real one is not
+  known from this, and it needs ears. Clips for that are made by
+  `data/tmp/chat/clips.py` (the real messages, before and after) and
+  `numbers_check.py`.
+
+## 13. Open questions
 
 - **In-game chat** has been through whole matches, other players'
   messages included ([in-game.md](in-game.md)). How much a capped frame
   rate speeds the speech up has not been measured.
+- **Short lines.** Most chat is two or three words, and those are the
+  lines the model says least clearly (section 12). Nothing tried so far
+  helps, and the measurement is too weak to say how bad it is.
 - **The audition's shout.** It scores "!!" candidates in a way that lets
   the "!" clips win again (section 11); every hero so far was corrected by
   hand.

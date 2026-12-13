@@ -13,10 +13,27 @@ in [docs/research.md](research.md).
 
 ## How a message becomes audio
 
-1. Chat shorthand is expanded ("gg" → "good game") and spelling is corrected
-   by a checker that knows the game's vocabulary: the hero's own words
-   ("crumbun" → "crumbum") plus every hero name, item name and term the cast
-   shares. Stretched words are cut back ("noooo" → "no").
+1. The message is turned into the words to say (`text.py`), with rules
+   checked against chat typed in real matches, which is short, unpunctuated
+   and full of slang:
+   - Emoticons and the game's `*****` censoring are dropped; a message with
+     no words left ("?") is not spoken.
+   - Chat shorthand is said in full ("gg" → "good game", "theres" →
+     "there's", "dc" → "disconnect").
+   - Spelling is corrected by a checker that knows the game's vocabulary: the
+     hero's own words ("crumbun" → "crumbum") plus every hero name, item name
+     and term the cast shares. It only touches long words and swapped letters
+     in very common ones ("teh"). A short unknown word is left as typed: in
+     real chat it is slang or a name far more often than a typo, and
+     "correcting" it put a different word in the speaker's mouth ("sus" →
+     "sums", "ulting" → "quilting").
+   - Digits become number words ("4 mid" → "four mid", "20k" → "twenty k",
+     "1v3" → "one v three").
+   - Commas go in where a speaker would pause and the typist put nothing:
+     after a greeting, around set phrases ("good game, well played"), before
+     "but" and "because", before a name or "man" at the end, between
+     call-outs ("two top, one mid").
+   - Stretched words are cut back ("noooo" → "no").
 2. If the result is a line the hero already says in the game, the original
    recording is played.
 3. Otherwise a GPT-SoVITS model fine-tuned on the hero's voice lines
@@ -163,7 +180,7 @@ toward the repository's storage.
 |---|---|
 | `src/deadlock_voice/extract.py` | Game files → `data/dataset/<hero>/` (wavs, `manifest.jsonl`, `lexicon.json`) |
 | `src/deadlock_voice/gsv.py`, `scripts/gsv_api.py` | Drives GPT-SoVITS: dataset prep, training, and its HTTP server with our additions (several voices held on the card at once, several takes of a sentence in one request) |
-| `src/deadlock_voice/text.py` | Shorthand table and game-aware spell checker |
+| `src/deadlock_voice/text.py` | Chat as typed → the words to say: shorthand, game-aware spell checker, numbers, commas |
 | `src/deadlock_voice/prosody.py`, `scripts/gsv_prosody.py` | Measures how each clip is delivered and relabels its transcript to match |
 | `src/deadlock_voice/heroes.py` | The hero list: display name, reference clips, sentence pause, and per-hero extras (a recorded laugh, comma retries, speed, training on the slower lines only, joining over an echo, clips never to imitate) |
 | `src/deadlock_voice/voice.py` | The replay / sentence-split / reference-pick / synthesise pipeline |

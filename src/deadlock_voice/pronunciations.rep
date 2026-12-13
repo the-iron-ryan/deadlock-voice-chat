@@ -396,3 +396,16 @@ UNSELECTED AH2 N S AH0 L EH1 K T IH0 D
 WEAPONIZE W EH1 P AH0 N AY2 Z
 WEREOTTER W EH1 R AA2 T ER0
 WREATHE R IY1 DH
+
+# Chat slang (none of it is in any hero's lines). Without these the front end
+# spells the word out ("bee are ee aitch") or guesses badly.
+SADGE S AE1 JH
+BREH B R EH1
+BRUH B R AH1
+POGGERS P AA1 G ER0 Z
+COPIUM K OW1 P IY0 AH0 M
+REKT R EH1 K T
+YEET Y IY1 T
+GOATED G OW1 T IH0 D
+ULTED AH1 L T IH0 D
+TRYNA T R AY1 N AH0

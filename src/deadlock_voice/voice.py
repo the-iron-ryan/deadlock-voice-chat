@@ -35,7 +35,7 @@ from .dataset import (
     dataset_dir, load_cast_counts, load_game_terms, load_manifest, load_sounds, speakable,
 )
 from .heroes import HEROES
-from .text import ChatNormalizer, split_laughs
+from .text import ChatNormalizer, spell_numbers, split_laughs
 
 _WORD = re.compile(r"[a-z]+(?:'[a-z]+)*")
 
@@ -519,7 +519,8 @@ class HeroVoice:
         stop after a word or two), and of 1,080 stored takes the upper limit
         marks two, both with over a second of noise in front of the words.
         """
-        letters = sum(c.isalpha() for c in sentence)
+        # Digits counted as the words they are said as: "679" is not nothing.
+        letters = sum(c.isalpha() for c in spell_numbers(sentence))
         usual = letters * self._letter_seconds + 0.3 * sentence.count(",")
         return 0.35 * usual, 0.5 + 1.6 * usual
 
