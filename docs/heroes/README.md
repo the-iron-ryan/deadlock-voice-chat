@@ -39,6 +39,7 @@ was set up in the mod because of it.
 | Billy | `punkgoat` | [punkgoat.md](punkgoat.md) |
 | Paige | `bookworm` | [bookworm.md](bookworm.md) |
 | Victor | `frank` | [frank.md](frank.md) |
+| Apollo | `fencer` | [fencer.md](fencer.md) |
 
 ## Where the information comes from
 

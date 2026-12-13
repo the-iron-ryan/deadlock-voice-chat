@@ -568,6 +568,21 @@ HEROES: dict[str, dict] = {
         # slower quarter of his own lines (14.4).
         "speed": 1.04,
     },
+    "unicorn": {
+        "name": "Celeste",
+        # -0.62: "She was a cutie. Evil. But great hair." Warm showbiz
+        # patter, and a compliment even for an enemy. Chosen from the wiki's
+        # description, and the audition's first choice as well.
+        "default_reference": "unicorn_kill_ghost_01",
+        # +1.21: "Oh you had this whole gothic masquerade thing goin-"
+        # Delighted, not angry.
+        "forceful_reference": "unicorn_match_start_unicorn_vampirebat_convo01_03",
+        # +2.23: "Conjuring light! Prismatic knives! Shine bright!" Showtime:
+        # the cries of her act. The audition's first choice was two call-outs
+        # about other heroes ("Get back here Sheriff!").
+        "shouted_reference": ["unicorn_use_power4_17", "unicorn_use_power4_13", "unicorn_use_power4_28"],
+        "sentence_pause": 0.34,
+    },
 }
 
 
