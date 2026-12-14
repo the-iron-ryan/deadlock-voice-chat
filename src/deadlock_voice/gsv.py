@@ -22,7 +22,7 @@ import httpx
 import yaml
 
 from .dataset import dataset_dir, is_holdout, load_manifest
-from .heroes import HEROES
+from .heroes import HEROES, gpt_share
 from .paths import MODELS_DIR, PROJECT_ROOT, TOOLS_DIR
 
 GSV_DIR = TOOLS_DIR / "GPT-SoVITS"
@@ -43,6 +43,8 @@ _S2D = f"{_PRETRAINED}/v2Pro/s2Dv2ProPlus.pth"
 _S1 = f"{_PRETRAINED}/s1v3.ckpt"
 _S2_CONFIG = f"GPT_SoVITS/configs/s2{VERSION}.json"
 _S1_CONFIG = "GPT_SoVITS/configs/s1longer-v2.yaml"
+# The prosody half as the trainer left it; gpt.ckpt is made from it (blend_gpt).
+_GPT_TRAINED = "gpt-trained.ckpt"
 
 
 # The card that trains also draws the desktop. Two guards keep a job from
@@ -342,10 +344,44 @@ def train(hero: str, sovits_epochs: int = 8, gpt_epochs: int = 15, batch_size: i
         shutil.copy2(sovits, out / "sovits.pth")
         _discard_checkpoints(hero, "s2")
     gpt = _train_gpt_fitting(hero, gpt_epochs, gpt_batch_size)
-    shutil.copy2(gpt, out / "gpt.ckpt")
+    shutil.copy2(gpt, out / _GPT_TRAINED)
     _discard_checkpoints(hero, "s1")
+    blend_gpt(hero)
     print(f"-> {out}")
     return out
+
+
+def blend_gpt(hero: str, models_dir: Path = MODELS_DIR) -> Path:
+    """Make models/<hero>/gpt.ckpt, the prosody half that is used, from the trained one.
+
+    The trained weights are kept beside it as gpt-trained.ckpt. With the
+    hero's `gpt_share` (heroes.py) below 1, gpt.ckpt is the base model moved
+    that share of the way to them (scripts/gsv_blend.py); otherwise a copy.
+    A hero whose gpt.ckpt is all there is (trained before this, or
+    downloaded) has that taken as the trained weights.
+    """
+    out = models_dir / hero
+    trained, used = out / _GPT_TRAINED, out / "gpt.ckpt"
+    share = gpt_share(hero)
+    source = trained if trained.is_file() else used
+    if not source.is_file():
+        raise SystemExit(f"{hero} has no trained prosody half yet - run dlv-train")
+    if share == 1:
+        if source is trained:
+            shutil.copy2(trained, used)
+        return used
+    if not GSV_PYTHON.is_file():
+        raise SystemExit("GPT-SoVITS is not installed - run scripts/setup_gptsovits.sh")
+    making = used.with_suffix(".making")  # so a stop half-way leaves no broken gpt.ckpt
+    blending = subprocess.run([str(GSV_PYTHON), "-s", str(PROJECT_ROOT / "scripts" / "gsv_blend.py"),
+                               str(GSV_DIR / _S1), str(source), str(share), str(making)], env=gsv_env())
+    if blending.returncode:  # the script has said why, e.g. the weights are a blend already
+        making.unlink(missing_ok=True)
+        raise SystemExit(blending.returncode)
+    if source is used:
+        used.rename(trained)
+    making.replace(used)
+    return used
 
 
 def _train_gpt_fitting(hero: str, epochs: int, batch_size: int) -> Path:
@@ -406,6 +442,12 @@ class GsvServer:
         install_pronunciations()
         if gpt is None or sovits is None:
             gpt, sovits, _ = self.weights(hero)
+        for path in (gpt, sovits):
+            # The engine runs in its own folder and quietly loads the base model
+            # in place of a file it cannot find there, so a path relative to
+            # anywhere else would be spoken with the wrong weights.
+            if not (GSV_DIR / path).is_file():
+                raise FileNotFoundError(f"no weights at {path} (give an absolute path)")
         config = PROJECT_ROOT / "data" / f"gsv_infer_{self._port}.yaml"  # per port: two servers can coexist
         config.parent.mkdir(exist_ok=True)
         config.write_text(yaml.safe_dump({"custom": {
@@ -563,7 +605,13 @@ def main() -> None:
                         help="clips per step for the GPT half, which needs far less memory")
     parser.add_argument("--gpt-only", action="store_true",
                         help="relabel and retrain only the GPT half (prosody); keeps the SoVITS half")
+    parser.add_argument("--blend", action="store_true",
+                        help="train nothing: remake the prosody half from the trained one at the "
+                             "hero's `gpt_share` in heroes.py (seconds, no card needed)")
     args = parser.parse_args()
+    if args.blend:
+        print(f"-> {blend_gpt(args.hero)} ({gpt_share(args.hero):g} of the trained weights)")
+        return
     gpt_epochs = args.gpt_epochs or HEROES.get(args.hero, {}).get("gpt_epochs", 15)
     train(args.hero, args.sovits_epochs, gpt_epochs, args.batch_size,
           args.gpt_batch_size, args.gpt_only)

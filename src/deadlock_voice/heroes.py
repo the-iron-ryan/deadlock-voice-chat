@@ -25,6 +25,13 @@ Keyed by codename, the name the game files use (`sounds/vo/<codename>/`).
                          then keeps to its likeliest reading of the text.
     gpt_epochs           how long the prosody half is trained (`dlv-train`;
                          default 15). More for a hero it fits poorly.
+    gpt_share            how much of that training is kept, 0 to 1 (default 1,
+                         all of it): the prosody half in models/<hero>/ is the
+                         base model moved this share of the way to the trained
+                         one. Lower for a voice that loses words on short chat
+                         lines; too low and it stops delivering lines the
+                         hero's way (`dlv-train --blend` remakes it, no card
+                         needed; docs/research.md, section 12).
     train_slowest        the share of the hero's lines, slowest first, that the
                          prosody half is trained on (`dlv-train`; default all).
                          For a fast talker, whose model otherwise rushes.
@@ -766,6 +773,14 @@ def speakers(hero: str) -> list[str]:
 def speed(hero: str) -> float:
     """The hero's `speed` setting; 1.0 when it is not set."""
     return float(HEROES.get(hero, {}).get("speed", 1.0))
+
+
+def gpt_share(hero: str) -> float:
+    """The hero's `gpt_share`: how much of the trained prosody half is kept."""
+    share = float(HEROES.get(hero, {}).get("gpt_share", 1.0))
+    if not 0 <= share <= 1:
+        raise ValueError(f"{hero}: gpt_share must be between 0 and 1, not {share}")
+    return share
 
 
 def sampling(hero: str) -> dict:

@@ -1,5 +1,9 @@
-"""Which voices are kept on the video card:  uv run python -m unittest discover tests"""
+"""Which voices are kept on the video card, and which prosody weights are used:
+    uv run python -m unittest discover tests"""
+import tempfile
+import types
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from deadlock_voice import gsv
@@ -104,6 +108,71 @@ class Held(unittest.TestCase):
         s.use("c")
         s.use("d")              # refused once
         self.assertEqual((sorted(s._http.dropped), s.held), (["a", "b"], ["c", "d"]))
+
+
+class Blended(unittest.TestCase):
+    """models/<hero>/gpt.ckpt is made from the trained weights at the hero's `gpt_share`."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.models = Path(folder.name)
+        (self.models / "hero").mkdir()
+        self.used, self.trained = self.models / "hero" / "gpt.ckpt", self.models / "hero" / "gpt-trained.ckpt"
+        self.ran = []
+
+    def blend(self, share, code=0):
+        def run(command, **_):
+            self.ran.append(command)
+            if not code:
+                Path(command[-1]).write_text(f"{Path(command[-3]).read_text()} at {command[-2]}")
+            return types.SimpleNamespace(returncode=code)
+
+        with mock.patch.dict(gsv.HEROES, {"hero": {"gpt_share": share}}), \
+                mock.patch.object(gsv.subprocess, "run", run), \
+                mock.patch.object(Path, "is_file", lambda path: path == gsv.GSV_PYTHON or path.exists()):
+            return gsv.blend_gpt("hero", self.models)
+
+    def test_all_of_the_training_is_a_plain_copy(self):
+        self.trained.write_text("trained")
+        self.assertEqual(self.blend(1), self.used)
+        self.assertEqual(self.used.read_text(), "trained")
+        self.assertEqual(self.ran, [])
+
+    def test_weights_from_before_blending_are_left_as_they_are_at_a_share_of_one(self):
+        self.used.write_text("trained")
+        self.blend(1)
+        self.assertEqual(self.used.read_text(), "trained")
+        self.assertFalse(self.trained.exists())
+
+    def test_a_lower_share_blends_and_keeps_the_trained_weights_beside_it(self):
+        self.used.write_text("trained")
+        self.blend(0.5)
+        self.assertEqual(self.trained.read_text(), "trained")
+        self.assertEqual(self.used.read_text(), "trained at 0.5")
+
+    def test_a_new_share_starts_from_the_trained_weights_not_from_the_last_blend(self):
+        self.used.write_text("trained")
+        self.blend(0.5)
+        self.blend(0.25)
+        self.assertEqual(self.used.read_text(), "trained at 0.25")
+        self.assertEqual(self.trained.read_text(), "trained")
+
+    def test_a_blend_that_fails_changes_nothing(self):
+        self.used.write_text("a blend from a release")
+        with self.assertRaises(SystemExit):
+            self.blend(0.5, code=1)
+        self.assertEqual(self.used.read_text(), "a blend from a release")
+        self.assertFalse(self.trained.exists())
+
+    def test_a_share_outside_zero_to_one_is_refused(self):
+        self.used.write_text("trained")
+        with self.assertRaises(ValueError):
+            self.blend(1.5)
+
+    def test_a_hero_with_no_weights_says_so(self):
+        with self.assertRaises(SystemExit):
+            self.blend(0.5)
 
 
 if __name__ == "__main__":
