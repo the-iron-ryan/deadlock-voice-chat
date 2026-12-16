@@ -2,32 +2,43 @@
   <img src="docs/images/logo.png" width="800" alt="Deadlock Voice Chat">
 </h1>
 
-Type a chat message, hear it in your hero's voice.
+## What is this?
 
-> Work in progress. This page is an outline; the details are still to come.
+Ever had a match where people flame in chat? Call you names and tell you that you're trash? Well, now, with the power of AI, you can have chat spoken aloud - and in the voices of all your least favorite heroes!
 
-## What it does
-
-_To fill in: a few sentences and a demo clip or screenshot._
+This is a fully functioning Deadlock mod that parses game chat and plays it in each character's voice, trained with GPT-SoVITS. This repository only contains the mod's source code; see the [Install](#install) section for details on how to pull the pre-trained character voice weights from Hugging Face.
 
 ## Heroes
 
-Every playable hero has a voice, and so do Violet and Baba, who are in the
-game's files but not yet playable:
-
-Rat King, Vyper, Drifter, Deadman Danny, The Doorman, Venator, Viscous, Rem,
-Lady Geist, Dynamo, Vindicta, Haze, Mina, Wraith, Lash, Abrams, Grey Talon,
-Seven, Bebop, McGinnis, Paradox, Infernus, Kelvin, Ivy, Pocket, Holliday,
-Mirage, Calico, Shiv, Warden, Mo & Krill, Billy, Paige, Victor, Apollo,
-Celeste, Graves, Silver, Solomon, Nurse Harrow, Violet, Baba, Yamato, and
-Sinclair, who is two people (Henry and Savannah) and has a voice for each.
+Every playable hero has a voice so far. Some are better than others, and some are still a WIP.
 
 How each one was set up, and what is weak about it, is on its
 [hero page](docs/heroes/).
 
 ## Requirements
 
-_To fill in: operating system, graphics card, Deadlock installed through Steam._
+The main limit is video memory (VRAM), because the voices share your graphics
+card with the game.
+
+| | Minimum | Recommended |
+|---|---|---|
+| **VRAM** | 12 GB, with only a few voices loaded at once | 16 GB, or 24 GB for a full match of voices at 4K |
+| **Graphics card** | AMD with ROCm support | AMD with ROCm support |
+| **Memory (RAM)** | 16 GB | 32 GB |
+| **Storage** | 50 GB free | 50 GB free, on an SSD |
+| **System** | Linux | Linux |
+
+You also need Deadlock installed through Steam.
+
+- **How much VRAM the voices use:** about 2 GB for the first voice and 0.8 GB
+  for each one after it, so around 11 GB for all twelve heroes in a match.
+- **If you have less:** fewer voices are kept loaded, and the others take about
+  a second longer to speak. You can set the number yourself with `--voices`
+  ([details](docs/in-game.md)).
+- **What has been tested:** only a 24 GB Radeon RX 7900 XTX with 32 GB of RAM,
+  on Linux. The other figures are estimates.
+- **NVIDIA and Windows:** not supported yet. An NVIDIA card needs a different
+  PyTorch build in the setup script.
 
 ## Install
 
