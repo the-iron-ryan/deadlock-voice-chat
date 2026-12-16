@@ -1,3 +1,8 @@
+<p align="center">
+  <img src="docs/images/icon-speaker-blue.png" width="140" alt="A masked head in profile, speaking">
+  <img src="docs/images/icon-shouter-blue.png" width="140" alt="A masked head in profile, shouting back">
+</p>
+
 # Deadlock Voice Chat
 
 Type a chat message, hear it in your hero's voice.
