@@ -43,6 +43,7 @@ import asyncio
 import base64
 import collections
 import functools
+import math
 import os
 import re
 import time
@@ -60,6 +61,9 @@ from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 pipeline = api_v2.tts_pipeline
+if os.environ.get("DLV_DEVICE") == "cuda" and not torch.cuda.is_available():
+    # Upstream has carried on with the processor, many times too slow for a chat.
+    raise SystemExit("PyTorch cannot use the graphics card. Is its driver installed and up to date?")
 lock = api_v2._tts_pipeline_lock
 
 # Reference clips remembered per voice. A hero has three for its moods and a
@@ -97,6 +101,51 @@ def _slim(vits) -> None:
 
 
 _slim(pipeline.vits_model)
+
+
+# AMD's convolution library prepares itself for every length of input it has not
+# met since the start, which takes longer than the work: about 0.4 s for a
+# sentence, and 0.03 s for the next one of the same length. So the sound half is
+# given whole steps of this many frames (50 to a second), each of them met once
+# at the start, and what is too much is cut off. Every voice is the same shape.
+_STEP = int(os.environ.get("DLV_FRAME_STEP", "32")) if torch.version.hip else 0
+_STEPS = 13  # to 8 s; a longer sentence waits
+
+
+def _in_steps(vits) -> None:
+    if not _STEP or hasattr(vits, "in_steps"):
+        return
+    vits.in_steps = True
+    flow, sound = vits.flow.forward, vits.dec.forward
+    samples = math.prod(vits.upsample_rates)  # to a frame
+
+    def longer(x):
+        return torch.nn.functional.pad(x, (0, -x.size(2) % _STEP))
+
+    def flow_in_steps(x, mask, g=None, reverse=False):
+        if not reverse:  # training
+            return flow(x, mask, g=g, reverse=reverse)
+        return flow(longer(x), longer(mask), g=g, reverse=True)[:, :, :x.size(2)]
+
+    def sound_in_steps(x, g=None):
+        return sound(longer(x), g=g)[:, :, :x.size(2) * samples]
+
+    vits.flow.forward, vits.dec.forward = flow_in_steps, sound_in_steps
+
+
+def _meet_steps(vits) -> None:
+    weight = vits.dec.conv_pre.weight
+    with torch.inference_mode():
+        voice = weight.new_zeros(1, vits.dec.cond.in_channels, 1)
+        for step in range(1, _STEPS + 1) if _STEP else ():
+            x = weight.new_zeros(1, weight.size(1), step * _STEP)
+            vits.dec(vits.flow(x, x[:, :1], g=voice, reverse=True), g=voice)
+
+
+_in_steps(pipeline.vits_model)
+started = time.perf_counter()
+_meet_steps(pipeline.vits_model)
+print(f"gsv_api: ready for sentences of any length after {time.perf_counter() - started:.1f} s")
 
 
 class Voice:
@@ -159,6 +208,7 @@ def _use(gpt: str, sovits: str) -> bool:
                 _voices[_current].give()
             raise
         _slim(pipeline.vits_model)
+        _in_steps(pipeline.vits_model)
         _voices[key] = Voice(gpt, sovits)
         _tidy_later()
     _current = key
@@ -213,7 +263,8 @@ async def _start_tidying() -> None:
 def _memory() -> dict:
     if not torch.cuda.is_available():
         return {}
-    return {"allocated": torch.cuda.memory_allocated(), "reserved": torch.cuda.memory_reserved()}
+    return {"allocated": torch.cuda.memory_allocated(), "reserved": torch.cuda.memory_reserved(),
+            "free": torch.cuda.mem_get_info()[0]}
 
 
 def _status() -> dict:
@@ -250,6 +301,7 @@ def _run(inputs: dict):
                 voice.prompts.popitem(last=False)
         if pipeline.vits_model is not voice.vits_model:  # upstream reloads both models after a failure
             _slim(pipeline.vits_model)
+            _in_steps(pipeline.vits_model)
             voice.take()
 
 
@@ -400,6 +452,9 @@ _loading: asyncio.Task | None = None
 
 def _letters(wav: bytes, text: str) -> list[list[tuple[str, float, float]]]:
     """(letter, start, end) for every letter of every word of `text`, spoken in `wav`."""
+    # For this thread only. In AMD's builds, which have no MKL, the threads get in
+    # each other's way: a line took 1.5 s on eight of them and 0.14 s on one.
+    torch.set_num_threads(1)
     samples, rate = soundfile.read(BytesIO(wav), dtype="float32")
     sound = torchaudio.functional.resample(torch.from_numpy(samples), rate, _RECOGNISER.sample_rate)[None]
     number = {letter: n for n, letter in enumerate(_RECOGNISER.get_labels())}
@@ -426,7 +481,8 @@ class LettersRequest(BaseModel):
 @APP.post("/letters")
 async def letters(request: LettersRequest):
     try:
-        return {"found": [await run_in_threadpool(_letters, base64.b64decode(wav), request.text) for wav in request.wavs]}
+        return {"found": await asyncio.gather(*(
+            run_in_threadpool(_letters, base64.b64decode(wav), request.text) for wav in request.wavs))}
     except Exception as error:
         return JSONResponse(status_code=400, content={"message": "not found", "Exception": str(error)})
 

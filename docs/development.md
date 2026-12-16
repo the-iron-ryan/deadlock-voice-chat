@@ -83,10 +83,11 @@ someone else's.
 
 ## Setup
 
-Needs `uv`, Deadlock installed through Steam, and an NVIDIA card, or on Linux
-an AMD card with working ROCm support in the kernel driver (developed on an RX
-7900 XTX). On Linux `ffmpeg` has to be installed as well; on Windows it is
-fetched. Every command is the same on both systems.
+Needs `uv`, Deadlock installed through Steam, and an NVIDIA or AMD card with
+its maker's driver (developed on an RX 7900 XTX under Linux; which cards and
+drivers do: [README](../README.md#requirements)). On Linux `ffmpeg` has to be
+installed as well; on Windows it is fetched. Every command is the same on both
+systems, and so is the PyTorch version.
 
 `uv run dlv-install` does everything up to a working mod ([in-game.md](in-game.md)).
 Step by step, for one hero:

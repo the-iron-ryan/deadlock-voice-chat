@@ -20,6 +20,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import zipfile
 from pathlib import Path
 
@@ -34,10 +35,10 @@ _CODE = f"https://codeload.github.com/bilibili/GPT-SoVITS/zip/{_COMMIT}"
 _CODE_MARK = GSV_DIR / ".dlv-commit"
 
 _VENV = TOOLS_DIR / "gsv-venv"
-# torch 2.8 is the newest release whose torchaudio still decodes audio itself.
-# torchaudio 2.9+ delegates torchaudio.load() to torchcodec, which has no ROCm
-# build. 2.8 is also inside GPT-SoVITS's tested range.
-_TORCH = "2.8.0"
+_WINDOWS_11 = 22000  # its first build number
+# PyTorch for Windows needs a newer Microsoft C++ runtime than many a PC has.
+# The last release of this package for the engine's Python.
+_WINDOWS_RUNTIME = "msvc-runtime==14.44.35112"
 
 # Upstream requirements that are dropped or replaced by those below.
 _LEFT_OUT = {
@@ -93,15 +94,21 @@ def choose_gpu(asked: str | None = None) -> tuple[str, gpu.Card | None]:
     """The make of card to install for, and the card if one was found."""
     nvidia, amd = gpu.largest(gpu.nvidia_cards()), gpu.largest(gpu.amd_cards())
     found = gpu.largest([card for card in (nvidia, amd) if card])
-    if asked == "amd" and WINDOWS:
-        raise SystemExit("AMD cards work on Linux only: the PyTorch release used here has no AMD build for Windows.")
+    if (asked or (found and found.make)) == "amd" and WINDOWS and sys.getwindowsversion().build < _WINDOWS_11:
+        raise SystemExit("AMD cards need Windows 11: AMD's ROCm does not support Windows 10.")
+    if (asked or (found and found.make)) == "nvidia" and nvidia and (0, 0) < nvidia.capability < gpu.OLDEST_NVIDIA:
+        raise SystemExit(f"{nvidia.name} is too old for the PyTorch this uses: "
+                         "it needs a GTX 16, an RTX 20 or a newer card.")
+    if (asked or (found and found.make)) == "nvidia" and gpu.nvidia_driver_is_old():
+        raise SystemExit(f"NVIDIA's driver is too old: this needs version {gpu.NVIDIA_DRIVER} or newer. "
+                         "Update the driver, then run this again.")
     if asked:
         return asked, {"nvidia": nvidia, "amd": amd}.get(asked)
     if found:
         return found.make, found
     raise SystemExit(
         "No supported graphics card was found.\n"
-        + ("On Windows this needs an NVIDIA card and its driver. AMD cards work on Linux only.\n" if WINDOWS else
+        + ("This needs an NVIDIA card or an AMD card, with its maker's own driver installed.\n" if WINDOWS else
            "This needs an NVIDIA card with NVIDIA's driver, or an AMD card with the amdgpu driver.\n")
         + "If you have one, name it: `uv run dlv-setup --gpu nvidia`. "
           "`--gpu cpu` installs without a card, for trying things out: far too slow for a game.")
@@ -141,16 +148,14 @@ def _pip(*args: str) -> None:
 def install_packages(make: str, card: gpu.Card | None) -> None:
     if not GSV_PYTHON.is_file():
         subprocess.run([uv(), "venv", "--quiet", "--python", "3.11", str(_VENV)], check=True)
-    index = gpu.torch_index(make, card)
-    print(f"  PyTorch {_TORCH} ({index.rsplit('/', 1)[1]}); a few GB the first time", flush=True)
-    # The build is named in full, or a PyTorch for another make of card would count as installed already.
-    build = index.rsplit("/", 1)[1]
-    _pip(f"torch=={_TORCH}+{build}", f"torchaudio=={_TORCH}+{build}", "--index-url", index)
+    packages, index = gpu.torch_packages(make, card)
+    print(f"  {packages[0]}; a few GB the first time", flush=True)
+    _pip(*packages, "--index-url", index)
     print("  GPT-SoVITS's own requirements", flush=True)
     wanted = TOOLS_DIR / "gsv-requirements.txt"
     wanted.write_text("\n".join(requirements((GSV_DIR / "requirements.txt").read_text(encoding="utf-8"))) + "\n",
                       encoding="utf-8")
-    _pip("-r", str(wanted))
+    _pip("-r", str(wanted), *([_WINDOWS_RUNTIME] if WINDOWS else []))
     where = subprocess.run(
         [str(GSV_PYTHON), "-c", "import importlib.util as u, sysconfig, json;"
          "print(json.dumps([bool(u.find_spec('jieba_fast')), sysconfig.get_paths()['purelib']]))"],
@@ -181,7 +186,7 @@ def install_models() -> None:
 def is_installed() -> bool:
     """True if every step here has been finished for the pinned versions."""
     models = GSV_DIR / "GPT_SoVITS" / "pretrained_models"
-    return (GSV_PYTHON.is_file() and (_VENV / "nltk_data").is_dir()
+    return (GSV_PYTHON.is_file() and gpu.torch_is_current() and (_VENV / "nltk_data").is_dir()
             and all((models / (name + ".done")).is_file() for name in (*_MODEL_FILES, _RECOGNISER))
             and (_CODE_MARK.is_file() or (GSV_DIR / ".git").is_dir()))
 

@@ -33,10 +33,11 @@ HOT_DICT = "GPT_SoVITS/text/engdict-hot.rep"
 PRISTINE_HOT_DICT = GSV_DIR / "GPT_SoVITS" / "text" / "engdict-hot.upstream.rep"
 
 VERSION = "v2ProPlus"
-# Half-precision convolutions segfault inside MIOpen on this stack (torch 2.8,
-# ROCm 6.4, RX 7900 XTX), so everything with conv layers runs in fp32. The GPT
-# half is a pure transformer and trains fine under 16-bit autocast. NVIDIA cards
-# could do without this, but then a voice would not be the one that was measured.
+# Half-precision convolutions segfaulted inside MIOpen when this was set up (torch
+# 2.8, ROCm 6.4, RX 7900 XTX; not tried since), so everything with conv layers
+# runs in fp32. The GPT half is a pure transformer and trains fine under 16-bit
+# autocast. NVIDIA cards could do without this, but then a voice would not be
+# the one that was measured.
 CONV_HALF_PRECISION = False
 # Paths below are relative to GSV_DIR, which every subprocess uses as its cwd.
 _PRETRAINED = "GPT_SoVITS/pretrained_models"
@@ -94,7 +95,7 @@ def _card() -> str:
 def _vram() -> tuple[int, int] | None:
     """(bytes used, bytes total) on the card the voices run on, or None if its driver does not say."""
     card = gpu.in_use()
-    return (card.used, card.total) if card else None
+    return (card.used, card.total) if card and card.used is not None else None
 
 
 def _run(script: str, *args: str, env: dict[str, str] | None = None) -> None:
@@ -467,7 +468,7 @@ class GsvServer:
         self._process = subprocess.Popen(
             [str(GSV_PYTHON), "-s", str(PROJECT_ROOT / "scripts" / "gsv_api.py"), "-a", "127.0.0.1",
              "-p", str(self._port), "-c", str(config)],
-            cwd=GSV_DIR, env=gsv_env(), stdout=log, stderr=subprocess.STDOUT,
+            cwd=GSV_DIR, env=gsv_env({"DLV_DEVICE": gpu.device()}), stdout=log, stderr=subprocess.STDOUT,
         )
         self._hero = hero
         self._held = collections.OrderedDict({hero: (gpt, sovits)})
@@ -531,11 +532,15 @@ class GsvServer:
                 return
             self.drop(oldest)
 
-    @staticmethod
-    def _free() -> float:
-        """Bytes of video memory free on the card; no limit if the driver does not say."""
+    def _free(self) -> float:
+        """Bytes of video memory free on the card; no limit if nobody can say."""
         vram = _vram()
-        return float("inf") if vram is None else vram[1] - vram[0]
+        if vram is not None:
+            return vram[1] - vram[0]
+        try:  # AMD on Windows: PyTorch in the server may know
+            return self.memory().get("free", float("inf"))
+        except (httpx.HTTPError, ValueError):
+            return float("inf")
 
     def drop(self, hero: str) -> None:
         """Take `hero`'s weights off the card (not the current speaker's)."""
@@ -576,7 +581,11 @@ class GsvServer:
             # Upstream appends this much silence to every result (default
             # 0.3 s); pauses between sentences are added by the caller instead.
             "fragment_interval": 0.01,
-            "use_flash_attention": False,  # CUDA-only
+            # Two faster ways through the GPT half that only NVIDIA cards have.
+            # They sample in their own way, so a voice would not be the one
+            # that was measured, and they hold a second copy of the model.
+            "use_flash_attention": False,
+            "use_cuda_graph": False,
             "takes": takes,
             "max_seconds": max_seconds,
         })

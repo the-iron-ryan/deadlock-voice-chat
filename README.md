@@ -40,14 +40,16 @@ You also need Deadlock installed through Steam.
 - **On an 8 GB card,** install with `uv run dlv-install --voices 1`, play at
   1080p, and set the game's textures to Medium or lower. This should fit going
   by the measurements, but nobody has tried it yet.
-- **AMD cards need Linux** and ROCm support. They do not work on Windows yet,
-  because the PyTorch release used here has no AMD build for it.
+- **NVIDIA cards:** a GTX 16, RTX 20 or anything newer, with driver 580 or
+  later. The GTX 10 series and older do not work.
+- **AMD cards on Windows** need Windows 11.
 - **What has been tested:** only a 24 GB Radeon RX 7900 XTX with 32 GB of RAM,
   on Linux. The other figures are estimates.
 - **NVIDIA and Windows are experimental.** The Windows version has been run
   from installation to spoken chat, but only in a compatibility layer (Wine),
   without a graphics card and without the game. No NVIDIA card has been tried
-  yet. If you try either, please open an issue and say how it went.
+  yet, nor an AMD card on Windows. If you try any of these, please open an
+  issue and say how it went.
 
 ## Install
 

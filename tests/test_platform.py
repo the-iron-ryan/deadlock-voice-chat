@@ -33,9 +33,13 @@ class Steam(unittest.TestCase):
 
 class FakeNvml:
     NVMLError = RuntimeError
+    cuda = 13000  # what driver 580 says
 
     def __init__(self, *cards):
         self.cards = cards
+
+    def nvmlSystemGetCudaDriverVersion_v2(self):
+        return self.cuda
 
     def nvmlDeviceGetCount(self):
         return len(self.cards)
@@ -50,7 +54,25 @@ class FakeNvml:
         return card[0]
 
     def nvmlDeviceGetCudaComputeCapability(self, card):
-        return (card[3], 0)
+        return card[3]
+
+
+# The lines that matter of what AMD's clinfo prints, for a PC with a card and built-in graphics.
+CLINFO = """Number of platforms:                             1
+  Platform Vendor:                               Advanced Micro Devices, Inc.
+Number of devices:                               2
+  Device Type:                                   CL_DEVICE_TYPE_GPU
+  Vendor ID:                                     1002h
+  Board name:                                    AMD Radeon RX 6700 XT
+  Global memory size:                            12868124672
+  Max memory allocation:                         10937905971
+  Name:                                          gfx1031
+  Vendor:                                        Advanced Micro Devices, Inc.
+  Device Type:                                   CL_DEVICE_TYPE_GPU
+  Board name:                                    AMD Radeon(TM) Graphics
+  Global memory size:                            1625000000
+  Name:                                          gfx1036
+"""
 
 
 class Cards(unittest.TestCase):
@@ -58,19 +80,58 @@ class Cards(unittest.TestCase):
         return mock.patch.object(gpu, "_nvml", lambda: FakeNvml(*cards) if cards else None)
 
     def test_the_largest_nvidia_card_is_used_and_named_to_pytorch(self):
-        with self.nvidia(("Small", 4, 1, 7), ("Big", 16, 3, 9)), mock.patch.object(gpu, "installed_for", lambda: "nvidia"):
+        with self.nvidia(("Small", 4, 1, (7, 5)), ("Big", 16, 3, (8, 9))), mock.patch.object(gpu, "installed_for", lambda: "nvidia"):
             self.assertEqual((gpu.in_use().name, gpu.in_use().used), ("Big", 3 * GB))
             self.assertEqual(gpu.environment(), {"CUDA_DEVICE_ORDER": "PCI_BUS_ID", "CUDA_VISIBLE_DEVICES": "1"})
 
-    def test_an_rtx_50_gets_the_build_that_knows_it_and_older_cards_the_wider_one(self):
-        with self.nvidia(("RTX 5080", 16, 0, 12)):
-            self.assertTrue(gpu.torch_index("nvidia", gpu.nvidia_cards()[0]).endswith("/cu128"))
-        with self.nvidia(("RTX 3060", 12, 0, 8)):
-            self.assertTrue(gpu.torch_index("nvidia", gpu.nvidia_cards()[0]).endswith("/cu126"))
+    def test_every_make_of_card_gets_the_same_pytorch(self):
+        for make in ("nvidia", "amd", "cpu"):
+            packages, index = gpu.torch_packages(make)
+            self.assertIn(f"=={gpu.TORCH}+", packages[0])
+            self.assertIn(f"torchaudio=={gpu.TORCHAUDIO}+", packages[1])
+            self.assertTrue(index.startswith("https://"))
+
+    def test_an_nvidia_card_too_old_for_this_pytorch_is_told_so(self):
+        with mock.patch.object(gpu, "amd_cards", lambda: []):
+            with self.nvidia(("GTX 1660", 6, 0, (7, 5))):
+                self.assertEqual(engine.choose_gpu()[0], "nvidia")
+            with self.nvidia(("GTX 1080", 8, 0, (6, 1))), self.assertRaises(SystemExit) as stopped:
+                engine.choose_gpu()
+            self.assertIn("GTX 1080 is too old", str(stopped.exception))
+
+    def test_an_nvidia_driver_too_old_for_this_pytorch_is_told_so(self):
+        with self.nvidia(("RTX 3070", 8, 0, (8, 6))), mock.patch.object(gpu, "amd_cards", lambda: []):
+            with mock.patch.object(FakeNvml, "cuda", 12090), self.assertRaises(SystemExit) as stopped:  # driver 575
+                engine.choose_gpu()
+            self.assertIn("580", str(stopped.exception))
+            with mock.patch.object(FakeNvml, "cuda", 13020):
+                self.assertEqual(engine.choose_gpu()[0], "nvidia")
+
+    def test_an_engine_with_an_older_pytorch_is_not_up_to_date(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(gpu, "_INSTALLED_FOR", Path(folder) / "engine.json"):
+            self.assertFalse(gpu.torch_is_current())
+            (Path(folder) / "engine.json").write_text('{"gpu": "amd"}')  # as written with 2.8
+            self.assertFalse(gpu.torch_is_current())
+            gpu.remember("amd")
+            self.assertTrue(gpu.torch_is_current())
+            self.assertEqual(gpu.installed_for(), "amd")
+
+    def test_an_amd_card_gets_the_part_for_its_chip(self):
+        card = gpu.Card("amd", "RX 7900 XTX", 24 * GB, None, chip="gfx1100")
+        self.assertTrue(gpu.torch_packages("amd", card)[0][0].startswith("torch[device-gfx1100]=="))
+        self.assertTrue(gpu.torch_packages("amd")[0][0].startswith("torch[device-all]=="))
+
+    def test_amd_cards_on_windows_are_read_from_clinfo(self):
+        cards = gpu._read_clinfo(CLINFO)
+        self.assertEqual([(c.name, c.chip, c.total, c.used) for c in cards],
+                         [("AMD Radeon RX 6700 XT", "gfx1031", 12868124672, None),
+                          ("AMD Radeon(TM) Graphics", "gfx1036", 13000000000 // 8, None)])
+        self.assertEqual(gpu.largest(cards).chip, "gfx1031")
+        self.assertEqual(gpu._read_clinfo("Number of platforms: 0\n"), [])
 
     def test_an_nvidia_card_wins_over_built_in_amd_graphics(self):
         built_in = gpu.Card("amd", "built in", GB // 2, 0)
-        with self.nvidia(("RTX 4070", 12, 0, 8)), mock.patch.object(gpu, "amd_cards", lambda: [built_in]):
+        with self.nvidia(("RTX 4070", 12, 0, (8, 9))), mock.patch.object(gpu, "amd_cards", lambda: [built_in]):
             self.assertEqual(engine.choose_gpu()[0], "nvidia")
 
     def test_no_card_is_an_explanation_not_a_guess(self):
@@ -80,9 +141,14 @@ class Cards(unittest.TestCase):
             self.assertIn("No supported graphics card", str(stopped.exception))
             self.assertEqual(engine.choose_gpu("cpu"), ("cpu", None))
 
-    def test_amd_on_windows_is_refused(self):
-        with mock.patch.object(engine, "WINDOWS", True), self.assertRaises(SystemExit):
-            engine.choose_gpu("amd")
+    def test_amd_on_windows_needs_windows_11(self):
+        card = gpu.Card("amd", "RX 6800", 16 * GB, None, chip="gfx1030")
+        with self.nvidia(), mock.patch.object(gpu, "amd_cards", lambda: [card]), mock.patch.object(engine, "WINDOWS", True):
+            with mock.patch.object(sys, "getwindowsversion", lambda: mock.Mock(build=26200), create=True):
+                self.assertEqual(engine.choose_gpu(), ("amd", card))
+            with mock.patch.object(sys, "getwindowsversion", lambda: mock.Mock(build=19045), create=True):
+                with self.assertRaises(SystemExit):
+                    engine.choose_gpu()
 
     def test_amd_cards_are_read_from_the_drivers_files(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -91,7 +157,14 @@ class Cards(unittest.TestCase):
                 device.mkdir(parents=True)
                 (device / "mem_info_vram_total").write_text(f"{total}\n")
                 (device / "mem_info_vram_used").write_text(f"{used}\n")
-            card = gpu.largest(gpu.amd_cards(Path(folder)))
+                (device / "drm" / f"renderD{128 + int(name[-1])}").mkdir(parents=True)
+                node = Path(folder) / "nodes" / name[-1]
+                node.mkdir(parents=True)
+                (node / "properties").write_text(
+                    f"simd_count 8\ngfx_target_version {110003 if name == 'card0' else 90010}\ndrm_render_minor {128 + int(name[-1])}\n")
+            cards = gpu.amd_cards(Path(folder), Path(folder) / "nodes")
+        self.assertEqual([card.chip for card in cards], ["gfx1103", "gfx90a"])
+        card = gpu.largest(cards)
         self.assertEqual((card.total, card.used), (24 * GB, 7))
 
 

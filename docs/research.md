@@ -189,7 +189,7 @@ adjustments, all encoded in `src/deadlock_voice/engine.py` and
 
 | Problem | Fix |
 |---|---|
-| `torchaudio` 2.9+ hands audio decoding to `torchcodec`, which has no ROCm build | Pin torch and torchaudio 2.8.0 from the ROCm 6.4 index |
+| `torchaudio` 2.9+ hands audio decoding to `torchcodec`, which has no ROCm build | At first torch and torchaudio 2.8.0 from the ROCm 6.4 index; since 2026-12-16 a newer version with our own loading of wav files ([section 14](#14-pytorch-215-on-every-system-2026-12-16)) |
 | Half-precision convolutions segfault inside MIOpen (AMD's cuDNN) | Run everything with conv layers in fp32. Only the GPT half, a pure transformer, uses 16-bit autocast |
 | MIOpen benchmarks conv algorithms for every new input length: about 10 s per utterance of a not-yet-seen length | `MIOPEN_FIND_MODE=FAST` → about 1 s per chat line after a one-time warm-up |
 | Upstream `requirements.txt` omits `resampy` and lets the resolver pick a broken gradio 3 | Add `resampy`, pin `gradio>=4.44,<5` |
@@ -829,11 +829,56 @@ against a stand-in game folder, extraction of one hero, the watcher's round
 and six spoken lines were as clear to the speech recogniser as the same six
 made on Linux.
 
+The versions in this table were replaced a day later (section 14).
+
 **Not tested:** Windows itself, any NVIDIA card (the code that asks for its
 memory has only met a stand-in), the game under Windows, and training on
 either.
 
-## 14. Open questions
+## 14. PyTorch 2.15 on every system (2026-12-16)
+
+PyTorch went from 2.8.0 to 2.15.0, the same version for every system and make
+of card. The reason was AMD cards on Windows, which 2.8 has no build for. 2.16
+was out, but without an AMD build for Windows. No voice was retrained: the
+weights are plain numbers and load as they are.
+
+| What changed | What was done |
+|---|---|
+| `torchaudio.load` needs TorchCodec from 2.9 on | Our own, with soundfile (`scripts/gsv_site/sitecustomize.py`) |
+| AMD's builds come from AMD's own index, in parts for each chip | `gpu.py` finds the chip: from the driver's files on Linux, from `clinfo` on Windows |
+| A sentence of a length not met before took 0.4 s longer, up to 1.4 s: AMD's convolution library (MIOpen) prepares itself for each length | The sound half gets whole steps of 32 frames, and meets each step once at the start, which makes the start 6 s longer (`scripts/gsv_api.py`) |
+| Finding the letters for a bleep took 1.5 s on eight threads | One thread for each take: 0.14 s |
+| The CUDA build (13.2) starts at the GTX 16 and RTX 20 series and needs driver 580 | `dlv-setup` says so for an older card or driver. The GTX 10 series is no longer supported |
+| PyTorch for Windows needs a newer Microsoft C++ runtime | The `msvc-runtime` package is installed with it |
+
+On NVIDIA cards upstream takes a faster way through the GPT half (CUDA graphs),
+with sampling of its own and a second copy of the model. No voice was ever
+measured on it, so it is switched off. And if PyTorch cannot use the card,
+upstream speaks on the processor without saying so; our server stops instead.
+
+**The voices are the same.** The real chat lines of section 12 were spoken
+again by 21 of the voices with the seeds of the earlier takes. Of 2,814 takes
+2,768 are the same recording: as long to the sample, and different by so little
+that it cannot be heard. Of the other 46, nearly all came out a few hundredths
+of a second longer or shorter (0.2 s at most), and the recogniser gets as many
+of their words wrong as before (32% against 33%).
+
+**Speed,** from the request to the finished line, medians on an RX 7900 XTX:
+
+| | 2.8 | 2.15 |
+|---|---|---|
+| Vyper, plain line | 0.39 s | 0.35 s |
+| Vyper, with a bleep | 0.84 s | 0.97 s |
+| Rat King, plain line | 0.59 s | 0.55 s |
+| Rat King, with a bleep | 1.03 s | 1.19 s |
+
+**NVIDIA, without a card:** the real builds were installed for Linux and (under
+Wine) for Windows by `engine.py`. Both load, both list support for compute
+capability 7.5 to 12.0, both refuse to start when the card cannot be used, and
+both speak on the processor. **Not tested:** any NVIDIA card, an AMD card on
+Windows, Windows itself, and training on 2.15.
+
+## 15. Open questions
 
 - **In-game chat** has been through whole matches, other players'
   messages included ([in-game.md](in-game.md)). How much a capped frame

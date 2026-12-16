@@ -303,7 +303,8 @@ runaway take is now cut off instead of being synthesised to its end.
   the cost of starting thousands of small steps on the card, not by the
   card's speed: the same model on the processor manages 37 to 44 tokens a
   second. The speed-ups GPT-SoVITS ships for this (CUDA graphs, flash
-  attention) are for NVIDIA cards only.
+  attention) are for NVIDIA cards only, and off there too: no voice has been
+  measured on them ([research.md](research.md), section 14).
 - **The game shares the card.** Uncapped, it roughly doubles some times
   above.
 - **Not tried:** GPT-SoVITS's streaming mode, which hands over sound while a
