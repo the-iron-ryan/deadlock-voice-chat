@@ -1,8 +1,5 @@
 <h1 align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-clear.png">
-    <img src="docs/images/logo.png" width="800" alt="Deadlock Voice Chat">
-  </picture>
+  <img src="docs/images/logo.png" width="800" alt="Deadlock Voice Chat">
 </h1>
 
 Type a chat message, hear it in your hero's voice.
