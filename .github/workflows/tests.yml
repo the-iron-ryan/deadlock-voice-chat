@@ -32,7 +32,7 @@ jobs:
       - name: Have ffmpeg
         run: uv run python -c "from deadlock_voice.system import ensure_ffmpeg; ensure_ffmpeg()"
       - run: uv run python -m unittest discover -s tests
-      - run: node --test tests/
+      - run: node --test "tests/*.test.js"
       - name: Install the speech engine
         if: inputs.engine
         run: uv run dlv-setup --gpu cpu

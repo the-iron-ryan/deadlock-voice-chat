@@ -1,4 +1,4 @@
-// The settings slider's script against fake Panorama panels:  node --test tests/
+// The settings slider's script against fake Panorama panels:  node --test "tests/*.test.js"
 //
 // This checks the script's logic (when the slider is moved to where the
 // loudness stands, what is sent when you move it). The fakes behave as the

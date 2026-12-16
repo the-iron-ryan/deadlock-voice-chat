@@ -1,4 +1,4 @@
-// The add-on's script against fake Panorama panels:  node --test tests/
+// The add-on's script against fake Panorama panels:  node --test "tests/*.test.js"
 //
 // This checks the script's logic (what counts as a new message, what is sent
 // for it). It cannot check that the game's panels really look like the fakes;

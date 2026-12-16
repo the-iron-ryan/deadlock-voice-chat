@@ -214,7 +214,7 @@ should a ping ever arrive as ordinary text.
    and `Write` say otherwise, and then fails at start with "Unable to read
    default keybinding configuration".
 
-Tests: `node --test tests/` runs both scripts against fake game panels, and
+Tests: `node --test "tests/*.test.js"` runs both scripts against fake game panels, and
 `uv run python -m unittest discover tests` covers the listener's decisions,
 the order and spacing of what is played, and which voices are kept on the
 card. The packer's output is byte for byte what the reference mod's packer
