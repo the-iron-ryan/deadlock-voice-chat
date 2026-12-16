@@ -584,6 +584,14 @@ class GsvServer:
             raise RuntimeError(f"GPT-SoVITS refused the request: {response.text}")
         return [base64.b64decode(take) for take in response.json()["takes"]]
 
+    def letters(self, wavs: list[bytes], text: str) -> list[list[list[tuple[str, float, float]]]]:
+        """Where in each of `wavs`, all speaking `text`, every letter is: (letter, start, end) in seconds, word by word."""
+        response = self._http.post(self._url + "/letters", json={
+            "text": text, "wavs": [base64.b64encode(wav).decode() for wav in wavs]})
+        if response.status_code != 200:
+            raise RuntimeError(f"the words could not be found in the sound: {response.text[:200]}")
+        return [[[tuple(letter) for letter in word] for word in words] for words in response.json()["found"]]
+
     def stop(self) -> None:
         if self._process and self._process.poll() is None:
             stop_tree(self._process, grace=10)

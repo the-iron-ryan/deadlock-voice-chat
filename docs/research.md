@@ -738,7 +738,8 @@ What that showed, and what was changed in `text.py`:
   and "because", before a name the line is addressed to, between call-outs
   ("two top, one mid"). The word lists are closed on purpose.
 - A message with no words in it ("?") is not sent to the engine, which
-  refused it, and the game's `*****` is dropped.
+  refused it, and the game's `*****` is dropped (since then it is bleeped: see
+  [development.md](development.md#starred-out-words)).
 
 ### Numbers, measured
 

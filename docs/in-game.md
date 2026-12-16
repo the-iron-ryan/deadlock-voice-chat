@@ -141,6 +141,8 @@ the script's tests against fake panels), other screen sizes, and whether the
 - Never speak what the game already speaks. A message from the ping menu
   ("Headed to York", "Need Help!", "Careful") comes with its recorded line;
   saying it again would double it.
+- Bleep the words the chat has starred out, with the first and last sounds of
+  the swear left standing ([how](development.md#starred-out-words)).
 
 ## How chat can be read
 

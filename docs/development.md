@@ -16,8 +16,8 @@ in [docs/research.md](research.md).
 1. The message is turned into the words to say (`text.py`), with rules
    checked against chat typed in real matches, which is short, unpunctuated
    and full of slang:
-   - Emoticons and the game's `*****` censoring are dropped; a message with
-     no words left ("?") is not spoken.
+   - Emoticons are dropped; a message with no words left ("?") is not spoken.
+   - A word the chat has starred out is bleeped ([below](#starred-out-words)).
    - Chat shorthand is said in full ("gg" → "good game", "theres" →
      "there's", "dc" → "disconnect").
    - Spelling is corrected by a checker that knows the game's vocabulary: the
@@ -53,6 +53,33 @@ in [docs/research.md](research.md).
 | `!!` or ALL CAPS | a full shout |
 
 `You suck. You're the worst. I HATE YOU!!` starts level and ends shouting.
+
+### Starred-out words
+
+"what the `****` are you doing" is heard as "what the f-*bleep*-k are you
+doing" (`bleep.py`):
+
+1. The swear is guessed from the number of stars, any letters left standing
+   (`f**k`, `****ing`) and the words around it.
+2. The hero says the whole sentence with that word in it, four times over. The
+   takes are made together.
+3. A small speech recogniser, on the processor, finds where each letter is, and
+   the middle of the word is replaced by a tone. The take in which the sounds
+   left on either side are clearest is played.
+
+A slur may be what the stars hide, so nothing is guessed where one would fit as
+well ("you `****`", `n****r`): that word is bleeped from end to end, over a
+harmless one. The guessed word is never played uncovered. If it cannot be found
+in the sound, the sentence is spoken without it. Swears that the chat leaves
+standing are spoken as they are.
+
+Such a sentence takes about 0.75 s to make instead of 0.3 s. In the game, at
+about 300 FPS, it was heard 1.0 to 1.6 s after it arrived, against 0.6 to 0.9 s
+for one without stars.
+
+Not yet checked: whether the game shows one star for each letter, which the
+guesses rely on. It does not star out the player's own messages, so this needs
+someone else's.
 
 ## Setup
 
@@ -192,6 +219,7 @@ toward the repository's storage.
 | `src/deadlock_voice/text.py` | Chat as typed → the words to say: shorthand, game-aware spell checker, numbers, commas |
 | `src/deadlock_voice/prosody.py`, `scripts/gsv_prosody.py` | Measures how each clip is delivered and relabels its transcript to match |
 | `src/deadlock_voice/heroes.py` | The hero list: display name, reference clips, sentence pause, and per-hero extras (a recorded laugh, comma retries, speed, training on the slower lines only, joining over an echo, clips never to imitate) |
+| `src/deadlock_voice/bleep.py` | Words the chat has starred out: guessing them, and putting the bleep over the middle |
 | `src/deadlock_voice/voice.py` | The replay / sentence-split / reference-pick / synthesise pipeline |
 | `src/deadlock_voice/evaluate.py` | `dlv-eval`: checks the model obeys punctuation; auditions reference clips |
 | `docs/heroes/` | Per hero: who they are (from the Deadlock wiki), how they talk, and what was configured because of it |

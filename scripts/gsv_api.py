@@ -20,6 +20,8 @@ between a dozen heroes needs to be quick:
                                     sentence, made together in about the time of
                                     one and returned separately) and `max_seconds`
                                     (stop an attempt that runs on past this)
+    POST /letters                   where each letter of a text is in recordings of
+                                    it, for putting a bleep over part of a word
 
 Upstream's own `/set_gpt_weights` reads from disk on every change of speaker
 and forgets the last one. It also keeps what it worked out about a single
@@ -40,15 +42,21 @@ because engine.py pins the commit: when the pin moves, run
 import asyncio
 import base64
 import collections
+import functools
 import os
+import re
 import time
+import warnings
 from io import BytesIO
 
 import api_v2  # upstream: reads the arguments, loads the first voice, defines APP
+import soundfile
 import torch
+import torchaudio
 import uvicorn
 from api_v2 import APP, pack_audio
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 pipeline = api_v2.tts_pipeline
@@ -361,6 +369,66 @@ async def takes(request: TakesRequest):
         base64.b64encode(pack_audio(BytesIO(), samples, rate, "wav").getvalue()).decode()
         for samples in cut
     ]}
+
+
+# Finding the letters: a small speech recogniser (360 MB, English, letter by
+# letter) that is told what was said and only has to say when. It runs on the
+# processor, where a chat line takes it a tenth of a second: the card has no
+# room to spare in a match. dlv-setup puts its weights beside the other models.
+_RECOGNISER = torchaudio.pipelines.WAV2VEC2_ASR_BASE_960H
+_RECOGNISER_FOLDER = os.path.join("GPT_SoVITS", "pretrained_models")
+
+
+@functools.cache
+def _recogniser():
+    return _RECOGNISER.get_model(dl_kwargs={"model_dir": _RECOGNISER_FOLDER, "progress": False}).eval()
+
+
+@APP.on_event("startup")
+async def _load_recogniser() -> None:
+    async def load():
+        try:
+            await run_in_threadpool(_recogniser)
+        except Exception as error:  # no weights and no network: asked for again when needed
+            print(f"gsv_api: no recogniser for bleeps: {error}")
+    global _loading
+    _loading = asyncio.create_task(load())
+
+
+_loading: asyncio.Task | None = None
+
+
+def _letters(wav: bytes, text: str) -> list[list[tuple[str, float, float]]]:
+    """(letter, start, end) for every letter of every word of `text`, spoken in `wav`."""
+    samples, rate = soundfile.read(BytesIO(wav), dtype="float32")
+    sound = torchaudio.functional.resample(torch.from_numpy(samples), rate, _RECOGNISER.sample_rate)[None]
+    number = {letter: n for n, letter in enumerate(_RECOGNISER.get_labels())}
+    words = re.findall(r"[a-z']+", text.lower())
+    asked = "|".join(words).upper()
+    with torch.inference_mode(), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        likely = torch.log_softmax(_recogniser()(sound)[0], -1)
+        path, scores = torchaudio.functional.forced_align(likely, torch.tensor([[number[c] for c in asked]]), blank=0)
+        spans = torchaudio.functional.merge_tokens(path[0], scores[0], blank=0)
+    frame = sound.size(1) / likely.size(1) / _RECOGNISER.sample_rate
+    found, at = [], 0
+    for word in words:
+        found.append([(c, s.start * frame, s.end * frame) for c, s in zip(word, spans[at: at + len(word)])])
+        at += len(word) + 1  # and the "|" between two words
+    return found
+
+
+class LettersRequest(BaseModel):
+    text: str
+    wavs: list[str]
+
+
+@APP.post("/letters")
+async def letters(request: LettersRequest):
+    try:
+        return {"found": [await run_in_threadpool(_letters, base64.b64decode(wav), request.text) for wav in request.wavs]}
+    except Exception as error:
+        return JSONResponse(status_code=400, content={"message": "not found", "Exception": str(error)})
 
 
 @APP.get("/voice")

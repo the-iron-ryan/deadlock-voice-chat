@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterator
 
+from . import bleep
 from .dataset import (
     dataset_dir, load_cast_counts, load_game_terms, load_manifest, load_sounds, speakable,
 )
@@ -63,6 +64,12 @@ _SENTENCE = re.compile(r"[^.!?]+(?:[.!?]+|$)")
 # (text, reference wav, reference text, seed, takes, seconds at which to cut a take off)
 #     -> that many wavs, each a separate attempt at the text; seed -1 means random
 Synthesiser = Callable[[str, Path, str, int, int, float], list[bytes]]
+# (wavs, the text spoken in each) -> for each, where every letter of every word is
+Locator = Callable[[list[bytes], str], list[list[list[bleep.Letter]]]]
+
+# Takes of a sentence with a bleep in it. The sounds left on either side of the
+# bleep are short and sometimes hardly there: the take where they are clearest is used.
+_BLEEP_TAKES = 4
 
 
 def split_sentences(text: str) -> list[str]:
@@ -252,10 +259,15 @@ def _words(text: str) -> list[str]:
 
 
 class HeroVoice:
-    def __init__(self, hero: str, synthesise: Synthesiser, mood_references: bool = True):
-        """`mood_references=False` uses the default clip for every sentence (for testing)."""
+    def __init__(self, hero: str, synthesise: Synthesiser, mood_references: bool = True,
+                 locate: Locator | None = None):
+        """`mood_references=False` uses the default clip for every sentence (for testing).
+
+        Without `locate`, words that should be bleeped are left out.
+        """
         self.hero = hero
         self._synthesise = synthesise
+        self._locate = locate
         self._mood_references = mood_references
         # heroes.py decides; what it leaves unset comes from the last
         # `dlv-eval --audition --apply`, if there was one.
@@ -429,6 +441,8 @@ class HeroVoice:
 
     def _recorded(self, spoken: str) -> dict | None:
         """A recording of the hero saying exactly this, if there is one (some lines have several takes)."""
+        if bleep.unmarked(spoken) != spoken:
+            return None
         recorded = self._lines.get(" ".join(_words(spoken)))
         return random.choice(recorded) if recorded else None
 
@@ -443,7 +457,7 @@ class HeroVoice:
                           clip["text"], clip["wav"].read_bytes())
 
         audio, clips = self.synthesise(spoken, seed)
-        return _Piece(speakable(spoken), corrected.changes, "tts", [c["id"] for c in clips],
+        return _Piece(bleep.shown(speakable(spoken)), corrected.changes, "tts", [c["id"] for c in clips],
                       clips[0]["text"], audio)
 
     def _laugh_piece(self) -> _Piece:
@@ -474,7 +488,32 @@ class HeroVoice:
             level = intensity(raw) if self._mood_references else 0
             sentence = speakable(raw)
             clip = self.pick_reference(sentence, level)
-            yield self._sentence(sentence, clip, seed), clip
+            if bleep.unmarked(sentence) == sentence:
+                yield self._sentence(sentence, clip, seed), clip
+            else:
+                yield self._bleeped(sentence, clip, seed), clip
+
+    def _bleeped(self, sentence: str, clip: dict, seed: int) -> bytes:
+        """One sentence with words marked for a bleep (bleep.py).
+
+        The words under the bleep are never played uncovered: if they cannot
+        be found in the sound, the sentence is said without them.
+        """
+        text = bleep.unmarked(sentence)
+        shortest, longest = self._plausible(text)
+        try:
+            if self._locate is not None:
+                takes = [trim_silence(take) for take in self._synthesise(
+                    text, clip["wav"], clip["tts_text"], seed, _BLEEP_TAKES, longest + _CUT_OFF_SECONDS)]
+                takes = [take for take in takes if shortest <= wav_seconds(take) <= longest]
+                found = self._locate(takes, text) if takes else []
+                covered = [bleep.cover(take, sentence, words) for take, words in zip(takes, found)]
+                if covered:
+                    return max(covered, key=lambda c: c[1])[0]
+        except (ValueError, RuntimeError) as error:
+            print(f"[bleep] not placed: {error}", flush=True)
+        rest = bleep.without_marked(sentence)
+        return self._sentence(rest, clip, seed) if re.search("[A-Za-z]", rest) else bleep.tone()
 
     def _sentence(self, sentence: str, clip: dict, seed: int) -> bytes:
         """One sentence, trimmed of its own quiet.

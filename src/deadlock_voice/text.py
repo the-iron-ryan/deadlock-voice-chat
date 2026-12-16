@@ -1,6 +1,7 @@
 """Turning raw chat text into something worth speaking.
 
-In this order: clutter is removed (emoticons, the game's ***** censoring),
+In this order: clutter is removed (emoticons), words the game has starred out
+(*****) are guessed and marked to be bleeped (bleep.py),
 shorthand is said in full and typos in long words are fixed, digits become
 number words, and commas go in where a speaker would pause.
 
@@ -18,6 +19,7 @@ from dataclasses import dataclass, field
 
 from symspellpy import SymSpell, Verbosity
 
+from .bleep import MARKS, has_starred, mark
 from .dataset import _word_frequency, unstretch
 from .heroes import HEROES
 
@@ -359,11 +361,11 @@ def add_commas(text: str, names: frozenset[str] | None = None) -> str:
 
 def has_words(text: str) -> bool:
     """False for a message there is nothing to say of: "?", ":)", "<3"."""
-    return re.search(r"[A-Za-z0-9]", _CLUTTER.sub(" ", text)) is not None
+    text = _EMOTICON.sub(" ", text)
+    return has_starred(text) or re.search(r"[A-Za-z0-9]", text) is not None
 
 
-# Emoticons, and the stars the game puts where it censors a word.
-_CLUTTER = re.compile(r"(?<!\S)(?:[:;=xX8][\-^']?[)(\]\[DPpOo3/\\|*]+|<3+|\^\^|[oO0T;>]_+[oO0T;<])(?!\S)|\*{2,}")
+_EMOTICON = re.compile(r"(?<!\S)(?:[:;=xX8][\-^']?[)(\]\[DPpOo3/\\|*]+|<3+|\^\^|[oO0T;>]_+[oO0T;<])(?!\S)")
 _DIGIT_WORD = re.compile(r"(?<![A-Za-z0-9])(?=[a-z0-9]*[a-z])(?=[a-z0-9]*\d)[a-z0-9]+(?![A-Za-z0-9])", re.IGNORECASE)
 
 
@@ -426,7 +428,8 @@ class ChatNormalizer:
                 changes.append((typed, spoken))
             return spoken
 
-        text = re.sub(r"\s+", " ", _CLUTTER.sub(" ", text)).strip()
+        text = mark(_EMOTICON.sub(" ", text))
+        text = re.sub(r"\s+", " ", re.sub(r"\*{2,}", " ", text)).strip()
         text = re.sub(r"\s+([,.!?])", r"\1", text)  # "got me :)" leaves no space before the full stop
         # "m8", "n1": before anything takes the digits for a number.
         text = _DIGIT_WORD.sub(lambda m: said(m.group(), SHORTHAND.get(m.group().lower(), m.group())), text)
@@ -434,6 +437,8 @@ class ChatNormalizer:
         def fix(match: re.Match[str]) -> str:
             typed = match.group()
             before, after = text[: match.start()][-1:], text[match.end() :][:1]
+            if before and before in MARKS:
+                return typed  # to be bleeped: already the word it should be
             if before.isdigit() or after.isdigit():
                 # "3k", "1v3", "x2", "2nd": part of how the number is written.
                 return said(typed, _GLUED.get(typed.lower(), typed))

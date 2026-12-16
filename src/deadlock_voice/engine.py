@@ -65,6 +65,9 @@ _MODEL_FILES = (
     "v2Pro/s2Dv2ProPlus.pth",
     "sv/pretrained_eres2netv2w24s4ep4.ckpt",
 )
+# Finds where in a spoken line a word is, for the bleeps (scripts/gsv_api.py).
+_RECOGNISER = "wav2vec2_fairseq_base_ls960_asr_ls960.pth"
+_RECOGNISER_URL = f"https://download.pytorch.org/torchaudio/models/{_RECOGNISER}"
 _NLTK = "https://huggingface.co/XXXXRT/GPT-SoVITS-Pretrained/resolve/main/nltk_data.zip"
 
 # Upstream imports jieba_fast, a compiled speed-up of jieba for Chinese, when it
@@ -163,10 +166,10 @@ def install_packages(make: str, card: gpu.Card | None) -> None:
 
 def install_models() -> None:
     folder = GSV_DIR / "GPT_SoVITS" / "pretrained_models"
-    for name in _MODEL_FILES:
+    for name in (*_MODEL_FILES, _RECOGNISER):
         target, done = folder / name, folder / (name + ".done")
         if not done.is_file():
-            download(_MODELS + name, target, name)
+            download(_RECOGNISER_URL if name == _RECOGNISER else _MODELS + name, target, name)
             done.touch()
     if not (_VENV / "nltk_data").is_dir():
         archive = download(_NLTK, TOOLS_DIR / "nltk_data.zip", "English word lists")
@@ -179,7 +182,7 @@ def is_installed() -> bool:
     """True if every step here has been finished for the pinned versions."""
     models = GSV_DIR / "GPT_SoVITS" / "pretrained_models"
     return (GSV_PYTHON.is_file() and (_VENV / "nltk_data").is_dir()
-            and all((models / (name + ".done")).is_file() for name in _MODEL_FILES)
+            and all((models / (name + ".done")).is_file() for name in (*_MODEL_FILES, _RECOGNISER))
             and (_CODE_MARK.is_file() or (GSV_DIR / ".git").is_dir()))
 
 
@@ -192,7 +195,7 @@ def setup(asked: str | None = None) -> None:
     install_code()
     print("== 2/4 Python packages")
     install_packages(make, card)
-    print("== 3/4 Base models (about 1.4 GB)")
+    print("== 3/4 Base models (about 1.8 GB)")
     install_models()
     print("== 4/4 Check")
     subprocess.run([str(GSV_PYTHON), "-s", str(PROJECT_ROOT / "scripts" / "gpu_smoke.py")], check=True, env=gsv_env())

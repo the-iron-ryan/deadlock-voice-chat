@@ -86,7 +86,7 @@ def _voice(hero: str) -> HeroVoice:
                     return gsv.takes(text, reference_wav, reference_text, seed, takes, longest,
                                      speed=speed(hero), **sampling(hero))
 
-            _voices[hero] = HeroVoice(hero, synthesise)
+            _voices[hero] = HeroVoice(hero, synthesise, locate=gsv.letters)
         return _voices[hero]
 
 
