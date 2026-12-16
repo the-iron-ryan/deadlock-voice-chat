@@ -1,7 +1,9 @@
-"""Check that PyTorch can train on this GPU (ROCm on AMD shows up as "cuda").
+"""Check that PyTorch can train on this graphics card (an AMD one shows up as "cuda" too).
 
 Runs a few optimiser steps of a small conv + transformer model, the two
 building blocks every candidate TTS model uses, in fp32 and under autocast.
+Where the engine was installed without a card (`dlv-setup --gpu cpu`), one
+small step on the processor has to do.
 """
 
 import time
@@ -9,8 +11,12 @@ import time
 import torch
 import torch.nn as nn
 
-print("torch", torch.__version__, "| hip", getattr(torch.version, "hip", None))
-assert torch.cuda.is_available(), "PyTorch does not see a GPU"
+print("torch", torch.__version__, "| cuda", torch.version.cuda, "| hip", getattr(torch.version, "hip", None))
+if torch.__version__.endswith("+cpu"):
+    print("sum:", torch.ones(8, 8).matmul(torch.ones(8, 8)).sum().item(), "-- OK, on the processor only")
+    raise SystemExit(0)
+if not torch.cuda.is_available():
+    raise SystemExit("PyTorch does not see the graphics card. Update its driver and run `uv run dlv-setup` again.")
 dev = torch.device("cuda")
 props = torch.cuda.get_device_properties(0)
 print(f"device: {props.name}, {props.total_memory / 2**30:.1f} GiB")

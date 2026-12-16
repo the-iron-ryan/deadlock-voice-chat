@@ -21,34 +21,42 @@ What the first runs in the game showed:
 With Deadlock closed:
 
 ```sh
-scripts/install.sh --game-hero viper
+uv run dlv-install --game-hero viper
 ```
 
 That is the whole installation, and also the update: run it again after a
 Deadlock update, after `git pull`, after training a voice or changing
-`heroes.py`. It remembers its options. It does three things and then reports
-what is installed and which heroes have a voice:
+`heroes.py`. It is the same on Windows and Linux, skips what is done already
+and remembers its options. At the end it reports what is installed and which
+heroes have a voice:
 
 | Step | What | By hand |
 |---|---|---|
+| The speech engine | GPT-SoVITS, the PyTorch build for your graphics card, and the base models | `uv run dlv-setup` |
+| The voices | Downloaded if any are missing or from an older release, after asking. Voices you trained yourself are left alone | `uv run dlv-download` |
+| The heroes' lines | Extracted from your own copy of the game | `uv run dlv-extract --hero <codename>` |
 | The add-on | Built from your game's own chat layout and copied into `game/citadel/addons`. The first time it says what it changes and asks. Skipped while the game is running, which reads these files only at start | `uv run dlv-addon build`, `uv run dlv-addon install` |
-| Starting with the game | A service of your user account (systemd) that watches for the Deadlock process: it starts the voices when the game starts and stops them, freeing the video card, about 20 seconds after the game has closed. Restarted by every run of the script, which is how new code and new voices come into use | `uv run dlv-autostart install`, `status`, `remove` |
-| The programs | `uv sync` | |
+| Starting with the game | A watcher that starts when you log in (a systemd service of your user account on Linux, a start-up program on Windows) and looks for the Deadlock process: it starts the voices when the game starts and stops them, freeing the video card, about 20 seconds after the game has closed. Restarted by every run of `dlv-install`, which is how new code and new voices come into use | `uv run dlv-autostart install`, `status`, `remove` |
 
 So once installed there is nothing to start: launch Deadlock, and by the time
 you are in the hideout the voices are ready (about 20 seconds). The add-on
 itself is loaded by the game at every start, until a game update resets
-`gameinfo.gi`; `scripts/install.sh` puts it back.
+`gameinfo.gi`; `uv run dlv-install` puts it back.
+
+On Windows the watcher keeps some of the project's files open. If an update
+stops with "Access is denied", run `uv run --no-sync dlv-autostart remove`
+first, then `uv run dlv-install` again.
 
 The voices are not started while a voice is being trained or measured on the
 same machine (`dlv-train`, `dlv-eval`): both need the video card, and the
 training job is the one that would fail. `uv run dlv-autostart status` says
 when that is the case.
 
-What the watcher did is in `journalctl --user -u deadlock-voice`, and what
-the voice server heard and said in `data/logs/game_server.log`.
+What the watcher did is in `journalctl --user -u deadlock-voice` on Linux and in
+`data/logs/watcher.log` on Windows. What the voice server heard and said is in
+`data/logs/game_server.log`.
 
-Without systemd (or with `--no-autostart`), start the server yourself before
+On Linux without systemd, or with `--no-autostart`, start the server yourself before
 the game:
 
 ```sh
@@ -89,8 +97,8 @@ volume sliders. Moving it changes the loudness at once, and when it comes to
 rest a hero says "Voice check" at the new level, so it can be set by ear.
 
 The level is kept by the voice server (`data/addon/volume`), not by the game,
-so it outlasts game updates and a rebuilt add-on. `scripts/install.sh --volume
-60` and `dlv-chat --volume 60` set the same value, and the slider shows it the
+so it outlasts game updates and a rebuilt add-on. `uv run dlv-install
+--volume 60` and `dlv-chat --volume 60` set the same value, and the slider shows it the
 next time the menu is opened (within a few seconds if it is open already).
 
 How it is done:
@@ -341,7 +349,7 @@ another make of card only `--voices` applies.)
   conflicts with this one.
 - **The settings menu is replaced by a copy of itself plus one row.** The copy
   is taken from your game when the add-on is built, and a game update switches
-  the add-on off until `scripts/install.sh` is run again, so a stale copy
+  the add-on off until `dlv-install` is run again, so a stale copy
   should not hide a setting Valve adds. That has not been seen happen yet.
 - **A game update can change the chat layout.** The add-on should record which
   version of the file it was built from and refuse to install over a

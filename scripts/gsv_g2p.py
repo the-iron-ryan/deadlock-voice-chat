@@ -13,7 +13,7 @@ hits. Sources:
     split     cut into known words ("goodfellas" -> good + fellas)
     guess     the neural letter-to-sound model
 
-Run from anywhere; needs the GPT-SoVITS environment (scripts/setup_gptsovits.sh).
+Run from anywhere; needs the GPT-SoVITS environment (`uv run dlv-setup`).
 """
 
 import os

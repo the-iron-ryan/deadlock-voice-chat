@@ -184,7 +184,7 @@ support yet.
 ## 6. GPT-SoVITS on the RX 7900 XTX: what it took
 
 GPT-SoVITS was chosen on 2026-12-09. It runs on this card, with four
-adjustments, all encoded in `scripts/setup_gptsovits.sh` and
+adjustments, all encoded in `src/deadlock_voice/engine.py` and
 `src/deadlock_voice/gsv.py`:
 
 | Problem | Fix |
@@ -418,7 +418,7 @@ the external GPU did not come back on wake. Since then:
 - `gsv.py` watches free memory and stops the job when under 2 GiB is left;
 - SoVITS trains at batch 8 (about 12 GiB, 30-35 minutes a hero);
 - long jobs run under `systemd-inhibit`, including the lid switch;
-- jobs go through a queue (`scripts/run_queue.sh`), one at a time.
+- jobs run one at a time (since 2026-12-15 with `dlv-add-hero`).
 
 The Doorman was the one to break it because he has what nobody else has:
 the speeches of his ultimate, 94 clips and a quarter of his audio, ten of
@@ -595,7 +595,7 @@ What was learned:
 ## 11. The other thirty voices (2026-12-11 to 12-12)
 
 Every remaining hero was trained the same way, one after another from a
-queue (`scripts/run_queue.sh`): 27 playable heroes, one of them (Sinclair)
+queue: 27 playable heroes, one of them (Sinclair)
 as two voices, and Violet and Baba, which the game's files mark as in
 development but which have full sets of lines. Yamato was left for last
 because most of her lines are in Japanese. Training took 29 to 43 minutes a
@@ -808,7 +808,31 @@ None of this was listened to. The takes, with what the recogniser heard
 beside each, are made into pages by `data/tmp/chat/all_heroes.py` and
 `all_pages.py` (`data/samples/chat_all/index.html`).
 
-## 13. Open questions
+## 13. NVIDIA and Windows (2026-12-15)
+
+The setup was rewritten in Python so that one command works on both systems.
+What had to be found out:
+
+| Question | Answer |
+|---|---|
+| Is there a PyTorch 2.8.0 for every combination? | CUDA 12.6 and 12.8 builds for Windows and Linux. ROCm 6.4 for Linux only, so AMD on Windows is out |
+| Which CUDA build? | 12.6, except for cards of compute capability 12 (RTX 50 series), which it does not know: 12.8 |
+| Do GPT-SoVITS's requirements install on Windows without a compiler? | Not as they are: `pyopenjtalk` and `jieba_fast` have no Windows builds. They serve Japanese and Chinese, so the packages for other languages are left out. `jieba_fast` is imported at start whatever the language; plain `jieba`, which has the same functions, stands in for it |
+| Does leaving them out change English? | No. Fifteen test lines give identical phonemes in the old installation, a new one on Linux and one on Windows |
+
+Tested on Windows: there is no Windows machine here, so a Windows Python
+3.12, Windows `uv` and the Windows builds of every package were run under Wine,
+on the processor. The unit tests, `dlv-setup` from nothing, `dlv-install`
+against a stand-in game folder, extraction of one hero, the watcher's round
+(game starts, voices start, game closes, voices stop) and removal all worked,
+and six spoken lines were as clear to the speech recogniser as the same six
+made on Linux.
+
+**Not tested:** Windows itself, any NVIDIA card (the code that asks for its
+memory has only met a stand-in), the game under Windows, and training on
+either.
+
+## 14. Open questions
 
 - **In-game chat** has been through whole matches, other players'
   messages included ([in-game.md](in-game.md)). How much a capped frame

@@ -47,8 +47,8 @@ ceiling = torch.stack([
     for i in range(len(real))
 ]).mean()
 
-with args.out.open("w") as out:
+with args.out.open("w", encoding="utf-8") as out:
     out.write(json.dumps({"id": "__real__", "similarity": float(ceiling)}) + "\n")
-    for line in args.takes.read_text().splitlines():
+    for line in args.takes.read_text(encoding="utf-8").splitlines():
         take = json.loads(line)
         out.write(json.dumps({"id": take["id"], "similarity": float(embed(take["wav"]) @ centroid)}) + "\n")

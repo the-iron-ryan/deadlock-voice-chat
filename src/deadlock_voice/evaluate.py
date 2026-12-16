@@ -78,7 +78,7 @@ def _measure(out: Path, takes: list[dict]) -> list[dict]:
     """Force-align and measure synthesised takes ({id, wav, text, ...}); returns them measured."""
     (out / "prosody_in.jsonl").write_text("\n".join(json.dumps(t) for t in takes) + "\n")
     _run(str(_SCRIPTS / "gsv_prosody.py"), str(out / "prosody_in.jsonl"), str(out / "prosody.jsonl"))
-    return [json.loads(line) for line in (out / "prosody.jsonl").read_text().splitlines()]
+    return [json.loads(line) for line in (out / "prosody.jsonl").read_text(encoding="utf-8").splitlines()]
 
 
 def _holdout_dir(hero: str) -> Path:
@@ -127,7 +127,7 @@ def _similarity(hero: str, out: Path) -> tuple[dict[str, float], float]:
     _run(str(_SCRIPTS / "gsv_similarity.py"), "--real", str(_holdout_dir(hero)),
          str(out / "prosody_in.jsonl"), str(out / "similarity.jsonl"))
     scores = {}
-    for line in (out / "similarity.jsonl").read_text().splitlines():
+    for line in (out / "similarity.jsonl").read_text(encoding="utf-8").splitlines():
         row = json.loads(line)
         scores[row["id"]] = row["similarity"]
     return scores, scores.pop("__real__")

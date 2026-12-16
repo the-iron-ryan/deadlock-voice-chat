@@ -23,10 +23,10 @@ card with the game.
 | | Minimum | Recommended |
 |---|---|---|
 | **VRAM** | 12 GB, with only a few voices loaded at once | 16 GB, or 24 GB for a full match of voices at 4K |
-| **Graphics card** | AMD with ROCm support | AMD with ROCm support |
+| **Graphics card** | NVIDIA, or AMD with ROCm support (Linux only) | The same |
 | **Memory (RAM)** | 16 GB | 32 GB |
 | **Storage** | 50 GB free | 50 GB free, on an SSD |
-| **System** | Linux | Linux |
+| **System** | Windows 10 or 11, or Linux | The same |
 
 You also need Deadlock installed through Steam.
 
@@ -37,23 +37,50 @@ You also need Deadlock installed through Steam.
   ([details](docs/in-game.md)).
 - **What has been tested:** only a 24 GB Radeon RX 7900 XTX with 32 GB of RAM,
   on Linux. The other figures are estimates.
-- **NVIDIA and Windows:** not supported yet. An NVIDIA card needs a different
-  PyTorch build in the setup script.
+- **NVIDIA and Windows are experimental.** The Windows version has been run
+  from installation to spoken chat, but only in a compatibility layer (Wine),
+  without a graphics card and without the game. No NVIDIA card has been tried
+  yet. If you try either, please open an issue and say how it went.
+- **AMD on Windows does not work:** the PyTorch release used here has no AMD
+  build for Windows.
 
 ## Install
 
-_To fill in._
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/), which
+   fetches Python and everything else that is needed:
+
+   | Windows (PowerShell) | Linux |
+   |---|---|
+   | `winget install astral-sh.uv` | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
+
+   On Linux, also install `ffmpeg` with your package manager. On Windows it is
+   downloaded for you.
+2. Download this repository (**Code → Download ZIP**, then unpack it, or
+   `git clone`) to a place where it can stay.
+3. Close Deadlock, open a terminal in that folder, and run:
+
+   ```sh
+   uv run dlv-install
+   ```
+
+It finds your graphics card and your copy of Deadlock, then sets up the speech
+engine, the voices, each hero's lines from your own game files, the add-on for
+the game, and starting with the game. It asks before downloading the voices
+(14.8 GB) and before changing anything in the game's folder. If it is
+interrupted, run it again: finished steps are skipped and downloads resume.
+
+**To update**, after a Deadlock update or after getting new code, run the same
+command again. **To uninstall**, run `uv run dlv-autostart remove`, then
+`uv run dlv-addon remove`, and delete the folder.
 
 ## Usage
 
-For now the mod runs outside the game, as a chat page in your browser.
+Once installed there is nothing to start: launch Deadlock, and typed chat is
+spoken in the voice of the hero whose player typed it
+([more below](#in-the-game)).
 
-Before the first launch, each hero you want to speak as needs their voice
-lines extracted from your copy of Deadlock, and GPT-SoVITS has to be
-installed. Both are covered under [Setup](docs/development.md#setup) in the
-developer guide.
-
-Start it from the repository folder:
+There is also a chat page in your browser, for trying the voices without the
+game. Start it from the repository folder:
 
 ```sh
 uv run dlv-chat
@@ -87,18 +114,10 @@ To stop it, press Ctrl+C in the terminal. To use another port, run
 
 ## In the game
 
-With Deadlock closed, from this folder:
-
-```sh
-scripts/install.sh
-```
-
-It builds a small interface add-on from your own copy of the game, puts it in
-the game's addons folder (it says what it changes and asks first), and sets
-the voices to start whenever Deadlock starts. After that, chat typed in the
-game is spoken in the voice of the hero whose player typed it. Run the same
-script again after a Deadlock update or after getting new voices. Details,
-and how to take it out again: [docs/in-game.md](docs/in-game.md).
+`uv run dlv-install` builds a small interface add-on from your own copy of the
+game, puts it in the game's addons folder (it says what it changes and asks
+first), and sets the voices to start whenever Deadlock starts. Details, and how
+to take it out again: [docs/in-game.md](docs/in-game.md).
 
 ### Settings
 
@@ -113,7 +132,7 @@ so you can set it by ear, and the level is remembered.
 
 The trained voices are published at
 [huggingface.co/the-iron-ryan/deadlock-voice-chat](https://huggingface.co/the-iron-ryan/deadlock-voice-chat)
-(14.8 GB for all 45 voices) and are fetched with:
+(14.8 GB for all 45 voices). `dlv-install` fetches them; by themselves:
 
 ```sh
 uv run dlv-download

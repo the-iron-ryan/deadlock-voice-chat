@@ -139,7 +139,7 @@ test("with the voices not running the slider stays where it was and a change wai
 test("while the menu is in front of you the slider follows a change made elsewhere", () => {
     const m = menu({ volume: 100 });
     m.ticks(2);
-    m.server.volume = 25;                            // scripts/install.sh --volume 25, say
+    m.server.volume = 25;                            // dlv-install --volume 25, say
     m.ticks(50);
     assert.equal(m.shows(), 100);                    // menu closed: nobody is looking, nothing is asked
     assert.equal(m.server.requests.length, 1);

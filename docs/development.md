@@ -56,19 +56,27 @@ in [docs/research.md](research.md).
 
 ## Setup
 
-Needs `uv`, `ffmpeg`, `git`, Deadlock installed through Steam, and an AMD GPU
-with working ROCm support in the kernel driver (developed on an RX 7900 XTX).
-An NVIDIA card would need a different PyTorch build in the setup script.
+Needs `uv`, Deadlock installed through Steam, and an NVIDIA card, or on Linux
+an AMD card with working ROCm support in the kernel driver (developed on an RX
+7900 XTX). On Linux `ffmpeg` has to be installed as well; on Windows it is
+fetched. Every command is the same on both systems.
+
+`uv run dlv-install` does everything up to a working mod ([in-game.md](in-game.md)).
+Step by step, for one hero:
 
 ```sh
-uv sync
+uv run dlv-setup                      # GPT-SoVITS, PyTorch for your card, base models
 uv run dlv-extract --hero ratking     # voice lines + subtitles out of the game, ~10 s
-scripts/setup_gptsovits.sh            # GPT-SoVITS + PyTorch ROCm + base models, ~16 GB
 uv run dlv-download --hero ratking    # the published voice, 330 MB ...
 uv run dlv-train --hero ratking       # ... or train it yourself: roughly 45 minutes
 uv run dlv-chat                       # then open http://127.0.0.1:8765
 uv run dlv-eval --name check          # optional: measure pauses, intensity and glitches
 ```
+
+`dlv-setup` picks the PyTorch build from the card it finds, and takes the one
+with the most memory if there are several. `--gpu nvidia`, `amd` or `cpu`
+overrides it (`cpu` is far too slow for a game, but enough to see that things
+work). What was chosen is kept in `tools/gsv-venv/engine.json`.
 
 Extracted audio is not in the repository, so on a fresh clone the extract step
 is repeated for every hero in `heroes.py`. Trained weights are not in it
@@ -87,7 +95,7 @@ accent.
    the extract step) maps them to display names.
 2. See how the front end reads the hero's unusual words and fix the wrong
    ones in `pronunciations.rep` *before* training (below).
-3. `scripts/add_hero.sh <codename>` trains the hero, tries candidate
+3. `uv run dlv-add-hero <codename>` trains the hero, tries candidate
    reference clips for each intensity level and saves the best
    (`dlv-eval --audition --apply`), then measures pauses, intensity, speaker
    similarity and intelligibility (`dlv-eval --name auto`). About an hour.
@@ -110,13 +118,12 @@ accent.
 
 Training shares the video card with the desktop, so:
 
-- One GPU job at a time. `scripts/run_queue.sh` runs the scripts in
-  `data/queue/` in name order; drop a new one in while it is running and it
-  takes its place in line. Start it with
-  `scripts/train_detached.sh queue scripts/run_queue.sh`.
-- `scripts/train_detached.sh <name> <command>` detaches a job from the
-  terminal and holds a systemd lock against sleep, idle actions and the lid
-  switch until it ends.
+- One GPU job at a time. `uv run dlv-add-hero <codename> <codename> ...` does
+  several heroes, one after another.
+- It keeps the machine awake until it ends (on Linux with a systemd lock
+  against sleep, idle actions and the lid switch), and says so if it cannot.
+  With `--background` it carries on after the terminal is closed; follow it in
+  `data/logs/status.txt`.
 - Every job is capped at 75% of the card and stopped if the card has under
   2 GiB free. Before this, one training run on a hero with long lines took
   all the video memory, the compositor crashed, and the laptop went to sleep
@@ -180,6 +187,8 @@ toward the repository's storage.
 |---|---|
 | `src/deadlock_voice/extract.py` | Game files → `data/dataset/<hero>/` (wavs, `manifest.jsonl`, `lexicon.json`) |
 | `src/deadlock_voice/gsv.py`, `scripts/gsv_api.py` | Drives GPT-SoVITS: dataset prep, training, and its HTTP server with our additions (several voices held on the card at once, several takes of a sentence in one request) |
+| `src/deadlock_voice/engine.py` | `dlv-setup`: installs GPT-SoVITS, the PyTorch build for the card, and the base models |
+| `src/deadlock_voice/system.py`, `src/deadlock_voice/gpu.py` | Everything that differs between Linux and Windows, and between NVIDIA and AMD |
 | `src/deadlock_voice/text.py` | Chat as typed → the words to say: shorthand, game-aware spell checker, numbers, commas |
 | `src/deadlock_voice/prosody.py`, `scripts/gsv_prosody.py` | Measures how each clip is delivered and relabels its transcript to match |
 | `src/deadlock_voice/heroes.py` | The hero list: display name, reference clips, sentence pause, and per-hero extras (a recorded laugh, comma retries, speed, training on the slower lines only, joining over an echo, clips never to imitate) |
@@ -188,14 +197,14 @@ toward the repository's storage.
 | `docs/heroes/` | Per hero: who they are (from the Deadlock wiki), how they talk, and what was configured because of it |
 | `src/deadlock_voice/server.py`, `web/` | The chat page and `POST /api/speak` |
 | `src/deadlock_voice/game.py`, `src/deadlock_voice/addon.py`, `addon/` | Chat from inside the game: the listener and playback, and the add-on that reports chat to it (`dlv-addon`). See [in-game.md](in-game.md) |
-| `scripts/install.sh`, `src/deadlock_voice/autostart.py` | Installing or updating the mod in the game in one step, and the service that starts the voices with the game and stops them after it (`dlv-autostart`) |
+| `src/deadlock_voice/install.py`, `src/deadlock_voice/autostart.py` | Installing or updating the mod in one step (`dlv-install`), and the watcher that starts the voices with the game and stops them after it (`dlv-autostart`) |
 | `tests/` | The add-on's script against fake game panels (Node); the listener's decisions, the order and spacing of what is played, and which voices are kept on the card (Python) |
 | `src/deadlock_voice/weights.py` | `dlv-download` and `dlv-upload`: published voices as tagged releases on Hugging Face |
 | `src/deadlock_voice/pronunciations.rep` | Phoneme overrides for words the TTS front end gets wrong |
 | `scripts/gsv_g2p.py`, `scripts/gsv_phones.py` | What the front end makes of a word, and what the actors actually say |
 | `scripts/gsv_eval.py`, `scripts/gsv_similarity.py`, `scripts/gsv_prosody.py` | The measurements behind `dlv-eval`: speaker similarity, word errors, timing and pitch |
 | `eval/chat_lines.txt`, `scripts/gsv_synth.py` | Fixed test sentences and a batch synthesiser for comparing models |
-| `scripts/add_hero.sh`, `scripts/run_queue.sh`, `scripts/train_detached.sh` | Train-audition-evaluate in one go; a one-at-a-time job queue; detached jobs that keep the machine awake |
+| `src/deadlock_voice/add_hero.py` | `dlv-add-hero`: train, audition and evaluate heroes one after another, with the machine kept awake |
 | `scripts/gsv_site/` | Caps the video memory of every GPT-SoVITS subprocess |
 | `data/`, `models/`, `tools/` | Git-ignored: extracted audio, trained weights, GPT-SoVITS itself |
 

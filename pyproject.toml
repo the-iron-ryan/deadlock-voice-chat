@@ -9,14 +9,19 @@ dependencies = [
     "fastapi>=0.166.0",
     "httpx>=0.29.0",
     "huggingface-hub>=2.7.0",
+    "nvidia-ml-py>=13.580",
+    "psutil>=7.2",
     "pyyaml>=6",
     "symspellpy>=6.10.2",
     "uvicorn>=0.56.0",
 ]
 
 [project.scripts]
+dlv-install = "deadlock_voice.install:main"
+dlv-setup = "deadlock_voice.engine:main"
 dlv-extract = "deadlock_voice.extract:main"
 dlv-train = "deadlock_voice.gsv:main"
+dlv-add-hero = "deadlock_voice.add_hero:main"
 dlv-chat = "deadlock_voice.server:main"
 dlv-eval = "deadlock_voice.evaluate:main"
 dlv-download = "deadlock_voice.weights:download_main"
@@ -25,7 +30,7 @@ dlv-addon = "deadlock_voice.addon:main"
 dlv-autostart = "deadlock_voice.autostart:main"
 
 # PyTorch and GPT-SoVITS are deliberately not declared here. They live in
-# their own environment (scripts/setup_gptsovits.sh) and this project drives
+# their own environment (`dlv-setup`, engine.py) and this project drives
 # them through subprocesses and HTTP, so `uv sync` stays small and the model
 # can be swapped without touching these dependencies.
 

@@ -33,7 +33,7 @@ request waits until nothing has been asked for a few seconds.
 
 All of this is done by replacing methods on upstream's objects, not by
 editing its files. It depends on how those objects are built, which holds
-because scripts/setup_gptsovits.sh pins the commit: when the pin moves, run
+because engine.py pins the commit: when the pin moves, run
 `dlv-eval` and read this file against the new api_v2.py and TTS.py.
 """
 

@@ -1,0 +1,38 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      engine:
+        description: Also install the speech engine (processor only, a few GB)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: uv sync --locked
+      - name: Have ffmpeg
+        run: uv run python -c "from deadlock_voice.system import ensure_ffmpeg; ensure_ffmpeg()"
+      - run: uv run python -m unittest discover -s tests
+      - run: node --test tests/
+      - name: Install the speech engine
+        if: inputs.engine
+        run: uv run dlv-setup --gpu cpu

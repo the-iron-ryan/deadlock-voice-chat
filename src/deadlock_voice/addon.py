@@ -37,6 +37,7 @@ from xml.etree import ElementTree
 
 from .paths import DATA_DIR, PROJECT_ROOT, find_game_dir
 from .s2v import ensure_s2v
+from .system import running_programs
 
 _SOURCE = PROJECT_ROOT / "addon"
 ADDON_DIR = DATA_DIR / "addon"
@@ -65,6 +66,10 @@ _SLIDER = (
     'min="0.0" max="1.0" snap="0.01" percentage="true" textentry="true" />'
     '</PopupSettingsSettingsRow>'
 )
+
+
+# The game's own program, under Proton as well as on Windows.
+_GAME_PROGRAMS = {"deadlock.exe", "deadlock", "project8.exe"}
 
 
 def resource(text: str, kind: str) -> bytes:
@@ -207,7 +212,7 @@ def build(game_dir: Path, port: int = PORT, debug: bool = True) -> Path:
     }, indent=1) + "\n", encoding="utf-8")
     if slider:
         print(f"Built without the volume slider in the game's settings: {slider}.\n"
-              f"Chat is spoken as before; set the loudness with `scripts/install.sh --volume N`.")
+              f"Chat is spoken as before; set the loudness with `dlv-install --volume N`.")
     return VPK
 
 
@@ -267,23 +272,17 @@ def without_addons_path(gameinfo: str) -> str:
 
 
 def game_is_running() -> bool:
-    """True if a process on this machine is the game (Linux; elsewhere it is not checked).
-
-    Goes by each process's own program name, so that a shell command which
-    merely mentions the game does not count.
-    """
-    for cmdline in Path("/proc").glob("[0-9]*/cmdline"):
-        try:
-            program = cmdline.read_bytes().split(b"\0", 1)[0].decode("utf-8", "replace")
-        except OSError:
-            continue
-        if re.split(r"[\\/]", program)[-1].lower() in ("deadlock.exe", "deadlock", "project8.exe"):
-            return True
-    return False
+    """True if a program running on this machine is the game."""
+    return not _GAME_PROGRAMS.isdisjoint(running_programs())
 
 
 def _record() -> dict:
     return json.loads(_RECORD.read_text(encoding="utf-8")) if _RECORD.is_file() else {}
+
+
+def is_installed() -> bool:
+    """True if the add-on was put into the game before, and so agreed to."""
+    return _RECORD.is_file()
 
 
 def install(game_dir: Path) -> None:
@@ -365,7 +364,7 @@ def status(game_dir: Path) -> None:
           + ("  <- a game update reset it: install again" if installed and not looks else ""))
 
 
-_WARNING = """\
+WARNING = """\
 This puts an unofficial interface add-on into your copy of Deadlock:
 
   - one VPK in game/citadel/addons, replacing the chat panel's layout with the
@@ -396,7 +395,7 @@ def main() -> None:
         print(f"Built {path} ({path.stat().st_size} bytes) for game build {game_build(game_dir)}")
     elif args.action == "install":
         if not args.yes:
-            print(_WARNING)
+            print(WARNING)
             if not sys.stdin.isatty():
                 raise SystemExit("\nNot installing without a yes: run this in a terminal, or pass --yes.")
             if input("\nInstall? [y/N] ").strip().lower() not in ("y", "yes"):

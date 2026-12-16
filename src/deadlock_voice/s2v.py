@@ -10,27 +10,28 @@ import zipfile
 from pathlib import Path
 
 from .paths import TOOLS_DIR
+from .system import WINDOWS
 
 S2V_VERSION = "21.2"
 _S2V_DIR = TOOLS_DIR / "s2v"
-_S2V_BIN = _S2V_DIR / "Source2Viewer-CLI"
+_S2V_BIN = _S2V_DIR / ("Source2Viewer-CLI.exe" if WINDOWS else "Source2Viewer-CLI")
 
 
 def ensure_s2v() -> Path:
     """Return the path to Source2Viewer-CLI, downloading the pinned release if absent."""
     if _S2V_BIN.is_file():
         return _S2V_BIN
-    arch = {"x86_64": "x64", "aarch64": "arm64"}[platform.machine()]
+    arch = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "arm64"}[platform.machine().lower()]
     url = (
         "https://github.com/ValveResourceFormat/ValveResourceFormat/releases/"
-        f"download/{S2V_VERSION}/cli-linux-{arch}.zip"
+        f"download/{S2V_VERSION}/cli-{'windows' if WINDOWS else 'linux'}-{arch}.zip"
     )
     print(f"Fetching Source2Viewer-CLI {S2V_VERSION} ...")
     with urllib.request.urlopen(url) as resp:
         archive = zipfile.ZipFile(io.BytesIO(resp.read()))
     _S2V_DIR.mkdir(parents=True, exist_ok=True)
     archive.extractall(_S2V_DIR)
-    _S2V_BIN.chmod(0o755)
+    _S2V_BIN.chmod(0o755)  # does nothing on Windows
     return _S2V_BIN
 
 

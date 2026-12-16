@@ -1,0 +1,3 @@
+# The same files on every system: scripts and the add-on's sources keep their line ends on Windows.
+* text=auto eol=lf
+*.png binary

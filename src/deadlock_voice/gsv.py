@@ -1,4 +1,4 @@
-"""Driving GPT-SoVITS (installed by scripts/setup_gptsovits.sh) without its web UI.
+"""Driving GPT-SoVITS (installed by engine.py) without its web UI.
 
 GPT-SoVITS lives in its own checkout and Python environment under tools/.
 Everything here talks to it through subprocesses, so this project never
@@ -13,7 +13,6 @@ import collections
 import json
 import os
 import shutil
-import signal
 import subprocess
 import time
 from pathlib import Path
@@ -21,17 +20,23 @@ from pathlib import Path
 import httpx
 import yaml
 
+from . import gpu
 from .dataset import dataset_dir, is_holdout, load_manifest
 from .heroes import HEROES, gpt_share
 from .paths import MODELS_DIR, PROJECT_ROOT, TOOLS_DIR
+from .system import own_group, stop_tree, venv_python
 
 GSV_DIR = TOOLS_DIR / "GPT-SoVITS"
-GSV_PYTHON = TOOLS_DIR / "gsv-venv" / "bin" / "python"
+GSV_PYTHON = venv_python(TOOLS_DIR / "gsv-venv")
+# Upstream's own pronunciation overrides, and a copy from before ours were added.
+HOT_DICT = "GPT_SoVITS/text/engdict-hot.rep"
+PRISTINE_HOT_DICT = GSV_DIR / "GPT_SoVITS" / "text" / "engdict-hot.upstream.rep"
 
 VERSION = "v2ProPlus"
 # Half-precision convolutions segfault inside MIOpen on this stack (torch 2.8,
 # ROCm 6.4, RX 7900 XTX), so everything with conv layers runs in fp32. The GPT
-# half is a pure transformer and trains fine under 16-bit autocast.
+# half is a pure transformer and trains fine under 16-bit autocast. NVIDIA cards
+# could do without this, but then a voice would not be the one that was measured.
 CONV_HALF_PRECISION = False
 # Paths below are relative to GSV_DIR, which every subprocess uses as its cwd.
 _PRETRAINED = "GPT_SoVITS/pretrained_models"
@@ -65,11 +70,15 @@ def gsv_env(extra: dict[str, str] | None = None) -> dict[str, str]:
         [str(GSV_DIR), str(GSV_DIR / "GPT_SoVITS"), str(PROJECT_ROOT / "scripts" / "gsv_site")]
     )
     env.setdefault("DLV_VRAM_FRACTION", VRAM_FRACTION)
-    # One GPU, the first, from the very start of each process. The upstream
+    # One GPU (gpu.py picks it) from the very start of each process. The upstream
     # scripts select it themselves, but only after start-up; the memory cap
     # touches the GPU before that, and a trainer that has already seen a
     # second device (a laptop's integrated graphics) tries to train on both.
-    env.setdefault("CUDA_VISIBLE_DEVICES", "0")
+    for name, value in gpu.environment().items():
+        env.setdefault(name, value)
+    # Upstream opens text files without naming an encoding, which on Windows
+    # would be read in the system's own code page.
+    env["PYTHONUTF8"] = "1"
     # MIOpen (AMD's cuDNN) otherwise benchmarks conv algorithms for every new
     # input length, about 10 s per distinct utterance length.
     env["MIOPEN_FIND_MODE"] = "FAST"
@@ -77,27 +86,23 @@ def gsv_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     return env
 
 
+def _card() -> str:
+    """The number of the card in use, for the upstream scripts that choose one themselves."""
+    return gsv_env()["CUDA_VISIBLE_DEVICES"]
+
+
 def _vram() -> tuple[int, int] | None:
-    """(bytes used, bytes total) on the largest video card, or None if the driver does not say."""
-    cards = []
-    for total in Path("/sys/class/drm").glob("card*/device/mem_info_vram_total"):
-        try:
-            cards.append((int(total.read_text()), int(total.with_name("mem_info_vram_used").read_text())))
-        except (OSError, ValueError):
-            pass
-    if not cards:
-        return None
-    total, used = max(cards)
-    return used, total
+    """(bytes used, bytes total) on the card the voices run on, or None if its driver does not say."""
+    card = gpu.in_use()
+    return (card.used, card.total) if card else None
 
 
 def _run(script: str, *args: str, env: dict[str, str] | None = None) -> None:
     """Run a GPT-SoVITS script to completion, watching the card's memory while it runs."""
     if not GSV_PYTHON.is_file():
-        raise SystemExit("GPT-SoVITS is not installed - run scripts/setup_gptsovits.sh")
+        raise SystemExit("GPT-SoVITS is not installed - run `uv run dlv-setup`")
     command = [str(GSV_PYTHON), "-s", script, *args]
-    # Its own process group, so a stop reaches the workers it spawns too.
-    process = subprocess.Popen(command, cwd=GSV_DIR, env=gsv_env(env), start_new_session=True)
+    process = subprocess.Popen(command, cwd=GSV_DIR, env=gsv_env(env), **own_group())
     strikes = 0
     while True:
         try:
@@ -105,14 +110,13 @@ def _run(script: str, *args: str, env: dict[str, str] | None = None) -> None:
             break
         except subprocess.TimeoutExpired:
             pass
+        except BaseException:  # Ctrl+C here does not reach it, and it would train on
+            stop_tree(process)
+            raise
         vram = _vram()
         strikes = strikes + 1 if vram and vram[1] - vram[0] < VRAM_RESERVE else 0
         if strikes >= 2:  # two readings in a row: not a blip
-            os.killpg(process.pid, signal.SIGTERM)
-            try:
-                process.wait(timeout=20)
-            except subprocess.TimeoutExpired:
-                os.killpg(process.pid, signal.SIGKILL)
+            stop_tree(process)
             raise SystemExit(
                 f"Stopped {Path(script).name}: video memory nearly full "
                 f"({vram[0] / 2**30:.1f} of {vram[1] / 2**30:.0f} GiB in use). "
@@ -129,17 +133,17 @@ def install_pronunciations() -> None:
     CMUdict. The file is rebuilt from upstream's own entries plus ours, so
     this is safe to call repeatedly.
     """
-    hot_dict = "GPT_SoVITS/text/engdict-hot.rep"
-    upstream = subprocess.run(
-        ["git", "-C", str(GSV_DIR), "show", f"HEAD:{hot_dict}"],
-        check=True, capture_output=True, text=True,
-    ).stdout.splitlines()
+    if PRISTINE_HOT_DICT.is_file():
+        upstream = PRISTINE_HOT_DICT.read_text(encoding="utf-8").splitlines()
+    else:  # installed by this project's earlier setup script, as a git checkout
+        upstream = subprocess.run(["git", "-C", str(GSV_DIR), "show", f"HEAD:{HOT_DICT}"],
+                                  check=True, capture_output=True, encoding="utf-8").stdout.splitlines()
     ours = [
         line.strip()
-        for line in (Path(__file__).parent / "pronunciations.rep").read_text().splitlines()
+        for line in (Path(__file__).parent / "pronunciations.rep").read_text(encoding="utf-8").splitlines()
         if line.strip() and not line.startswith("#")
     ]
-    (GSV_DIR / hot_dict).write_text("\n".join(upstream + ours) + "\n", encoding="utf-8")
+    (GSV_DIR / HOT_DICT).write_text("\n".join(upstream + ours) + "\n", encoding="utf-8")
 
 
 def write_train_list(hero: str) -> Path:
@@ -174,7 +178,7 @@ def prepare(hero: str, text_only: bool = False) -> Path:
         "opt_dir": f"logs/{hero}",
         "i_part": "0",
         "all_parts": "1",
-        "_CUDA_VISIBLE_DEVICES": "0",
+        "_CUDA_VISIBLE_DEVICES": _card(),
         "is_half": str(CONV_HALF_PRECISION),
         "version": VERSION,
     }
@@ -207,7 +211,7 @@ def prepare(hero: str, text_only: bool = False) -> Path:
 
 def train_sovits(hero: str, epochs: int = 8, batch_size: int = 8) -> Path:
     """Fine-tune the SoVITS half (timbre / acoustic model). Returns the final weights."""
-    config = json.loads((GSV_DIR / _S2_CONFIG).read_text())
+    config = json.loads((GSV_DIR / _S2_CONFIG).read_text(encoding="utf-8"))
     config["train"].update(
         batch_size=batch_size,
         epochs=epochs,
@@ -218,7 +222,7 @@ def train_sovits(hero: str, epochs: int = 8, batch_size: int = 8) -> Path:
         if_save_latest=True,
         if_save_every_weights=True,
         save_every_epoch=4,
-        gpu_numbers="0",
+        gpu_numbers=_card(),
         grad_ckpt=False,
         lora_rank="32",
     )
@@ -230,7 +234,7 @@ def train_sovits(hero: str, epochs: int = 8, batch_size: int = 8) -> Path:
     _fresh_dir(GSV_DIR / "logs" / hero / f"logs_s2_{VERSION}")
     (GSV_DIR / config["save_weight_dir"]).mkdir(exist_ok=True)
     config_path = GSV_DIR / "logs" / hero / "tmp_s2.json"
-    config_path.write_text(json.dumps(config))
+    config_path.write_text(json.dumps(config), encoding="utf-8")
 
     _run("GPT_SoVITS/s2_train.py", "--config", str(config_path))
     return _latest(GSV_DIR / config["save_weight_dir"], f"{hero}_e{epochs}_s*.pth")
@@ -261,7 +265,7 @@ def _prosody_lines(hero: str) -> str:
 
 def train_gpt(hero: str, epochs: int = 15, batch_size: int = 12) -> Path:
     """Fine-tune the GPT half (text -> semantic tokens: prosody, accent). Returns the final weights."""
-    config = yaml.safe_load((GSV_DIR / _S1_CONFIG).read_text())
+    config = yaml.safe_load((GSV_DIR / _S1_CONFIG).read_text(encoding="utf-8"))
     weights_dir = f"GPT_weights_{VERSION}"
     config["train"].update(
         batch_size=batch_size,
@@ -280,10 +284,10 @@ def train_gpt(hero: str, epochs: int = 15, batch_size: int = 12) -> Path:
     _fresh_dir(GSV_DIR / config["output_dir"])
     (GSV_DIR / weights_dir).mkdir(exist_ok=True)
     config_path = GSV_DIR / "logs" / hero / "tmp_s1.yaml"
-    config_path.write_text(yaml.safe_dump(config, default_flow_style=False))
+    config_path.write_text(yaml.safe_dump(config, default_flow_style=False), encoding="utf-8")
 
     _run("GPT_SoVITS/s1_train.py", "--config_file", str(config_path),
-         env={"_CUDA_VISIBLE_DEVICES": "0", "hz": "25hz"})
+         env={"_CUDA_VISIBLE_DEVICES": _card(), "hz": "25hz"})
     return _latest(GSV_DIR / weights_dir, f"{hero}-e{epochs}.ckpt")
 
 
@@ -371,7 +375,7 @@ def blend_gpt(hero: str, models_dir: Path = MODELS_DIR) -> Path:
             shutil.copy2(trained, used)
         return used
     if not GSV_PYTHON.is_file():
-        raise SystemExit("GPT-SoVITS is not installed - run scripts/setup_gptsovits.sh")
+        raise SystemExit("GPT-SoVITS is not installed - run `uv run dlv-setup`")
     making = used.with_suffix(".making")  # so a stop half-way leaves no broken gpt.ckpt
     blending = subprocess.run([str(GSV_PYTHON), "-s", str(PROJECT_ROOT / "scripts" / "gsv_blend.py"),
                                str(GSV_DIR / _S1), str(source), str(share), str(making)], env=gsv_env())
@@ -452,14 +456,14 @@ class GsvServer:
         config.parent.mkdir(exist_ok=True)
         config.write_text(yaml.safe_dump({"custom": {
             "version": VERSION,
-            "device": "cuda",
+            "device": gpu.device(),
             "is_half": CONV_HALF_PRECISION,
             "t2s_weights_path": gpt,
             "vits_weights_path": sovits,
             "bert_base_path": _BERT,
             "cnhuhbert_base_path": _HUBERT,
-        }}))
-        log = (PROJECT_ROOT / "data" / f"gsv_server_{self._port}.log").open("w")
+        }}), encoding="utf-8")
+        log = (PROJECT_ROOT / "data" / f"gsv_server_{self._port}.log").open("w", encoding="utf-8")
         self._process = subprocess.Popen(
             [str(GSV_PYTHON), "-s", str(PROJECT_ROOT / "scripts" / "gsv_api.py"), "-a", "127.0.0.1",
              "-p", str(self._port), "-c", str(config)],
@@ -582,11 +586,7 @@ class GsvServer:
 
     def stop(self) -> None:
         if self._process and self._process.poll() is None:
-            self._process.terminate()
-            try:
-                self._process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                self._process.kill()
+            stop_tree(self._process, grace=10)
 
 
 def main() -> None:
