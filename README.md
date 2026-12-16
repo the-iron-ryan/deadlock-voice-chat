@@ -22,27 +22,32 @@ card with the game.
 
 | | Minimum | Recommended |
 |---|---|---|
-| **VRAM** | 12 GB, with only a few voices loaded at once | 16 GB, or 24 GB for a full match of voices at 4K |
-| **Graphics card** | NVIDIA, or AMD with ROCm support (Linux only) | The same |
+| **VRAM** | 8 GB | 16 GB, or 24 GB at 4K |
+| **Graphics card** | NVIDIA or AMD | The same |
 | **Memory (RAM)** | 16 GB | 32 GB |
 | **Storage** | 50 GB free | 50 GB free, on an SSD |
 | **System** | Windows 10 or 11, or Linux | The same |
 
 You also need Deadlock installed through Steam.
 
-- **How much VRAM the voices use:** about 2 GB for the first voice and 0.8 GB
-  for each one after it, so around 11 GB for all twelve heroes in a match.
-- **If you have less:** fewer voices are kept loaded, and the others take about
-  a second longer to speak. You can set the number yourself with `--voices`
-  ([details](docs/in-game.md)).
+- **How much VRAM the voices use:** about 2.3 GB with one voice loaded, and
+  0.8 GB more for each extra one. All twelve heroes of a match take around
+  11 GB.
+- **With less VRAM, every hero still speaks.** Fewer voices stay loaded, and a
+  hero whose voice is not loaded takes a second or two longer. The mod adjusts
+  this by itself, or you can set the limit with `--voices`
+  ([details](docs/in-game.md#video-memory)).
+- **On an 8 GB card,** install with `uv run dlv-install --voices 1`, play at
+  1080p, and set the game's textures to Medium or lower. This should fit going
+  by the measurements, but nobody has tried it yet.
+- **AMD cards need Linux** and ROCm support. They do not work on Windows yet,
+  because the PyTorch release used here has no AMD build for it.
 - **What has been tested:** only a 24 GB Radeon RX 7900 XTX with 32 GB of RAM,
   on Linux. The other figures are estimates.
 - **NVIDIA and Windows are experimental.** The Windows version has been run
   from installation to spoken chat, but only in a compatibility layer (Wine),
   without a graphics card and without the game. No NVIDIA card has been tried
   yet. If you try either, please open an issue and say how it went.
-- **AMD on Windows does not work:** the PyTorch release used here has no AMD
-  build for Windows.
 
 ## Install
 
@@ -132,18 +137,49 @@ so you can set it by ear, and the level is remembered.
 
 The trained voices are published at
 [huggingface.co/the-iron-ryan/deadlock-voice-chat](https://huggingface.co/the-iron-ryan/deadlock-voice-chat)
-(14.8 GB for all 45 voices). `dlv-install` fetches them; by themselves:
+(14.8 GB for all 45 voices). `dlv-install` fetches them for you. To download
+them separately:
 
 ```sh
-uv run dlv-download
+uv run dlv-download                 # every hero
+uv run dlv-download --hero haze     # just one; repeat --hero for more
 ```
 
-No game audio is included: each hero's voice lines still come from your own
-copy of Deadlock. _More to fill in._
+Each voice is about 330 MB. It is a [GPT-SoVITS](https://github.com/bilibili/GPT-SoVITS)
+v2ProPlus model, fine-tuned on that hero's voice lines. `--hero` takes the name
+the game's files use, such as `hornet` for Vindicta; the
+[hero pages](docs/heroes/README.md) list them all.
+
+No game audio is included. The mod also needs short clips of each hero for the
+voice to imitate, and it takes those from your own copy of Deadlock.
+
+The voices and the code are released together, so each version of the code
+downloads the voices it was tuned for. Voices you trained yourself are never
+overwritten unless you ask for it with `--force`.
 
 ## Training a voice yourself
 
-_To fill in._ The steps are in the [developer guide](docs/development.md).
+You can retrain a hero, or train a new one when Valve adds them. After
+[installing](#install), close the game and run these, with the hero's name from
+the game's files in place of `haze`:
+
+```sh
+uv run dlv-extract --hero haze      # get the hero's voice lines from your game
+uv run dlv-add-hero haze            # train the voice, then test it (about an hour)
+uv run dlv-chat                     # listen to it in your browser
+```
+
+- **A new hero** also needs an entry in
+  [heroes.py](src/deadlock_voice/heroes.py) before the mod will use it.
+- **Training needs more VRAM than playing.** The times and settings here are from
+  a 24 GB card. If it stops because the card is full, run
+  `uv run dlv-train --hero haze --batch-size 4`, then
+  `uv run dlv-add-hero haze --check-only` for the testing part.
+- **Listen before you trust it.** The best settings are picked by measurement,
+  which can miss a voice that sounds out of character.
+
+The [developer guide](docs/development.md#adding-a-hero) covers each step,
+including how to fix mispronounced words.
 
 ## How it works
 
@@ -153,7 +189,28 @@ _To fill in._ The steps are in the [developer guide](docs/development.md).
 
 ## Credits and legal
 
-_To fill in: not affiliated with Valve; no game audio is included; voice actor credits._
+This is an unofficial fan project. It is not affiliated with, endorsed by, or
+supported by Valve. Deadlock, its characters and its audio belong to Valve.
+
+**The voice actors.** These voices imitate the performances of Deadlock's voice
+actors, who had no part in this project and have not endorsed it. Valve has not
+published a full cast list, but the community keeps one on the
+[Deadlock Wiki](https://deadlock.wiki/Voice_actors). What you hear is
+computer-generated, except when a message matches a line the hero says in the
+game: then the original recording is played from your own copy.
+
+**No game audio** is included in this repository or in the voice downloads.
+
+**Built with:**
+
+- [GPT-SoVITS](https://github.com/bilibili/GPT-SoVITS), the speech engine and
+  the base models the voices are trained from
+- [Source 2 Viewer](https://github.com/ValveResourceFormat/ValveResourceFormat),
+  which reads the voice lines out of the game's files
+- [DeadLock-Chat-Mod](https://github.com/zerogenkei-max/DeadLock-Chat-Mod),
+  which showed how an add-on can read the game's chat
+- [symspellpy](https://github.com/mammothb/symspellpy), for correcting typos in
+  chat
 
 ## License
 

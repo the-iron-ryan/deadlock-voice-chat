@@ -320,6 +320,7 @@ Measured on the same machine, a 24 GiB card:
 | The synthesis server with one voice | 2.0 |
 | Each further voice | 0.77 |
 | A full match, twelve voices | 10.6 |
+| At its peak, while speaking: one voice, two, three, four | 2.3, 3.2, 4.0, 4.7 |
 | Deadlock at 3840x2160 in the hideout (3.7 at the title screen) | 6.8 |
 | The desktop and other programs | 1.8 |
 | Twelve voices, the game and the desktop together, as measured | 19.1 |
@@ -338,8 +339,13 @@ leaves 1.5 GiB free; past that, or past `--voices`, the voice used longest
 ago gives way to the new one. If the game later grows to within 0.75 GiB
 of the card's limit, voices are let go, oldest first, as messages arrive. A
 voice that has been let go costs its second of loading the next time its
-hero speaks. (These limits are read from the AMD driver's counters; with
-another make of card only `--voices` applies.)
+hero speaks. (How full the card is comes from the driver, AMD's or NVIDIA's.)
+
+That is also what makes a small card possible. With `--voices 1` the server
+peaks at 2.3 GiB, or 2.6 GiB while one voice takes over from another, and every
+hero still speaks: loading a voice took 1.2 to 1.7 s without the game running.
+On an 8 GB card that leaves about 5.5 GiB for the game and the desktop. Not
+tried yet, and players report that the game's own use climbs during a match.
 
 ## Risks and unknowns
 

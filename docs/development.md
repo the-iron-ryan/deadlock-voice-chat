@@ -176,7 +176,7 @@ punctuation: numbers written in digits, and initialisms that are spelled out.
 None of them is a reference clip named in `heroes.py`.
 
 ```sh
-uv run dlv-download                 # every hero, 4.9 GB
+uv run dlv-download                 # every hero, 14.8 GB
 uv run dlv-download --hero haze     # one hero; repeat --hero for more
 ```
 
