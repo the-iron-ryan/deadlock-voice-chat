@@ -126,15 +126,16 @@ def trim_silence(wav: bytes, keep_seconds: float = _EDGE_SECONDS) -> bytes:
     samples = array("h", frames)
     step = params.framerate // 100
     threshold = max(max(samples, default=0), -min(samples, default=0)) / 100
-    loud = [
-        max(samples[i : i + step]) > threshold or -min(samples[i : i + step]) > threshold
-        for i in range(0, len(samples), step)
-    ]
-    if threshold == 0 or True not in loud:
+    if threshold == 0:
         return wav
+
+    def loud(i: int) -> bool:
+        return max(samples[i : i + step]) > threshold or -min(samples[i : i + step]) > threshold
+
+    steps = range(0, len(samples), step)
     keep = int(keep_seconds * params.framerate)
-    start = max(0, loud.index(True) * step - keep)
-    end = min(len(samples), (len(loud) - loud[::-1].index(True)) * step + keep)
+    start = max(0, next(filter(loud, steps)) - keep)
+    end = min(len(samples), next(filter(loud, reversed(steps))) + step + keep)
     out = io.BytesIO()
     with wave.open(out, "wb") as w:
         w.setnchannels(1)
@@ -506,10 +507,8 @@ class HeroVoice:
                 takes = [trim_silence(take) for take in self._synthesise(
                     text, clip["wav"], clip["tts_text"], seed, _BLEEP_TAKES, longest + _CUT_OFF_SECONDS)]
                 takes = [take for take in takes if shortest <= wav_seconds(take) <= longest]
-                found = self._locate(takes, text) if takes else []
-                covered = [bleep.cover(take, sentence, words) for take, words in zip(takes, found)]
-                if covered:
-                    return max(covered, key=lambda c: c[1])[0]
+                if takes:
+                    return bleep.cover(takes, sentence, self._locate(takes, text))
         except (ValueError, RuntimeError) as error:
             print(f"[bleep] not placed: {error}", flush=True)
         rest = bleep.without_marked(sentence)

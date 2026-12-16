@@ -16,8 +16,11 @@ for it. Anything else is bleeped from end to end, over a harmless word.
 
 from __future__ import annotations
 
+import functools
 import io
+import itertools
 import math
+import operator
 import re
 import wave
 from array import array
@@ -167,17 +170,15 @@ Letter = tuple[str, float, float]
 
 def _low_energy(samples: array, rate: int, step: int) -> list[float]:
     """Strength below some 500 Hz in decibels, every `step` samples: high in vowels, low in f, s, k and t."""
-    keep = math.exp(-2 * math.pi * 500 / rate)
+    share = 1 - math.exp(-2 * math.pi * 500 / rate)
     one = two = 0.0
-    energy, total = [], 0.0
-    for i, sample in enumerate(samples, 1):
-        one += (1 - keep) * (sample - one)
-        two += (1 - keep) * (one - two)
-        total += two * two
-        if i % step == 0:
-            energy.append(10 * math.log10(total / step + 1.0))
-            total = 0.0
-    return energy
+    low = []
+    for sample in samples:
+        one += share * (sample - one)
+        two += share * (one - two)
+        low.append(two)
+    return [10 * math.log10(math.sumprod(piece, piece) / step + 1.0) for piece in (
+        low[i: i + step] for i in range(0, len(low) - step + 1, step))]
 
 
 def _edge(samples: array, rate: int, left: Letter, right: Letter) -> float:
@@ -200,9 +201,16 @@ def _edge(samples: array, rate: int, left: Letter, right: Letter) -> float:
 def _tone(seconds: float, rate: int, strength: float) -> array:
     count, fade = int(seconds * rate), max(1, int(_FADE_SECONDS * rate))
     peak = min(32000.0, strength * math.sqrt(2))
-    return array("h", (
-        int(peak * min(1.0, i / fade, (count - 1 - i) / fade) * math.sin(2 * math.pi * TONE_HZ * i / rate))
-        for i in range(count)))
+    return array("h", [
+        int(peak * min(1.0, i / fade, (count - 1 - i) / fade) * wave)
+        for i, wave in zip(range(count), itertools.cycle(_period(rate)))])
+
+
+@functools.cache
+def _period(rate: int) -> list[float]:
+    """The tone at full strength, for as long as it takes to repeat itself."""
+    length = rate // math.gcd(rate, int(TONE_HZ))
+    return [math.sin(2 * math.pi * TONE_HZ * i / rate) for i in range(length)]
 
 
 def tone(rate: int = 32000, strength: float = 3000.0) -> bytes:
@@ -222,69 +230,91 @@ def _wav(samples: array, rate: int) -> bytes:
 
 def _hiss(samples: array, rate: int) -> float:
     """The strongest 10 ms of `samples` in the high notes, where f, s, k and t are."""
-    step, best = rate // 100, 0.0
-    for i in range(1, len(samples) - step + 1, step // 2):
-        best = max(best, sum((samples[k] - samples[k - 1]) ** 2 for k in range(i, i + step - 1)) / step)
-    return math.sqrt(best)
+    step, best = rate // 100, 0
+    changes = list(map(operator.sub, samples[1:], samples))
+    for i in range(0, len(samples) - step, step // 2):
+        piece = changes[i: i + step - 1]
+        best = max(best, math.sumprod(piece, piece))
+    return math.sqrt(best / step)
 
 
 def _strength(samples: array, rate: int) -> float:
     """The root mean square of the louder half of `samples`, in 20 ms pieces: the speech without its pauses."""
     step = rate // 50
-    pieces = sorted(sum(s * s for s in samples[i: i + step]) / step for i in range(0, len(samples) - step + 1, step))
+    values = samples.tolist()
+    pieces = sorted(math.sumprod(piece, piece) / step for piece in (
+        values[i: i + step] for i in range(0, len(values) - step + 1, step)))
     louder = pieces[len(pieces) // 2:]
     return math.sqrt(sum(louder) / len(louder)) if louder else 0.0
 
 
-def cover(wav: bytes, text: str, words: list[list[Letter]]) -> tuple[bytes, float]:
-    """`wav` (16-bit mono), in which marked `text` is spoken, with its marked words bleeped.
+class _Plan:
+    """Where the bleeps go in one take of a sentence, and how clear the sounds beside them are."""
 
-    `words` says where each letter of each word of the text was found. Also
-    returned: how clearly the sounds left standing beside the bleeps are heard,
-    in decibels against the speech, for choosing between takes.
-    """
-    with wave.open(io.BytesIO(wav), "rb") as w:
-        rate, samples = w.getframerate(), array("h", w.readframes(w.getnframes()))
-    spoken = re.findall(rf"[{MARKS}]?[a-z']+", text.lower())
-    if len(spoken) != len(words):
-        raise ValueError(f"{len(spoken)} words in the text, {len(words)} in the sound")
-    ends = ("", 0.0, 0.0), ("", len(samples) / rate, len(samples) / rate)
-    strength, fade = _strength(samples, rate) * TONE_LEVEL, max(1, int(_FADE_SECONDS * rate))
-    out, done, heard = array("h"), 0, []
-    for n, word in enumerate(spoken):
-        if word[0] not in MARKS:
-            continue
-        letters = words[n]
-        base = word[1:].split("'")[0]
-        first, last = _COVERED.get(base, (0, len(base))) if word[0] == MIDDLE else (0, len(base))
-        before = words[n - 1][-1] if n and words[n - 1] else ends[0]
-        after = words[n + 1][0] if n + 1 < len(words) and words[n + 1] else ends[1]
-        left = _edge(samples, rate, letters[first - 1], letters[first]) if first else (before[2] + letters[0][1]) / 2
-        right = (_edge(samples, rate, letters[last - 1], letters[last]) if last < len(letters)
-                 else (letters[-1][2] + after[1]) / 2)
-        start = max(done, int((left - _MARGIN_SECONDS) * rate))
-        stop = min(len(samples), max(start, int((right + _MARGIN_SECONDS) * rate)))
+    def __init__(self, wav: bytes, text: str, words: list[list[Letter]]):
+        with wave.open(io.BytesIO(wav), "rb") as w:
+            rate, samples = w.getframerate(), array("h", w.readframes(w.getnframes()))
+        self.rate, self.samples = rate, samples
+        spoken = re.findall(rf"[{MARKS}]?[a-z']+", text.lower())
+        if len(spoken) != len(words):
+            raise ValueError(f"{len(spoken)} words in the text, {len(words)} in the sound")
+        ends = ("", 0.0, 0.0), ("", len(samples) / rate, len(samples) / rate)
+        self.strength = _strength(samples, rate) * TONE_LEVEL
         beside = int(_BESIDE_SECONDS * rate)
-        # (is there a sound to keep here?, where it begins and ends, the end away from the tone)
-        for kept, begin, end, far in ((first > 0, max(done, start - beside), start, -1),
-                                      (last < len(letters), stop, min(len(samples), stop + beside), 1)):
-            if not kept:
+        self.cuts: list[tuple[int, int]] = []
+        self.kept: list[tuple[int, int, int, float]] = []  # (begin, end, the end away from the tone, level)
+        done = 0
+        for n, word in enumerate(spoken):
+            if word[0] not in MARKS:
                 continue
-            level = 20 * math.log10((_hiss(samples[begin:end], rate) + 1) / (strength + 1))
-            heard.append(level)
+            letters = words[n]
+            base = word[1:].split("'")[0]
+            first, last = _COVERED.get(base, (0, len(base))) if word[0] == MIDDLE else (0, len(base))
+            before = words[n - 1][-1] if n and words[n - 1] else ends[0]
+            after = words[n + 1][0] if n + 1 < len(words) and words[n + 1] else ends[1]
+            left = _edge(samples, rate, letters[first - 1], letters[first]) if first else (before[2] + letters[0][1]) / 2
+            right = (_edge(samples, rate, letters[last - 1], letters[last]) if last < len(letters)
+                     else (letters[-1][2] + after[1]) / 2)
+            start = max(done, int((left - _MARGIN_SECONDS) * rate))
+            stop = min(len(samples), max(start, int((right + _MARGIN_SECONDS) * rate)))
+            # (is there a sound to keep here?, where it begins and ends, the end away from the tone)
+            for kept, begin, end, far in ((first > 0, max(done, start - beside), start, -1),
+                                          (last < len(letters), stop, min(len(samples), stop + beside), 1)):
+                if kept:
+                    level = 20 * math.log10((_hiss(samples[begin:end], rate) + 1) / (self.strength + 1))
+                    self.kept.append((begin, end, far, level))
+            self.cuts.append((start, stop))
+            done = stop
+        self.clarity = min((level for *_, level in self.kept), default=0.0)
+
+    def sound(self) -> bytes:
+        samples, rate, fade = self.samples, self.rate, max(1, int(_FADE_SECONDS * self.rate))
+        for begin, end, far, level in self.kept:
             gain = min(_MOST_GAIN, 10 ** ((_CLEAR_DB - level) / 20))
             if gain > 1:
                 for i in range(begin, end):
                     near = (end - i if far > 0 else i - begin) / (end - begin)  # 1 at the tone, 0 at the far end
                     louder = samples[i] * (1 + (gain - 1) * min(1.0, 3 * near))
                     samples[i] = max(-32768, min(32767, int(louder)))
-        piece = samples[done:start]
-        for i in range(min(fade, len(piece))):  # no click where the speech breaks off ...
-            piece[-1 - i] = int(piece[-1 - i] * i / fade)
-        out.extend(piece)
-        out.extend(_tone(max(TONE_SECONDS, (stop - start) / rate), rate, strength))
-        for i in range(min(fade, len(samples) - stop)):  # ... nor where it goes on
-            samples[stop + i] = int(samples[stop + i] * i / fade)
-        done = stop
-    out.extend(samples[done:])
-    return _wav(out, rate), min(heard, default=0.0)
+        out, done = array("h"), 0
+        for start, stop in self.cuts:
+            piece = samples[done:start]
+            for i in range(min(fade, len(piece))):  # no click where the speech breaks off ...
+                piece[-1 - i] = int(piece[-1 - i] * i / fade)
+            out.extend(piece)
+            out.extend(_tone(max(TONE_SECONDS, (stop - start) / rate), rate, self.strength))
+            for i in range(min(fade, len(samples) - stop)):  # ... nor where it goes on
+                samples[stop + i] = int(samples[stop + i] * i / fade)
+            done = stop
+        out.extend(samples[done:])
+        return _wav(out, rate)
+
+
+def cover(takes: list[bytes], text: str, found: list[list[list[Letter]]]) -> bytes:
+    """The clearest of `takes` (16-bit mono wavs of marked `text`), with its marked words bleeped.
+
+    `found` says, for each take, where each letter of each word of the text
+    is. The clearest is the one in which the fainter of the sounds left
+    standing beside the bleeps is the strongest against the speech.
+    """
+    return max((_Plan(*take) for take in zip(takes, [text] * len(takes), found)), key=lambda plan: plan.clarity).sound()

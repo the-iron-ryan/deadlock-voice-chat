@@ -97,7 +97,7 @@ class Covering(unittest.TestCase):
         self.letters = [[("f", 0.10, 0.12), ("u", 0.24, 0.26), ("c", 0.31, 0.33), ("k", 0.36, 0.38)]]
 
     def test_the_vowel_is_gone_and_both_ends_are_heard(self):
-        covered, clear = bleep.cover(self.wav, bleep.MIDDLE + "fuck", self.letters)
+        covered = bleep.cover([self.wav], bleep.MIDDLE + "fuck", [self.letters])
         samples = samples_of(covered)
         tone = int(bleep.TONE_SECONDS * RATE)
         start = int(0.19 * RATE)
@@ -106,15 +106,21 @@ class Covering(unittest.TestCase):
         self.assertGreater(share(samples[1000:5000], 6000), 0.95)
         self.assertGreater(share(samples[-5000:-1000], 6000), 0.95)
         self.assertLess(share(samples, 200), 0.02)
-        self.assertGreater(clear, -20)
+
+    def test_the_take_with_the_clearest_ends_is_used(self):
+        faint = wav_of((0.2, 6000, 2000), (0.1, 200, 12000), (0.2, 6000, 20))
+        text = bleep.MIDDLE + "fuck"
+        alone = bleep.cover([self.wav], text, [self.letters])
+        for takes in ([faint, self.wav], [self.wav, faint]):
+            self.assertEqual(bleep.cover(takes, text, [self.letters] * 2), alone)
 
     def test_an_unknown_word_is_covered_from_end_to_end(self):
-        covered, _ = bleep.cover(self.wav, bleep.WHOLE + "beep", self.letters)
+        covered = bleep.cover([self.wav], bleep.WHOLE + "beep", [self.letters])
         self.assertGreater(share(samples_of(covered)[2000:14000], bleep.TONE_HZ), 0.9)
 
     def test_words_that_do_not_match_the_sound_are_refused(self):
         with self.assertRaises(ValueError):
-            bleep.cover(self.wav, f"what the {bleep.MIDDLE}fuck", self.letters)
+            bleep.cover([self.wav], f"what the {bleep.MIDDLE}fuck", [self.letters])
 
 
 if __name__ == "__main__":

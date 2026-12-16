@@ -857,11 +857,12 @@ measured on it, so it is switched off. And if PyTorch cannot use the card,
 upstream speaks on the processor without saying so; our server stops instead.
 
 **The voices are the same.** The real chat lines of section 12 were spoken
-again by 21 of the voices with the seeds of the earlier takes. Of 2,814 takes
-2,768 are the same recording: as long to the sample, and different by so little
-that it cannot be heard. Of the other 46, nearly all came out a few hundredths
-of a second longer or shorter (0.2 s at most), and the recogniser gets as many
-of their words wrong as before (32% against 33%).
+again by 44 voices with the seeds of the earlier takes (the last 23 with the
+changes under "Faster bleeps"). Of 5,896 takes 5,766 are the same recording: as
+long to the sample, and different by so little that it should not be heard. Of
+the other 130, nearly all came out a few hundredths of a second longer or
+shorter (0.22 s at most), and the recogniser gets as many of their words wrong
+as before (29% both times).
 
 **Speed,** from the request to the finished line, medians on an RX 7900 XTX:
 
@@ -877,6 +878,45 @@ Wine) for Windows by `engine.py`. Both load, both list support for compute
 capability 7.5 to 12.0, both refuse to start when the card cannot be used, and
 both speak on the processor. **Not tested:** any NVIDIA card, an AMD card on
 Windows, Windows itself, and training on 2.15.
+
+### Faster bleeps
+
+A line with a bleep took 1.01 s, against 0.45 s for a plain one. Where it went,
+for four takes:
+
+| Step | Before | Now | What changed |
+|---|---|---|---|
+| Prosody of four takes | 0.37 s | 0.37 s | |
+| Sound of four takes | 0.17 s | 0.05 s | All but the last step is done for all takes at once. The last, the waveform, runs in half precision, which no longer crashes |
+| Finding the letters | 0.38 s | 0.02 s | On the card, not the processor |
+| Placing the tone | 0.05 s | 0.01 s | Only the chosen take is made; sums with `math.sumprod` |
+
+| 90 bleeped and 72 plain lines, three heroes | Median | Slowest |
+|---|---|---|
+| Bleep, before | 1.01 s | 1.52 s |
+| Bleep, now | 0.48 s | 0.65 s |
+| Plain, before | 0.45 s | 0.81 s |
+| Plain, now | 0.41 s | 0.64 s |
+
+- **The slow ones** came from MIOpen remembering its preparations for each
+  thread apart, while requests ran on whichever was free. All work for the card
+  is now on one thread. The lengths are met in the background after the start
+  (14 s), so the server is up after 7 s and not 13.
+- **The sound is the same.** Of 174 takes all are as long to the sample. The
+  difference is 49 dB under the speech, from half precision; the rest is at 85
+  dB or lower. The card finds 99% of the letters where the processor did.
+- **The recogniser needs the true length of each take.** It normalises over the
+  whole recording, so silence added to make takes equal moved one letter in
+  four, until it was left out of that sum.
+- **Half precision is used on the RX 7000 series only,** where it was tried.
+- **Video memory** is the same with four voices, and 0.12 GB more with one.
+- **Two takes instead of four** save another 0.07 s, but the fainter sound
+  beside the bleep is then 3 dB weaker on average (-21.7 against -18.7 dB).
+- **What did not help:** recording a whole step of the prosody half and
+  replaying it (a HIP graph). It writes the same tokens, at the same 7 ms each:
+  the card is what takes that long to start a step's several hundred small jobs.
+  For the same reason a compiled language would not help there. The search for
+  the letters was compiled code already.
 
 ## 15. Open questions
 

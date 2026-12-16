@@ -63,8 +63,8 @@ doing" (`bleep.py`):
    (`f**k`, `****ing`) and the words around it.
 2. The hero says the whole sentence with that word in it, four times over. The
    takes are made together.
-3. A small speech recogniser, on the processor, finds where each letter is, and
-   the middle of the word is replaced by a tone. The take in which the sounds
+3. A small speech recogniser finds where each letter is, and the middle of the
+   word is replaced by a tone. The take in which the sounds
    left on either side are clearest is played.
 
 A slur may be what the stars hide, so nothing is guessed where one would fit as
@@ -73,9 +73,9 @@ harmless one. The guessed word is never played uncovered. If it cannot be found
 in the sound, the sentence is spoken without it. Swears that the chat leaves
 standing are spoken as they are.
 
-Such a sentence takes about 0.75 s to make instead of 0.3 s. In the game, at
-about 300 FPS, it was heard 1.0 to 1.6 s after it arrived, against 0.6 to 0.9 s
-for one without stars.
+Such a sentence takes about 0.5 s to make, and one without stars 0.4 s. On a
+card with 10 GB or less the recogniser runs on the processor, which adds some
+0.3 s ([how it was made faster](research.md#faster-bleeps)).
 
 Not yet checked: whether the game shows one star for each letter, which the
 guesses rely on. It does not star out the player's own messages, so this needs
