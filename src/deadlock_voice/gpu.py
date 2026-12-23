@@ -152,11 +152,14 @@ def _amd_name(device: Path, names: Path) -> str:
     return "AMD graphics card"
 
 
-def amd_cards(root: Path = Path("/sys/class/drm"), nodes: Path = Path("/sys/class/kfd/kfd/topology/nodes"),
-              names: Path = Path("/usr/share/libdrm/amdgpu.ids")) -> list[Card]:
+def amd_cards() -> list[Card]:
     """AMD cards: as the Linux driver lists them, or as `clinfo` does on Windows."""
-    if os.name == "nt":
-        return list(_clinfo_cards())
+    return list(_clinfo_cards()) if os.name == "nt" else linux_amd_cards()
+
+
+def linux_amd_cards(root: Path = Path("/sys/class/drm"), nodes: Path = Path("/sys/class/kfd/kfd/topology/nodes"),
+                    names: Path = Path("/usr/share/libdrm/amdgpu.ids")) -> list[Card]:
+    """AMD cards as the Linux driver's files list them."""
     cards, known = [], _amd_nodes(nodes)
     for total in sorted(root.glob("card*/device/mem_info_vram_total")):
         try:

@@ -171,13 +171,35 @@ class Following(unittest.TestCase):
         self.assertEqual([event.title for event in events if isinstance(event, wizard.Step)], list(STEPS[:2]))
         self.assertEqual(progress.step, 1)
         self.assertAlmostEqual(progress.fraction, 2 / len(STEPS))  # both voices are there
-        # A download's progress rewrites its line: it is shown, and kept out of the log.
+        # A download's progress rewrites its line: it is shown, and only where it ends is kept in the log.
         self.assertTrue(any(isinstance(event, wizard.Now) and "41%" in event.text for event in events))
-        self.assertFalse(any(isinstance(event, wizard.Line) and "gpt.ckpt" in event.text for event in events))
+        self.assertEqual([event.text[:14] for event in events if isinstance(event, wizard.Line) and "gpt.ckpt" in event.text],
+                         ["gpt.ckpt: 100%"])
         events = progress.feed(fakes.END) + progress.close()
         self.assertEqual(progress.step, len(STEPS))
         self.assertEqual(progress.report, ["Add-on: installed for game build 6913", "Voices: 2 (Abrams, Haze)"])
         self.assertEqual(progress.fraction, 1.0)
+
+    def test_windows_line_ends_are_lines_too(self):
+        # There, every line ends with \r\n: that \r is no rewriting of the line.
+        def read(data: bytes, size: int) -> tuple[list, int, list[str]]:
+            progress = wizard.Progress(voices=2)
+            events = [event for at in range(0, len(data), size) for event in progress.feed(data[at:at + size])]
+            return events + progress.close(), progress.step, progress.report
+        whole = fakes.BEGINNING + fakes.END
+        expected = read(whole, len(whole))
+        self.assertEqual((expected[1], expected[2][-1]), (len(STEPS), "Voices: 2 (Abrams, Haze)"))
+        for size in (1, 2, 7, 50, len(whole) * 2):  # wherever the pipe cuts it, between \r and \n too
+            got = read(whole.replace(b"\n", b"\r\n"), size)
+            self.assertEqual([e for e in got[0] if not isinstance(e, wizard.Now)],
+                             [e for e in expected[0] if not isinstance(e, wizard.Now)], f"in pieces of {size}")
+            self.assertEqual(got[1:], expected[1:])
+            self.assertTrue(any(isinstance(e, wizard.Now) and "41%" in e.text for e in got[0]))
+
+    def test_an_unfinished_progress_line_at_the_end_is_dropped(self):
+        progress = wizard.Progress()
+        self.assertEqual(progress.feed(b"== Voices\n\rgpt.ckpt:  41%\r"), [wizard.Step(1, "Voices")])
+        self.assertEqual(progress.close(), [])
 
     def test_parts_of_a_step_move_the_bar(self):
         progress = wizard.Progress()

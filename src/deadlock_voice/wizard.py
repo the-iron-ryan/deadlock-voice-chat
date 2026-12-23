@@ -414,7 +414,9 @@ class Progress:
         """What `data`, the next piece of output, amounts to."""
         events: list = []
         self._held += self._decode.decode(data)
-        *whole, self._held = re.split(r"(?<=[\r\n])", self._held)
+        # A line ends with \n, on Windows with \r\n. A \r by itself rewrites the line: a download's
+        # progress. One at the very end is kept back, since its \n may come with the next piece.
+        *whole, self._held = re.split(r"(?<=\n)|(?<=\r)(?!\n|\Z)", self._held)
         for piece in whole:
             text = piece.rstrip("\r\n")
             if piece.endswith("\r") or not text.strip():
@@ -426,7 +428,7 @@ class Progress:
 
     def close(self) -> list[Step | Line | Now]:
         rest, self._held = self._held, ""
-        return self._line(rest) if rest.strip() else []
+        return self._line(rest) if rest.strip() and not rest.endswith("\r") else []
 
     def _line(self, text: str) -> list:
         self.last.append(text)

@@ -20,7 +20,7 @@ ok
 == Voices
 Release v2 of the-iron-ryan/deadlock-voice-chat
   Abrams         downloaded (328 MB)
-gpt.ckpt:  41%|#####       | 64.0M/155M [00:03<00:04, 21.3MB/s]\rgpt.ckpt: 100%|############| 155M/155M [00:07<00:00, 21.3MB/s]\r
+\rgpt.ckpt:  41%|#####       | 64.0M/155M [00:03<00:04, 21.3MB/s]\rgpt.ckpt: 100%|############| 155M/155M [00:07<00:00, 21.3MB/s]
   Haze           downloaded (328 MB)
 """
 END = b"""

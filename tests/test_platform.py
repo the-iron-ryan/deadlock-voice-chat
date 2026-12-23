@@ -1,5 +1,6 @@
 """What differs between systems and cards. Runs on Linux and Windows:  uv run python -m unittest discover tests"""
 import http.server
+import os
 import subprocess
 import sys
 import tempfile
@@ -158,10 +159,11 @@ class Cards(unittest.TestCase):
                 mock.patch.object(gpu, "nvidia_cards", lambda: [gpu.Card("nvidia", "RTX 4070", 12282 * 2**20, 0)]):
             self.assertEqual(gpu.suited_voices(), 6)
 
+    @unittest.skipIf(os.name == "nt", "ROCm's own variable is for Linux; on Windows the card is not chosen this way")
     def test_rocm_is_shown_the_real_card_of_a_laptop_and_not_its_built_in_graphics(self):
         real = gpu.Card("amd", "RX 7700S", 8 * GB, 0, index=1, chip="gfx1102", unique="GPU-0a3e855c00000000")
         built_in = gpu.Card("amd", "780M", GB // 2, 0, index=0, chip="gfx1103")
-        with mock.patch.object(gpu, "installed_for", lambda: "amd"), mock.patch.object(gpu.os, "name", "posix"):
+        with mock.patch.object(gpu, "installed_for", lambda: "amd"):
             with mock.patch.object(gpu, "amd_cards", lambda: [built_in, real]):
                 self.assertEqual(gpu.environment(), {"CUDA_DEVICE_ORDER": "PCI_BUS_ID", "CUDA_VISIBLE_DEVICES": "0",
                                                      "ROCR_VISIBLE_DEVICES": "GPU-0a3e855c00000000"})
@@ -216,7 +218,7 @@ class Cards(unittest.TestCase):
             processor = Path(folder) / "nodes" / "2"  # the driver lists the processor too: it is no card
             processor.mkdir()
             (processor / "properties").write_text("simd_count 0\ngfx_target_version 0\ndrm_render_minor 0\nunique_id 0\n")
-            cards = gpu.amd_cards(Path(folder), Path(folder) / "nodes")
+            cards = gpu.linux_amd_cards(Path(folder), Path(folder) / "nodes", Path(folder) / "no-list-of-names")
         self.assertEqual([card.chip for card in cards], ["gfx1103", "gfx90a"])
         self.assertEqual([(card.index, card.unique) for card in cards], [(0, ""), (1, "GPU-0a3e855c00000000")])
         card = gpu.largest(cards)
