@@ -25,8 +25,10 @@ With Deadlock closed:
 ```
 
 In a terminal this opens the installer's pages: what it found on the PC, the
-heroes whose voices to download, how many voices to keep loaded (1, 6 or 12,
-by the graphics card's memory), and a review before anything is changed.
+heroes whose voices to download (or to train here, see
+[below](#training-the-voices-in-place-of-downloading-them)), how many voices
+to keep loaded (1, 6 or 12, by the graphics card's memory), and a review
+before anything is changed.
 `--gui` opens the same pages as a window, which is what
 `DeadlockVoiceChatSetup.exe` does on Windows. Both only collect the choices:
 the installing is done by the plain installer, `uv run dlv-install --yes`,
@@ -35,15 +37,17 @@ which they run and follow. It can be run by itself too:
 ```sh
 uv run dlv-install --yes --game-hero viper      # everything, asking nothing
 uv run dlv-install --yes --hero haze --hero bebop --voices 6 --no-addon
+uv run dlv-install --yes --train --start-training   # train the voices here, download none
 scripts/update.sh                               # again, with the choices made before
 ```
 
 That is the whole installation, and also the update: run `scripts/update.sh`
 (`scripts\update.bat` on Windows) after a Deadlock update, after `git pull`,
 after training a voice or changing `heroes.py`. It skips what is done already.
-The heroes chosen, and whether the add-on and the autostart were wanted, are
-remembered in `data/addon/install.json`; "all heroes" is remembered as such,
-so a hero added later comes along. Unticking a hero whose voice is installed
+The heroes chosen, whether the add-on and the autostart were wanted, and
+whether the voices are downloaded or trained here, are remembered in
+`data/addon/install.json`; "all heroes" is remembered as such, so a hero
+added later comes along. Unticking a hero whose voice is installed
 deletes nothing. `scripts/update.sh` refuses where nothing was installed yet,
 so it is never the first to download the voices or to touch the game's folder
 unasked.
@@ -57,6 +61,44 @@ At the end it reports what is installed and which heroes have a voice:
 | The heroes' lines | Extracted from your own copy of the game | `uv run dlv-extract --hero <codename>` |
 | The add-on | Built from your game's own chat layout and copied into `game/citadel/addons`. The first time it says what it changes and asks. Skipped while the game is running, which reads these files only at start | `uv run dlv-addon build`, `uv run dlv-addon install` |
 | Starting with the game | A watcher that starts when you log in (a systemd service of your user account on Linux, a start-up program on Windows) and looks for the Deadlock process: it starts the voices when the game starts and stops them, freeing the video card, about 20 seconds after the game has closed. Restarted by every run of `dlv-install`, which is how new code and new voices come into use | `uv run dlv-autostart install`, `status`, `remove` |
+
+### Training the voices in place of downloading them
+
+The Voices page has a second choice beside "Download the published voices":
+"Train them yourself on this PC" (`--train`; `--download` goes back). It
+warns first, because it is the slow way:
+
+- about 45 minutes a voice, so about 34 hours for all 45 (40 heroes took 15
+  to 52 minutes each on an RX 7900 XTX, 42 in the middle);
+- a large graphics card: the long half of training fills about 12 GiB of
+  video memory and a job may take three quarters of the card, which makes
+  16 GB. On a smaller card the page says that it is likely to stop;
+- about 2 GB of disk space a voice beside the hero's lines, so about 115 GB
+  for a first install with all 45 against 37 GB when they are downloaded.
+
+With it chosen the installer downloads no voice, extracts the lines of the
+heroes that are to be trained (a voice is trained from them), and installs
+everything else as usual. Only the chosen heroes that have no voice are left
+to train: a voice that is here already, downloaded or trained, is never
+trained over.
+
+The training itself is `uv run dlv-add-hero <codenames> --background`
+([development.md](development.md#adding-a-hero)), and it starts only when it
+is asked for: the **Start training** button on the wizard's last page, a yes
+to the plain installer's question, or `--start-training`. `--yes` alone does
+not start it. It carries on after the installer is closed, with the machine
+kept awake, and is refused while Deadlock is running or another voice is
+being trained.
+
+- How far it is: `data/logs/status.txt`, a line when each step of each hero
+  starts and ends.
+- To stop it: `uv run dlv-add-hero --stop`, or restart the PC. The hero it
+  was on is trained again from the start next time.
+- To carry on after a stop: run the installer again. The heroes that are done
+  are skipped, and the last page offers the rest.
+- While it runs the game's chat is not spoken (see below). When it is done,
+  the trained heroes are spoken the next time the game is played: nothing
+  has to be installed again.
 
 So once installed there is nothing to start: launch Deadlock, and by the time
 you are in the hideout the voices are ready (about 20 seconds). The add-on

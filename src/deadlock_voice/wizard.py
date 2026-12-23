@@ -24,10 +24,11 @@ from typing import Iterator
 
 import psutil
 
-from . import addon, autostart, engine, gpu, weights
+from . import add_hero, addon, autostart, engine, gpu, weights
 from .gsv import GsvServer
 from .heroes import HEROES
-from .install import (REPORT, STEPS, VOICE_TIERS, recommended_voices, saved_choices, voices_memory)
+from .install import (REPORT, STEPS, TRAIN_CARD, TRAIN_HINT, TRAIN_MINUTES, VOICE_TIERS, recommended_voices, saved_choices,
+                      start_training, training_time, voices_memory)  # noqa: F401  (the front ends start it from here)
 from .paths import DATA_DIR, PROJECT_ROOT, find_game_dir
 from .system import WINDOWS, background, stop_tree
 
@@ -40,6 +41,11 @@ ENGINE_BYTES = int(10e9)
 LINES_BYTES = int(0.27e9)
 # The engine's part for one more AMD chip (0.62 GB, measured for the RX 7900's).
 ENGINE_PART_BYTES = int(0.65e9)
+# A voice trained here, with what training leaves beside it (measured over 45): the two weights
+# (0.33 GB), the clips as the trainers want them (0.8 GB) and the weights of the epochs on the way
+# (0.8 GB). While one trains, its checkpoints take up to 2.8 GB more, and are deleted after.
+TRAINED_BYTES = int(2.0e9)
+TRAINING_SPARE_BYTES = int(2.8e9)
 NO_CARD = ("No supported graphics card was found. The mod needs an NVIDIA card (GTX 16, RTX 20 or newer) or an "
            "AMD Radeon card, with its maker's own driver installed; a laptop's own graphics card will do. "
            "Install or update the driver, and run this again.")
@@ -74,6 +80,7 @@ class Facts:
     free: int = 0  # bytes left on the disk this copy of the mod is on
     game_dir: Path | None = None
     game_running: bool = False
+    training: bool = False  # a voice is being trained or measured here right now
     engine_installed: bool = False
     engine_part: str = ""  # the card's chip, if the engine is there but was installed for another card
     addon_installed: bool = False
@@ -83,6 +90,7 @@ class Facts:
     saved: dict = field(default_factory=dict)  # the watcher's options from last time
     saved_heroes: list[str] | None = None
     saved_addon: bool = True  # False: the add-on was left out last time
+    saved_train: bool = False  # True: the voices were to be trained here, not downloaded
     saved_autostart: bool = True
     volume: int = 100
     problems: list[str] = field(default_factory=list)  # each one stops the installation
@@ -110,14 +118,15 @@ class Facts:
                 facts.problems.append(NO_CARD if str(stopped).startswith("No supported graphics card")
                                       else str(stopped))
         facts.game_running = addon.game_is_running()
+        facts.training = bool(add_hero.runs()) or autostart.training_is_running()
         facts.addon_installed = addon.is_installed()
         facts.can_autostart = WINDOWS or autostart._has_systemd()
         facts.states = {hero: weights.state(hero) for hero in HEROES}
         facts.sizes = weights.sizes(list(HEROES))
         facts.saved = autostart._saved()
         before = saved_choices()
-        facts.saved_heroes, facts.saved_addon, facts.saved_autostart = (
-            before["heroes"], before["addon"], before["autostart"])
+        facts.saved_heroes, facts.saved_addon, facts.saved_autostart, facts.saved_train = (
+            before["heroes"], before["addon"], before["autostart"], before["train"])
         facts.volume = addon.volume()
         facts.notes = _notes(facts)
         return facts
@@ -146,6 +155,9 @@ def _notes(facts: Facts) -> list[str]:
         notes.append(f"The speech engine was installed with another graphics card. The part for this one "
                      f"({facts.card.name}) is added now, about {gb(ENGINE_PART_BYTES)}; the other stays, "
                      "so the voices work with either card.")
+    if facts.training:
+        notes.append(f"A voice is being trained on this PC right now; how far it is, is in {add_hero.STATUS}. "
+                     "Installing does not disturb it, and no second training is started beside it.")
     if facts.game_running:
         notes.append("Deadlock is running, and it reads the add-on only when it starts. Close the game first "
                      "if this is the first install, or if the game has been updated since the last one.")
@@ -226,8 +238,70 @@ def heroes_of(rows: list[HeroRow], ticked: set[str]) -> list[str] | None:
     return [hero for row in rows if row.key in ticked for hero in row.heroes]
 
 
-def to_download(rows: list[HeroRow], ticked: set[str]) -> int:
-    return sum(row.size for row in rows if row.key in ticked)
+def to_download(rows: list[HeroRow], ticked: set[str], train: bool = False) -> int:
+    """Bytes of voices that the ticked rows download; none where the voices are trained here."""
+    return 0 if train else sum(row.size for row in rows if row.key in ticked)
+
+
+# ------------------------------------------------- downloading the voices, or training them
+
+SOURCES = (("download", "Download the published voices", "recommended"),
+           ("train", "Train them yourself on this PC", "takes hours and a large graphics card"))
+VOICES_LEAD = ("Tick the heroes whose voices you want. A hero without a voice is not spoken in the game; "
+               "you can add more later by running this again.")
+
+
+def to_train(facts: Facts, rows: list[HeroRow], ticked: set[str]) -> list[str]:
+    """The voices that the ticked rows leave to train: those that are not here. A voice that is here,
+    downloaded or trained, is left as it is."""
+    return [hero for row in rows if row.key in ticked for hero in row.heroes
+            if facts.states.get(hero, "missing") == "missing"]
+
+
+def row_note(row: HeroRow, train: bool = False) -> str:
+    """What the checklist says beside a hero; where the voices are trained here, nothing is downloaded."""
+    if not train:
+        return row.note
+    return {"missing": "to train", "behind": "installed"}.get(row.state, row.note)
+
+
+def train_warning(facts: Facts, voices: int) -> str:
+    """What someone has to know before choosing to train: how long, and on what."""
+    time = (f"about {TRAIN_MINUTES} minutes for each voice, {training_time(voices)} for the {voices} ticked here"
+            if voices > 1 else f"about {TRAIN_MINUTES} minutes for a voice")
+    text = (f"Training takes a long time: {time}, with the PC left on and Deadlock closed. It needs a large "
+            f"graphics card, {_memory(TRAIN_CARD)} of video memory or more. Nothing is downloaded, and voices "
+            "that are here already are left as they are.")
+    if facts.card and facts.card.total < TRAIN_CARD - 2**29:
+        text += (f" This card has {_memory(facts.card.total)}: training is likely to stop for lack of "
+                 "video memory.")
+    elif not facts.card:
+        text += " No graphics card was found here."
+    return text
+
+
+def training_offer(voices: int) -> str:
+    """The last page, where the voices were left to train: what is still to do, and that it starts here."""
+    return (f"{voices} voice{'s are' if voices != 1 else ' is'} still to be trained on this PC, "
+            f"{training_time(voices)}. Until then {'those heroes are' if voices != 1 else 'that hero is'} not "
+            "spoken in the game. Start the training here, or later by running the installer again.")
+
+
+START_TRAINING = "Start training"
+
+
+def voices_totals(facts: Facts, rows: list[HeroRow], ticked: set[str], train: bool = False) -> tuple[str, str]:
+    """Under the checklist: what is ticked and what it comes to, and a word on what was unticked."""
+    size = to_download(rows, ticked, train)
+    if train:
+        voices = len(to_train(facts, rows, ticked))
+        does = f"{voices} to train, {training_time(voices)}" if voices else "nothing to train"
+    else:
+        does = f"{gb(size)} to download" if size else "nothing to download"
+    kept = sum(1 for row in rows if row.key not in ticked and row.state != "missing")
+    return (f"{len(ticked)} of {len(rows)} ticked   {does}   {gb(facts.free)} free",
+            f"{kept} unticked {'are' if kept != 1 else 'is'} installed and stay{'' if kept != 1 else 's'}: "
+            "nothing is deleted" if kept else "")
 
 
 @dataclass(frozen=True)
@@ -284,14 +358,18 @@ class Choices:
     autostart: bool = True
     addon: bool = True
     gpu: str | None = None
+    train: bool = False  # True: the voices are trained here, and none is downloaded
 
     @classmethod
     def at_first(cls, facts: Facts, args=None) -> "Choices":
         """Before anything is touched: as last time, with what the command line asked for on top."""
         chosen = cls(voices=voices_menu(facts)[1], game_hero=facts.saved.get("game_hero"),
                      suits=recommended_voices(facts.card.total) if facts.card else None,
-                     autostart=facts.can_autostart and facts.saved_autostart, addon=facts.saved_addon)
+                     autostart=facts.can_autostart and facts.saved_autostart, addon=facts.saved_addon,
+                     train=facts.saved_train)
         if args is not None:
+            if isinstance(getattr(args, "train", None), bool):  # install.py has settled it from last time
+                chosen.train = args.train
             chosen.voices = args.voices or chosen.voices
             if args.game_hero:
                 chosen.game_hero = None if args.game_hero == "none" else args.game_hero
@@ -308,7 +386,7 @@ def command(choices: Choices) -> list[str]:
     # server then asks each time it starts, and a PC with two cards in turn gets each card's number.
     voices = 0 if choices.voices == choices.suits else choices.voices
     made = [sys.executable, "-u", "-m", "deadlock_voice.install", "--yes", "--voices", str(voices),
-            "--game-hero", choices.game_hero or "none"]
+            "--game-hero", choices.game_hero or "none", "--train" if choices.train else "--download"]
     for hero in choices.heroes if choices.heroes is not None else ["all"]:
         made += ["--hero", hero]
     if choices.volume is not None:
@@ -333,16 +411,35 @@ class Summary:
 
 
 def summary(facts: Facts, rows: list[HeroRow], ticked: set[str], choices: Choices) -> Summary:
-    fetch = [row for row in rows if row.key in ticked and row.size]
-    voices = to_download(rows, ticked)
-    new_lines = sum(len(row.heroes) for row in rows if row.key in ticked and row.state == "missing")
+    fetch = [] if choices.train else [row for row in rows if row.key in ticked and row.size]
+    voices = to_download(rows, ticked, choices.train)
+    training = to_train(facts, rows, ticked) if choices.train else []
+    new_lines = sum(1 for row in rows if row.key in ticked for hero in row.heroes
+                    if facts.states.get(hero, "missing") == "missing")
     engine_size = 0 if facts.engine_installed else ENGINE_PART_BYTES if facts.engine_part else ENGINE_BYTES
     disk = engine_size + voices + new_lines * LINES_BYTES
+    if training:
+        disk += len(training) * TRAINED_BYTES + TRAINING_SPARE_BYTES
     kept = sum(1 for row in rows if row.key not in ticked and row.state != "missing")
     lines = [("Speech engine", "up to date" if facts.engine_installed
               else f"add the part for this graphics card, about {gb(ENGINE_PART_BYTES)}" if facts.engine_part
               else f"download and set up, about {gb(ENGINE_BYTES)} on disk")]
-    lines.append(("Voices", f"download {len(fetch)}, {gb(voices)}" if fetch else "nothing to download"))
+    if choices.train:
+        lines.append(("Voices", f"none downloaded: {len(training)} to train on this PC, "
+                                f"{training_time(len(training))}; you start it at the end"
+                      if training else "none downloaded, and none to train: every ticked hero has a voice"))
+        if training:
+            small = facts.card is not None and facts.card.total < TRAIN_CARD - 2**29
+            lines.append(("Training", f"needs a large graphics card, {_memory(TRAIN_CARD)} of video memory or more"
+                          + (f": this one has {_memory(facts.card.total)}, so it is likely to stop for lack of it"
+                             if small else "") + "; the PC left on, and Deadlock closed"))
+        here = sum(1 for row in rows if row.key in ticked for hero in row.heroes
+                   if facts.states.get(hero, "missing") != "missing")
+        if here and training:
+            lines.append(("", f"{here} ticked voice{'s are' if here != 1 else ' is'} already here and "
+                              f"{'are' if here != 1 else 'is'} left as {'they are' if here != 1 else 'it is'}"))
+    else:
+        lines.append(("Voices", f"download {len(fetch)}, {gb(voices)}" if fetch else "nothing to download"))
     if kept:
         lines.append(("", f"{kept} unticked voice{'s are' if kept != 1 else ' is'} already here and "
                           f"stay{'' if kept != 1 else 's'}: nothing is deleted"))
@@ -402,6 +499,7 @@ class Progress:
         self.report: list[str] = []
         self.last: deque[str] = deque(maxlen=40)
         self._voices, self._fetched = max(voices, 1), 0
+        self._reported = False  # the report is over: what follows is for someone at a terminal
         self._decode = codecs.getincrementaldecoder("utf-8")("replace")
         self._held = ""
 
@@ -437,7 +535,9 @@ class Progress:
             self.share = 0.0
             return [Step(self.step, text[3:])]
         if self.step == len(STEPS):
-            self.report.append(text)
+            self._reported = self._reported or text.startswith(TRAIN_HINT)
+            if not self._reported:
+                self.report.append(text)
         elif part := _PART.match(text) or _COUNTED.match(text):
             self.share = (int(part[1]) - 1) / max(int(part[2]), 1)
         elif self.step == 1 and _VOICE.match(text):

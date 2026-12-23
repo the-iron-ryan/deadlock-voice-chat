@@ -26,8 +26,10 @@ from textual.widgets.selection_list import Selection
 from . import addon, logo
 from .heroes import HEROES
 from .install import STEPS
-from .wizard import (LOG, RECOMMENDED, SLIDER, TITLE, VOLUME_HELP, VOICES_HELP, Choices, Done, Facts, Line, Now, Runner, Step, command, found,
-                     gb, hero_rows, heroes_of, summary, ticked_at_first, to_download, voices_menu)
+from .wizard import (LOG, RECOMMENDED, SLIDER, SOURCES, START_TRAINING, TITLE, VOICES_HELP, VOICES_LEAD, VOLUME_HELP,
+                     Choices, Done, Facts, Line, Now, Runner, Step, command, found, hero_rows, heroes_of, row_note,
+                     start_training, summary, ticked_at_first, to_train, train_warning, training_offer, voices_menu,
+                     voices_totals)
 
 PAGES = ("welcome", "voices", "settings", "review", "progress", "done")
 _NAMES = {"welcome": "Welcome", "voices": "Voices", "settings": "Settings", "review": "Review",
@@ -57,11 +59,12 @@ class Installer(App[int]):
     #found { height: auto; margin: 0 2; }
     #trouble { height: auto; margin: 1 2 0 2; }
     .lead { height: auto; margin-bottom: 1; }
+    #source { height: auto; margin-bottom: 1; }
     .dim { color: $text-muted; }
     #heroes { height: 1fr; border: round $primary; }
     #pick { height: 3; margin-top: 0; }
     #pick Button { margin-right: 1; min-width: 12; }
-    #totals { height: 1; margin: 1 0 0 1; width: 1fr; }
+    #totals { height: 3; margin: 0 0 0 1; width: 1fr; content-align: left middle; }
     #tiers { height: auto; border: round $primary; width: 100%; }
     #suits { height: auto; margin: 0 0 1 1; }
     #more { margin-top: 1; height: auto; }
@@ -92,9 +95,11 @@ class Installer(App[int]):
         Binding("a", "pick('all')", "All"),
         Binding("n", "pick('none')", "None"),
         Binding("i", "pick('invert')", "Invert"),
+        Binding("t", "source", "Download or train"),
     ]
 
-    def __init__(self, facts: Facts, args=None, make_runner: Callable[[list[str], int], Runner] | None = None):
+    def __init__(self, facts: Facts, args=None, make_runner: Callable[[list[str], int], Runner] | None = None,
+                 start: Callable[[list[str]], tuple[bool, str]] = start_training):
         super().__init__()
         self.facts = facts
         self.rows = hero_rows(facts)
@@ -112,6 +117,9 @@ class Installer(App[int]):
         self.state = dict.fromkeys(STEPS, "waiting")
         self.began = False  # the installation was started, so something may have changed
         self.code: int | None = None
+        self.start = start
+        self.training: list[str] = []  # the voices left to train, once the rest is installed
+        self.training_said = ""  # what starting the training came to, if it was started
 
     # ------------------------------------------------------------ the pages
 
@@ -123,8 +131,11 @@ class Installer(App[int]):
                 yield Static(id="found")
                 yield Static(id="trouble")
             with Vertical(id="voices"):
-                yield Static("Tick the heroes whose voices you want. A hero without a voice is not spoken "
-                             "in the game; you can add more later by running this again.", classes="lead")
+                with RadioSet(id="source", compact=True):  # with its buttons from the start, as below
+                    for key, label, hint in SOURCES:
+                        yield RadioButton(Text.assemble((label, "bold"), (f"  ({hint})", "dim")),
+                                          value=(key == "train") == self.choices.train, id=f"source-{key}")
+                yield Static(id="lead", classes="lead")
                 yield SelectionList[str](id="heroes")
                 with Horizontal(id="pick"):
                     yield Button("All", id="all")
@@ -172,16 +183,16 @@ class Installer(App[int]):
         with Horizontal(id="nav"):
             yield Button("Quit", id="quit")
             yield Button("Back", id="back")
+            yield Button(START_TRAINING, variant="success", id="train")
             yield Button("Continue", variant="primary", id="next")
         yield Footer()
 
     def on_mount(self) -> None:
         self.register_theme(THEME)
         self.theme = "deadlock"
-        heroes = self.query_one("#heroes", SelectionList)
-        wide = max(len(row.name) for row in self.rows) + 3
-        heroes.add_options([Selection(Text.assemble(row.name.ljust(wide), (row.note, "dim")), row.key,
-                                      row.key in self.ticked) for row in self.rows])
+        self.query_one("#heroes", SelectionList).add_options(
+            [Selection(self._row(row), row.key, row.key in self.ticked) for row in self.rows])
+        self._source()
         card = self.facts.card
         self.query_one("#suits", Static).update(
             Text.assemble(("★ ", CREAM), f"{RECOMMENDED.capitalize()}: {found(self.facts)[1][1]}") if card
@@ -234,6 +245,7 @@ class Installer(App[int]):
         leave.label = "Stop" if page == "progress" else "Quit"
         forward.display = page != "progress" and not (page == "welcome" and self.facts.problems)
         forward.label = {"review": "Install", "done": "Close"}.get(page, "Continue")
+        self.query_one("#train", Button).display = page == "done" and bool(self.training) and not self.training_said
         if page == "voices":
             self._totals()
             self.query_one("#heroes").focus()
@@ -251,7 +263,7 @@ class Installer(App[int]):
         del at
 
     def check_action(self, action: str, parameters: tuple) -> bool | None:
-        if action == "pick":
+        if action in ("pick", "source"):
             return self.page == "voices"
         if action == "back":
             return self.page in ("voices", "settings", "review")
@@ -306,16 +318,35 @@ class Installer(App[int]):
         self.ticked = set(self.query_one("#heroes", SelectionList).selected)
         self._totals()
 
+    def _row(self, row) -> Text:
+        wide = max(len(each.name) for each in self.rows) + 3
+        return Text.assemble(row.name.ljust(wide), (row_note(row, self.choices.train), "dim"))
+
+    def action_source(self) -> None:
+        """Download the voices, or train them here: the other of the two."""
+        self.query_one("#source-download" if self.choices.train else "#source-train", RadioButton).value = True
+
+    @on(RadioSet.Changed, "#source")
+    def _source(self, event: RadioSet.Changed | None = None) -> None:
+        if event is not None:
+            self.choices.train = event.pressed.id == "source-train"
+        heroes = self.query_one("#heroes", SelectionList)
+        for index, row in enumerate(self.rows):  # "to train" where it said how much to download
+            heroes.replace_option_prompt_at_index(index, self._row(row))
+        self._totals()
+
     def _totals(self) -> None:
-        size = to_download(self.rows, self.ticked)
-        kept = sum(1 for row in self.rows if row.key not in self.ticked and row.state != "missing")
-        text = Text.assemble((f"{len(self.ticked)} of {len(self.rows)} ticked", "bold"),
-                             f"   {gb(size)} to download" if size else "   nothing to download",
-                             (f"   {gb(self.facts.free)} free", "dim"))
+        ticked, kept = voices_totals(self.facts, self.rows, self.ticked, self.choices.train)
+        count, _, rest = ticked.partition("   ")
+        text = Text.assemble((count, "bold"), f"   {rest}")
         if kept:
-            text.append(f"   {kept} unticked {'are' if kept != 1 else 'is'} installed and "
-                        f"stay{'' if kept != 1 else 's'}: nothing is deleted", "#E3B04B")
+            text.append(f"   {kept}", "#E3B04B")
         self.query_one("#totals", Static).update(text)
+        # The warning counts what is ticked, so it is written again with every tick.
+        self.query_one("#lead", Static).update(
+            Text.assemble(("! ", "bold #E3B04B"), (train_warning(
+                self.facts, len(to_train(self.facts, self.rows, self.ticked))), "#E3B04B"))
+            if self.choices.train else VOICES_LEAD)
 
     # ------------------------------------------------------------ settings
 
@@ -350,8 +381,9 @@ class Installer(App[int]):
 
     def _install(self) -> None:
         self.began = True
-        self.runner = self.make_runner(command(self.choices),
-                                       sum(1 for row in self.rows if row.key in self.ticked and row.size))
+        self.training = to_train(self.facts, self.rows, self.ticked) if self.choices.train else []
+        self.runner = self.make_runner(command(self.choices), 0 if self.choices.train else sum(
+            1 for row in self.rows if row.key in self.ticked and row.size))
         self._show("progress")
         self._steps()
         self.run_worker(self._follow, thread=True, exclusive=True, name="install")
@@ -391,11 +423,15 @@ class Installer(App[int]):
             text.append("✓ Installed.\n\n", "bold #8DBF6A")
             for line in runner.progress.report:
                 text.append(line + "\n")
-            text.append("\nStart Deadlock: typed chat is now spoken in the voice of the hero whose player "
-                        "typed it.\n", "bold")
+            if self.training:
+                text.append("\n! ", "bold #E3B04B").append(training_offer(len(self.training)) + "\n\n", "bold")
+            else:
+                text.append("\nStart Deadlock: typed chat is now spoken in the voice of the hero whose player "
+                            "typed it.\n", "bold")
             text.append(f"How loud is set in the game, under {SLIDER}.\n")
             text.append("After a Deadlock update, or to change anything here, run this again.", "dim")
         else:
+            self.training = []
             text.append("✗ Stopped " if runner.stopped else "✗ It did not finish: ", "bold #E0655A")
             text.append(f"during \"{runner.failed_step}\".\n\n" if runner.stopped
                         else f"\"{runner.failed_step}\" failed.\n\n", "bold")
@@ -404,6 +440,23 @@ class Installer(App[int]):
             text.append(f"\nEverything it printed is in {LOG}.\n")
             text.append("Run this again when the cause is dealt with: finished steps are skipped and "
                         "downloads carry on where they stopped.", "bold")
+        self.query_one("#result", Static).update(text)
+        self._show("done")
+        if self.training:
+            self.query_one("#train", Button).focus()
+
+    @on(Button.Pressed, "#train")
+    def _train(self) -> None:
+        """Start training the voices that were left to train, and say what came of it."""
+        started, said = self.start(self.training)
+        text = Text()
+        if started:
+            self.training_said = said
+            first, _, rest = said.partition("\n")
+            text.append("✓ ", "bold #8DBF6A").append(first + "\n\n", "bold").append(rest)
+        else:  # the game is running, say: the button stays, for when that is put right
+            text.append("✗ The training was not started.\n\n", "bold #E0655A").append(said + "\n\n")
+            text.append(training_offer(len(self.training)), "dim")
         self.query_one("#result", Static).update(text)
         self._show("done")
 
@@ -420,7 +473,12 @@ def run(args) -> int:
     runner = app.runner
     if app.code == 0:
         print("\n".join(runner.progress.report))
-        print(f"\nInstalled. Start Deadlock; the volume is under {SLIDER} in the game.")
+        if app.training_said:
+            print(f"\nInstalled. {app.training_said}")
+        elif app.training:
+            print(f"\nInstalled. {training_offer(len(app.training))}")
+        else:
+            print(f"\nInstalled. Start Deadlock; the volume is under {SLIDER} in the game.")
     else:
         print("\n".join(list(runner.progress.last)[-14:]))
         print(f"\n{'Stopped' if runner.stopped else 'It did not finish'}: \"{runner.failed_step}\". "

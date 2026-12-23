@@ -28,20 +28,30 @@ def chosen_voices(app) -> int:
 
 
 async def forward(pilot) -> None:
-    """Press Continue (or Install), once the page has settled: the button moves when its label changes."""
+    """Press Continue (or Install), once the page has settled: the button moves when its label changes,
+    and for a fifth of a second after a press it takes no other (Textual's guard against double clicks)."""
     await pilot.pause()
+    for _ in range(100):
+        if not pilot.app.query_one("#next", Button).has_class("-active"):
+            break
+        await pilot.pause(0.01)
     await pilot.click("#next")
     await pilot.pause()
 
 
 class Wizard(unittest.IsolatedAsyncioTestCase):
-    def app(self, found=None, args=None, **runner):
-        self.runners = []
+    def app(self, found=None, args=None, starts=(True, "Training 3 voices has started.\nProgress: status.txt"),
+            **runner):
+        self.runners, self.trained = [], []
 
         def make(arguments, voices):
             self.runners.append(fakes.FakeRunner(arguments, voices, **runner))
             return self.runners[-1]
-        return Installer(found or fakes.facts(), args, make_runner=make)
+
+        def start(heroes):  # never the real one: a test must not train
+            self.trained.append(list(heroes))
+            return starts
+        return Installer(found or fakes.facts(), args, make_runner=make, start=start)
 
     async def finished(self, pilot, app):
         for _ in range(200):
@@ -108,6 +118,97 @@ class Wizard(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(arguments[arguments.index("--volume") + 1], "70")
         self.assertIn("--no-addon", arguments)
         self.assertEqual(self.runners[0].progress._voices, 2)
+
+    async def test_training_the_voices_here_is_warned_about_and_started_from_the_last_page(self):
+        app = self.app()
+        async with app.run_test(size=(120, 40)) as pilot:
+            await forward(pilot)
+            sources = list(app.query_one("#source", RadioSet).query(RadioButton))
+            self.assertEqual([button.value for button in sources], [True, False])  # downloading, unless chosen
+            self.assertIn("Tick the heroes", shown(app, "lead"))
+            await pilot.click("#source-train")
+            await pilot.pause()
+            self.assertEqual([button.value for button in sources], [False, True])
+            warning = shown(app, "lead")
+            for expected in ("takes a long time", "about 34 hours for the 45 ticked", "large graphics card",
+                             "16 GB of video memory or more", "This card has 12 GB"):
+                self.assertIn(expected, warning)
+            heroes = app.query_one("#heroes", SelectionList)
+            self.assertIn("to train", str(heroes.get_option_at_index(0).prompt))
+            self.assertIn("45 to train, about 34 hours", shown(app, "totals"))
+            self.assertNotIn("download", shown(app, "totals"))
+            await pilot.click("#none")
+            heroes.select("haze")
+            heroes.select("magician")  # Sinclair: two voices
+            await pilot.pause()
+            self.assertIn("3 to train, about 2 hours", shown(app, "totals"))
+            self.assertIn("about 2 hours for the 3 ticked", shown(app, "lead"))  # the warning counts along
+            await forward(pilot)
+            await forward(pilot)
+            plan = shown(app, "plan")
+            self.assertIn("none downloaded: 3 to train on this PC, about 2 hours", plan)
+            self.assertIn("16 GB of video memory or more", plan)
+            self.assertFalse(app.query_one("#train", Button).display)  # only at the end
+            await forward(pilot)
+            await self.finished(pilot, app)
+            self.assertIn("3 voices are still to be trained", shown(app, "result"))
+            self.assertNotIn("Start Deadlock", shown(app, "result"))
+            button = app.query_one("#train", Button)
+            self.assertTrue(button.display)
+            self.assertEqual(self.trained, [])  # nothing trains unless the button is pressed
+            await pilot.click("#train")
+            await pilot.pause()
+            self.assertEqual([sorted(heroes) for heroes in self.trained], [["haze", "magician", "magician_savannah"]])
+            self.assertIn("Training 3 voices has started.", shown(app, "result"))
+            self.assertFalse(button.display)  # once is enough
+        arguments = self.runners[0].arguments
+        self.assertIn("--train", arguments)
+        self.assertNotIn("--download", arguments)
+        self.assertEqual(self.runners[0].progress._voices, 1)  # none is downloaded: nothing to count
+
+    async def test_downloading_stays_the_default_and_offers_no_training(self):
+        app = self.app()
+        async with app.run_test(size=(100, 30)) as pilot:
+            await forward(pilot)
+            await pilot.press("t")  # the key: to training ...
+            await pilot.pause()
+            self.assertTrue(app.choices.train)
+            await pilot.press("t")  # ... and back
+            await pilot.pause()
+            self.assertFalse(app.choices.train)
+            self.assertIn("14.8 GB to download", shown(app, "totals"))
+            self.assertIn("328 MB", str(app.query_one("#heroes", SelectionList).get_option_at_index(0).prompt))
+            for _ in range(3):
+                await forward(pilot)
+            await self.finished(pilot, app)
+            self.assertFalse(app.query_one("#train", Button).display)
+            self.assertIn("Start Deadlock", shown(app, "result"))
+        self.assertIn("--download", self.runners[0].arguments)
+        self.assertEqual(self.trained, [])
+
+    async def test_training_that_cannot_start_says_why_and_can_be_tried_again(self):
+        app = self.app(fakes.facts(saved_train=True), starts=(False, "Deadlock is running. Close the game"))
+        async with app.run_test(size=(120, 40)) as pilot:
+            await forward(pilot)
+            self.assertTrue(app.choices.train)  # as chosen the time before
+            self.assertIn("takes a long time", shown(app, "lead"))
+            for _ in range(3):
+                await forward(pilot)
+            await self.finished(pilot, app)
+            await pilot.click("#train")
+            await pilot.pause()
+            self.assertIn("The training was not started", shown(app, "result"))
+            self.assertIn("Close the game", shown(app, "result"))
+            self.assertTrue(app.query_one("#train", Button).display)
+            self.assertEqual(len(self.trained), 1)
+
+    async def test_a_failed_installation_offers_no_training(self):
+        app = self.app(fakes.facts(saved_train=True), fail=True)
+        async with app.run_test(size=(120, 40)) as pilot:
+            for _ in range(4):
+                await forward(pilot)
+            await self.finished(pilot, app)
+            self.assertFalse(app.query_one("#train", Button).display)
 
     async def test_the_recommended_line_is_passed_on_as_whatever_suits_the_card(self):
         app = self.app()

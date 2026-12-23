@@ -27,8 +27,10 @@ from .heroes import HEROES
 from .install import STEPS
 from .paths import DATA_DIR
 from .system import WINDOWS
-from .wizard import (LOG, RECOMMENDED, SLIDER, TITLE, VOICES_HELP, VOLUME_HELP, Choices, Done, Facts, Line, Now, Runner, Step,
-                     command, found, gb, hero_rows, heroes_of, summary, ticked_at_first, to_download, voices_menu)
+from .wizard import (LOG, RECOMMENDED, SLIDER, SOURCES, START_TRAINING, TITLE, VOICES_HELP, VOICES_LEAD, VOLUME_HELP,
+                     Choices, Done, Facts, Line, Now, Runner, Step, command, found, hero_rows, heroes_of, row_note,
+                     start_training, summary, ticked_at_first, to_train, train_warning, training_offer, voices_menu,
+                     voices_totals)
 
 PAGES = ("welcome", "voices", "settings", "review", "progress", "done")
 _NAMES = {"welcome": "Welcome", "voices": "Voices", "settings": "Settings", "review": "Review",
@@ -47,8 +49,12 @@ _COLUMNS = 3  # of the voices checklist
 class Window:
     """The wizard's window. `run()` shows it and returns how the installation ended."""
 
-    def __init__(self, facts: Facts, args=None, make_runner: Callable[[list[str], int], Runner] | None = None):
+    def __init__(self, facts: Facts, args=None, make_runner: Callable[[list[str], int], Runner] | None = None,
+                 start: Callable[[list[str]], tuple[bool, str]] = start_training):
         self.facts = facts
+        self.start = start
+        self.training: list[str] = []  # the voices left to train, once the rest is installed
+        self.training_said = ""  # what starting the training came to, if it was started
         self.rows = hero_rows(facts)
         ticked = ticked_at_first(facts, self.rows)
         if args is not None and args.hero:  # asked for on the command line
@@ -92,6 +98,7 @@ class Window:
         self.volume = tk.IntVar(root, self.choices.volume if self.choices.volume is not None else facts.volume)
         self.autostart = tk.BooleanVar(root, self.choices.autostart)
         self.addon = tk.BooleanVar(root, self.choices.addon)
+        self.source = tk.StringVar(root, "train" if self.choices.train else "download")
 
         self.top = ttk.Frame(root, style="Card.TFrame")
         self.small_logo = ttk.Label(self.top, image=self._pictures["logo-small"], style="Card.TLabel")
@@ -107,6 +114,7 @@ class Window:
         nav.pack(side="bottom", fill="x", padx=self.px(20), pady=self.px(14))
         self.next = ttk.Button(nav, text="Continue", style="Go.TButton", command=self.go_next)
         self.next.pack(side="right")
+        self.train = ttk.Button(nav, text=START_TRAINING, style="Go.TButton", command=self.start_training)
         self.back = ttk.Button(nav, text="Back", command=self.go_back)
         self.back.pack(side="right", padx=self.px(10))
         self.leave = ttk.Button(nav, text="Quit", command=self.quit)
@@ -260,9 +268,14 @@ class Window:
 
     def _build_voices(self, page) -> None:
         ttk.Label(page, text="Voices", style="Head.TLabel").pack(anchor="w")
-        ttk.Label(page, wraplength=self.px(820), justify="left", style="Dim.TLabel",
-                  text="Tick the heroes whose voices you want. A hero without a voice is not spoken in the game; "
-                       "you can add more later by running this again.").pack(anchor="w", pady=(self.px(2), self.px(8)))
+        sources = ttk.Frame(page)
+        sources.pack(anchor="w", pady=(self.px(4), 0))
+        for at, (key, label, hint) in enumerate(SOURCES):
+            ttk.Radiobutton(sources, text=label, variable=self.source, value=key, command=self._count).grid(
+                row=at, column=0, sticky="w")
+            ttk.Label(sources, text=hint, style="Dim.TLabel").grid(row=at, column=1, sticky="w", padx=self.px(12))
+        self.lead = ttk.Label(page, wraplength=self.px(820), justify="left", style="Dim.TLabel", text=VOICES_LEAD)
+        self.lead.pack(anchor="w", pady=(self.px(6), self.px(8)))
         below = ttk.Frame(page)
         below.pack(side="bottom", fill="x", pady=(self.px(8), 0))
         for label, which in (("All", "all"), ("None", "none"), ("Invert", "invert")):
@@ -285,12 +298,14 @@ class Window:
         inner.bind("<Configure>", lambda _: canvas.configure(scrollregion=canvas.bbox("all")))
         canvas.bind("<Configure>", lambda event: canvas.itemconfigure(window, width=event.width))
         tall = -(-len(self.rows) // _COLUMNS)
+        self.notes = {}
         for at, row in enumerate(self.rows):  # down each column, so the names read in order
             cell = ttk.Frame(inner, style="Panel.TFrame")
             cell.grid(row=at % tall, column=at // tall, sticky="w", padx=(self.px(12), self.px(4)), pady=self.px(1))
             ttk.Checkbutton(cell, text=row.name, variable=self.ticks[row.key], style="Panel.TCheckbutton",
                             command=self._count).pack(side="left")
-            ttk.Label(cell, text=row.note, style="PanelDim.TLabel").pack(side="left", padx=(self.px(4), 0))
+            self.notes[row.key] = ttk.Label(cell, text=row.note, style="PanelDim.TLabel")
+            self.notes[row.key].pack(side="left", padx=(self.px(4), 0))
         for column in range(_COLUMNS):
             inner.columnconfigure(column, weight=1, uniform="heroes")
 
@@ -403,6 +418,11 @@ class Window:
         else:
             self.next.pack(side="right")
             self.next.configure(text={"review": "Install", "done": "Close"}.get(page, "Continue"))
+        if page == "done" and self.training and not self.training_said:
+            # To the left of Close, which stands where Install stood: a second click there must not start it.
+            self.train.pack(side="right", padx=self.px(10), after=self.next)
+        else:
+            self.train.pack_forget()
         if page == "voices":
             self._count()
         elif page == "review":
@@ -444,14 +464,16 @@ class Window:
         self._count()
 
     def _count(self) -> None:
-        ticked = self.ticked
-        size = to_download(self.rows, ticked)
-        kept = sum(1 for row in self.rows if row.key not in ticked and row.state != "missing")
-        self.totals.configure(text=f"{len(ticked)} of {len(self.rows)} ticked      "
-                                   + (f"{gb(size)} to download" if size else "nothing to download")
-                                   + f"      {gb(self.facts.free)} free")
-        self.kept.configure(text=f"{kept} unticked {'are' if kept != 1 else 'is'} installed and "
-                                 f"stay{'' if kept != 1 else 's'}: nothing is deleted." if kept else "")
+        """The voices page as it stands: what is ticked, and whether it is downloaded or trained here."""
+        ticked, train = self.ticked, self.source.get() == "train"
+        totals, kept = voices_totals(self.facts, self.rows, ticked, train)
+        self.totals.configure(text=totals.replace("   ", "      "))
+        self.kept.configure(text=f"{kept}." if kept else "")
+        for row in self.rows:  # "to train" where it said how much to download
+            self.notes[row.key].configure(text=row_note(row, train))
+        # The warning counts what is ticked, so it is written again with every tick.
+        self.lead.configure(style="Warn.TLabel" if train else "Dim.TLabel", text=self.sign(
+            f"!  {train_warning(self.facts, len(to_train(self.facts, self.rows, ticked)))}") if train else VOICES_LEAD)
 
     def read(self) -> Choices:
         """The pages as they stand, as choices."""
@@ -461,6 +483,7 @@ class Window:
         chosen.volume = self.volume.get() if self.volume.get() != self.facts.volume else None
         chosen.autostart = self.autostart.get()
         chosen.addon = self.addon.get()
+        chosen.train = self.source.get() == "train"
         chosen.heroes = heroes_of(self.rows, self.ticked)
         return chosen
 
@@ -478,8 +501,9 @@ class Window:
     def install(self) -> None:
         self.began = True
         chosen = self.read()
-        self.runner = self.make_runner(command(chosen),
-                                       sum(1 for row in self.rows if row.key in self.ticked and row.size))
+        self.training = to_train(self.facts, self.rows, self.ticked) if chosen.train else []
+        self.runner = self.make_runner(command(chosen), 0 if chosen.train else sum(
+            1 for row in self.rows if row.key in self.ticked and row.size))
         self.show("progress")
         threading.Thread(target=lambda: [self.events.put(event) for event in self.runner.events()],
                          daemon=True, name="install").start()
@@ -517,10 +541,12 @@ class Window:
         if code == 0:
             self.headline.configure(text=self.sign("✓  Installed"), foreground=GOOD)
             self._write(self.result, "\n".join(runner.progress.report) + "\n\n",
+                        (self.sign(f"!  {training_offer(len(self.training))}\n\n"), "warn") if self.training else
                         ("Start Deadlock: typed chat is now spoken in the voice of the hero whose player typed "
                          "it.\n", "bold"), f"How loud is set in the game, under {SLIDER}.\n\n",
                         ("After a Deadlock update, or to change anything here, run this again.", "dim"), clear=True)
         else:
+            self.training = []
             self.headline.configure(foreground=BAD, text=self.sign(
                 f"✗  Stopped during \"{runner.failed_step}\"" if runner.stopped
                 else f"✗  \"{runner.failed_step}\" did not finish"))
@@ -528,6 +554,19 @@ class Window:
                         f"Everything it printed is in {LOG}.\n\n",
                         ("Run this again when the cause is dealt with: finished steps are skipped and downloads "
                          "carry on where they stopped.", "bold"), clear=True)
+        self.show("done")
+
+    def start_training(self) -> None:
+        """Start training the voices that were left to train, and say what came of it."""
+        started, said = self.start(self.training)
+        if started:
+            self.training_said = said
+            first, _, rest = said.partition("\n")
+            self.headline.configure(text=self.sign("✓  Installed, and training"), foreground=GOOD)
+            self._write(self.result, (first + "\n\n", "bold"), rest, clear=True)
+        else:  # the game is running, say: the button stays, for when that is put right
+            self.headline.configure(text=self.sign("✗  The training was not started"), foreground=BAD)
+            self._write(self.result, said + "\n\n", (training_offer(len(self.training)), "dim"), clear=True)
         self.show("done")
 
     # --------------------------------------------------------------- run

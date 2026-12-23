@@ -135,10 +135,16 @@ class Review(unittest.TestCase):
         chosen = wizard.Choices(heroes=["haze", "atlas"], voices=6, game_hero="viper", volume=70, autostart=False,
                                 addon=False, gpu="amd")
         self.assertEqual(wizard.command(chosen)[1:], [
-            "-u", "-m", "deadlock_voice.install", "--yes", "--voices", "6", "--game-hero", "viper", "--hero", "haze",
-            "--hero", "atlas", "--volume", "70", "--gpu", "amd", "--no-autostart", "--no-addon"])
+            "-u", "-m", "deadlock_voice.install", "--yes", "--voices", "6", "--game-hero", "viper", "--download",
+            "--hero", "haze", "--hero", "atlas", "--volume", "70", "--gpu", "amd", "--no-autostart", "--no-addon"])
+        # Downloading is said too, or the installer would go by what was chosen the time before.
         self.assertEqual(wizard.command(wizard.Choices())[1:], [
-            "-u", "-m", "deadlock_voice.install", "--yes", "--voices", "12", "--game-hero", "none", "--hero", "all"])
+            "-u", "-m", "deadlock_voice.install", "--yes", "--voices", "12", "--game-hero", "none", "--download",
+            "--hero", "all"])
+        trained = wizard.command(wizard.Choices(train=True))
+        self.assertIn("--train", trained)
+        self.assertNotIn("--download", trained)
+        self.assertNotIn("--start-training", trained)  # that is the last page's button, pressed or not
 
     def test_the_recommended_line_follows_the_card_and_any_other_is_kept_as_chosen(self):
         # Passed on as 0: the voice server then asks which card is in use, each time it starts.
@@ -164,6 +170,88 @@ class Review(unittest.TestCase):
         self.assertEqual((chosen.voices, chosen.game_hero, chosen.volume, chosen.autostart), (1, None, 40, False))
 
 
+class Training(unittest.TestCase):
+    """Training the voices here in place of downloading them: what the pages say about it."""
+
+    def test_downloading_is_the_choice_unless_training_was_chosen(self):
+        self.assertEqual([key for key, _, _ in wizard.SOURCES], ["download", "train"])
+        self.assertIn("recommended", wizard.SOURCES[0][2])
+        self.assertFalse(wizard.Choices.at_first(fakes.facts()).train)
+        self.assertTrue(wizard.Choices.at_first(fakes.facts(saved_train=True)).train)
+        asked = mock.Mock(voices=None, game_hero=None, volume=None, no_autostart=False, no_addon=False, gpu=None)
+        asked.train = False  # --download, after training was chosen the time before
+        self.assertFalse(wizard.Choices.at_first(fakes.facts(saved_train=True), asked).train)
+
+    def test_the_warning_says_how_long_and_on_what_card(self):
+        big = fakes.facts(card=gpu.Card("amd", "AMD Radeon RX 7900 XTX", 24560 * 2**20, 0))
+        said = wizard.train_warning(big, 45)
+        for expected in ("takes a long time", "45 minutes for each voice", "about 34 hours for the 45 ticked",
+                         "large graphics card", "16 GB of video memory or more", "Deadlock closed",
+                         "Nothing is downloaded"):
+            self.assertIn(expected, said)
+        self.assertNotIn("likely to stop", said)
+        self.assertNotIn("likely to stop", wizard.train_warning(
+            fakes.facts(card=gpu.Card("nvidia", "RTX 4080", 16376 * 2**20, 0)), 45))  # a 16 GB card, as it reports
+        for small in (fakes.facts(), fakes.facts(card=gpu.Card("amd", "AMD Radeon RX 7700S", 8176 * 2**20, 0))):
+            self.assertIn(f"This card has {small.card.total // 2**30 + 1} GB: training is likely to stop",
+                          wizard.train_warning(small, 45))
+        self.assertIn("about 45 minutes for a voice", wizard.train_warning(big, 1))
+
+    def test_only_voices_that_are_not_here_are_left_to_train(self):
+        states = dict.fromkeys(HEROES, "current") | {"haze": "missing", "magician": "own", "magician_savannah": "missing",
+                                                     "atlas": "behind"}
+        found = fakes.facts(states=states)
+        rows = wizard.hero_rows(found)
+        everything = {row.key for row in rows}
+        self.assertEqual(sorted(wizard.to_train(found, rows, everything)), ["haze", "magician_savannah"])
+        self.assertEqual(wizard.to_train(found, rows, everything - {"haze", "magician"}), [])
+        notes = {row.key: wizard.row_note(row, train=True) for row in rows}
+        self.assertEqual((notes["haze"], notes["atlas"], notes["viper"]), ("to train", "installed", "installed"))
+        self.assertEqual(wizard.row_note(next(row for row in rows if row.key == "atlas")), "update, 328 MB")
+        self.assertEqual(wizard.to_download(rows, everything, train=True), 0)
+
+    def test_under_the_checklist_hours_stand_where_the_download_stood(self):
+        found = fakes.facts()
+        rows = wizard.hero_rows(found)
+        self.assertIn("656 MB to download", wizard.voices_totals(found, rows, {"haze", "atlas"})[0])
+        totals, kept = wizard.voices_totals(found, rows, {"haze", "magician"}, train=True)
+        self.assertIn("2 of 44 ticked", totals)
+        self.assertIn("3 to train, about 2 hours", totals)  # Sinclair has two voices
+        self.assertEqual(kept, "")
+        here = fakes.facts(states=dict.fromkeys(HEROES, "current"))
+        totals, kept = wizard.voices_totals(here, wizard.hero_rows(here), {"haze"}, train=True)
+        self.assertIn("nothing to train", totals)
+        self.assertIn("nothing is deleted", kept)
+
+    def test_the_review_counts_the_hours_and_the_disk_training_takes(self):
+        found = fakes.facts()
+        rows = wizard.hero_rows(found)
+        planned = wizard.summary(found, rows, {"haze", "atlas"}, wizard.Choices(train=True))
+        lines = dict(planned.lines)
+        self.assertEqual(lines["Voices"], "none downloaded: 2 to train on this PC, about 2 hours; "
+                                          "you start it at the end")
+        self.assertIn("16 GB of video memory or more: this one has 12 GB", lines["Training"])
+        self.assertEqual(planned.voices, 0)
+        self.assertEqual(planned.disk, wizard.ENGINE_BYTES + 2 * (wizard.LINES_BYTES + wizard.TRAINED_BYTES)
+                         + wizard.TRAINING_SPARE_BYTES)
+        everything = wizard.summary(found, rows, {row.key for row in rows}, wizard.Choices(train=True))
+        self.assertGreater(everything.disk, 100e9)  # all 45: far more than the 15 GB of downloading them
+        self.assertNotIn("Training", dict(wizard.summary(found, rows, {"haze"}, wizard.Choices()).lines))
+        here = fakes.facts(states=dict.fromkeys(HEROES, "current"), engine_installed=True)
+        nothing = wizard.summary(here, wizard.hero_rows(here), {"haze"}, wizard.Choices(train=True))
+        self.assertIn("none to train", dict(nothing.lines)["Voices"])
+        self.assertEqual(nothing.disk, 0)
+
+    def test_a_training_that_is_going_on_is_said_at_the_start(self):
+        self.assertTrue(any("being trained on this PC right now" in note for note in fakes.facts(training=True).notes))
+        self.assertFalse(any("being trained" in note for note in fakes.facts().notes))
+
+    def test_the_last_page_offers_to_start_it(self):
+        self.assertIn("45 voices are still to be trained on this PC, about 34 hours", wizard.training_offer(45))
+        self.assertIn("1 voice is still to be trained", wizard.training_offer(1))
+        self.assertIs(wizard.start_training, __import__("deadlock_voice.install").install.start_training)
+
+
 class Following(unittest.TestCase):
     def test_the_steps_and_the_report_are_read_from_the_output(self):
         progress = wizard.Progress(voices=2)
@@ -179,6 +267,15 @@ class Following(unittest.TestCase):
         self.assertEqual(progress.step, len(STEPS))
         self.assertEqual(progress.report, ["Add-on: installed for game build 6913", "Voices: 2 (Abrams, Haze)"])
         self.assertEqual(progress.fraction, 1.0)
+
+    def test_how_to_train_from_a_terminal_is_kept_off_the_last_page(self):
+        # The page has a button for it, and the line names every hero.
+        progress = wizard.Progress()
+        progress.feed(b"== What is installed\nVoices: 0 ()\nNot trained yet, so not spoken: Haze\n"
+                      b"To train them: run the installer again and start the training at its end, or\n"
+                      b"  uv run dlv-add-hero haze --background\n")
+        self.assertEqual(progress.report, ["Voices: 0 ()", "Not trained yet, so not spoken: Haze"])
+        self.assertIn("  uv run dlv-add-hero haze --background", progress.last)  # still in the log
 
     def test_windows_line_ends_are_lines_too(self):
         # There, every line ends with \r\n: that \r is no rewriting of the line.

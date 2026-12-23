@@ -51,11 +51,14 @@ class Remembered(unittest.TestCase):
         self.addCleanup(patched.stop)
 
     def test_nothing_remembered_means_everything(self):
-        self.assertEqual(install.saved_choices(), {"heroes": None, "addon": True, "autostart": True})
+        self.assertEqual(install.saved_choices(), {"heroes": None, "addon": True, "autostart": True, "train": False})
 
     def test_choices_come_back(self):
         install.remember(["haze", "atlas"], with_addon=False)
-        self.assertEqual(install.saved_choices(), {"heroes": ["haze", "atlas"], "addon": False, "autostart": True})
+        self.assertEqual(install.saved_choices(),
+                         {"heroes": ["haze", "atlas"], "addon": False, "autostart": True, "train": False})
+        install.remember(None, train=True)  # the voices are trained here: an update must not download them
+        self.assertTrue(install.saved_choices()["train"])
         install.remember(None)  # all of them: a hero added by a later version is then fetched too
         self.assertIsNone(install.saved_heroes())
 
@@ -67,14 +70,20 @@ class Remembered(unittest.TestCase):
         self.assertIsNone(install.saved_heroes())
         self.file.write_text('{"heroes": ["haze"]}')  # as written before the add-on was remembered
         self.assertTrue(install.saved_choices()["addon"])
+        self.assertFalse(install.saved_choices()["train"])  # and before training was offered: downloaded
 
 
 class Main(unittest.TestCase):
     """`main` with every step replaced: which steps run, and with what."""
 
-    def run_main(self, *arguments, installed=True, saved=None, engine_installed=True):
+    UNVOICED = ("haze", "atlas")  # every other hero has a voice here
+
+    def run_main(self, *arguments, installed=True, saved=None, engine_installed=True, agreed=False,
+                 at_terminal=True):
         steps = mock.Mock()
         steps.engine_is_installed.return_value = engine_installed
+        steps.start_training.return_value = (True, "Training 2 voices has started")
+        steps.agreed.return_value = agreed
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         with contextlib.ExitStack() as stack:
@@ -86,6 +95,10 @@ class Main(unittest.TestCase):
                     (install.engine, "is_installed", steps.engine_is_installed),
                     (install.engine, "setup", steps.engine_setup),
                     (install, "get_voices", steps.get_voices),
+                    (install, "_voiced", lambda: [hero for hero in HEROES if hero not in self.UNVOICED]),
+                    (install, "start_training", steps.start_training),  # or a test would train for real
+                    (install, "_agreed", steps.agreed),
+                    (install, "_at_terminal", lambda: at_terminal),
                     (install, "get_lines", steps.get_lines),
                     (install, "put_in_game", steps.put_in_game),
                     (install.addon, "set_volume", steps.set_volume),
@@ -117,7 +130,7 @@ class Main(unittest.TestCase):
         steps.put_in_game.assert_not_called()
         self.assertIn("--no-addon", printed)
         steps.autostart.assert_called_once_with({"game_hero": None, "voices": 6})
-        self.assertEqual(saved, {"heroes": chosen, "addon": False, "autostart": True})
+        self.assertEqual(saved, {"heroes": chosen, "addon": False, "autostart": True, "train": False})
 
     def test_update_refuses_where_nothing_was_installed(self):
         # It asks nothing, so it must never be the first to download 15 GB or to touch the game's folder.
@@ -130,12 +143,60 @@ class Main(unittest.TestCase):
         steps.get_voices.assert_called_once_with(True, ["haze"])
         steps.put_in_game.assert_not_called()
         steps.autostart.assert_not_called()
-        self.assertEqual(saved, {"heroes": ["haze"], "addon": False, "autostart": False})
+        self.assertEqual(saved, {"heroes": ["haze"], "addon": False, "autostart": False, "train": False})
 
     def test_update_asks_nothing_and_opens_no_wizard_page(self):
         steps, _, _ = self.run_main("--update")
         self.assertTrue(steps.wizard.call_args.args[0].yes)
         steps.put_in_game.assert_called_once_with(Path("game"), True)
+
+    def test_training_instead_downloads_nothing_and_gets_the_lines_to_train_from(self):
+        steps, printed, saved = self.run_main("--yes", "--train")
+        untrained = [hero for hero in HEROES if hero in self.UNVOICED]
+        steps.get_voices.assert_not_called()
+        steps.get_lines.assert_called_once_with(Path("game"), untrained)
+        self.assertIn("Nothing is downloaded", printed)
+        self.assertIn("To train: 2 voices, about 2 hours (Haze, Abrams)", printed)
+        self.assertTrue(saved["train"])
+        # --yes agrees to downloads and to the add-on, not to days of training: it is only said how.
+        steps.start_training.assert_not_called()
+        self.assertIn(f"uv run dlv-add-hero {' '.join(untrained)} --background", printed)
+        self.assertIn(install.TRAIN_HINT, printed)  # which the wizard looks for, to leave it off its last page
+        self.assertEqual([line[3:] for line in printed.splitlines() if line.startswith("== ")],
+                         [*install.STEPS, install.REPORT])  # the same steps, for the wizard to follow
+
+    def test_only_the_chosen_heroes_without_a_voice_are_trained(self):
+        steps, printed, _ = self.run_main("--yes", "--train", "--hero", "haze", "--hero", "viper", "--start-training")
+        steps.start_training.assert_called_once_with(["haze"])  # Vyper has a voice, which is never trained over
+        self.assertIn("Training 2 voices has started", printed)
+        steps, printed, _ = self.run_main("--yes", "--train", "--hero", "viper", "--start-training")
+        steps.start_training.assert_not_called()
+        self.assertIn("nothing to train", printed)
+
+    def test_in_plain_text_the_training_is_asked_about_by_itself(self):
+        steps, _, _ = self.run_main("--plain", "--train", agreed=True)
+        self.assertIn("Start training 2 voices now (about 2 hours", steps.agreed.call_args.args[0])
+        steps.start_training.assert_called_once()
+        steps, printed, _ = self.run_main("--plain", "--train", agreed=False)
+        steps.start_training.assert_not_called()
+        self.assertIn("dlv-add-hero", printed)
+        steps, printed, _ = self.run_main("--plain", "--train", agreed=True, at_terminal=False)  # nobody to ask
+        steps.agreed.assert_not_called()
+        steps.start_training.assert_not_called()
+        self.assertIn("dlv-add-hero", printed)
+
+    def test_an_update_downloads_nothing_where_the_voices_are_trained(self):
+        steps, _, saved = self.run_main("--update", saved={"heroes": None, "train": True})
+        steps.get_voices.assert_not_called()
+        steps.start_training.assert_not_called()
+        self.assertTrue(saved["train"])
+        steps, _, saved = self.run_main("--yes", "--download", saved={"heroes": None, "train": True})  # back again
+        steps.get_voices.assert_called_once_with(True, None)
+        self.assertFalse(saved["train"])
+
+    def test_starting_the_training_goes_with_training(self):
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            self.run_main("--yes", "--start-training")
 
     def test_the_engine_is_set_up_only_when_something_of_it_is_missing(self):
         # Such as its part for the graphics card that is here now (engine.is_installed looks at that too).
@@ -144,6 +205,51 @@ class Main(unittest.TestCase):
         self.assertIn("up to date", printed)
         steps, _, _ = self.run_main("--yes", engine_installed=False)
         steps.engine_setup.assert_called_once_with(None)
+
+
+class Training(unittest.TestCase):
+    """Starting the training, with the program that trains replaced."""
+
+    def start(self, heroes, game=False, training=False, engine=True):
+        started = mock.Mock(return_value=4242)
+        with mock.patch.object(install.add_hero, "start", started), \
+                mock.patch.object(install.add_hero, "runs", lambda: []), \
+                mock.patch.object(install.autostart, "training_is_running", lambda: training), \
+                mock.patch.object(install.addon, "game_is_running", lambda: game), \
+                mock.patch.object(install, "GSV_PYTHON", mock.Mock(is_file=lambda: engine)):
+            return started, *install.start_training(heroes)
+
+    def test_how_long_it_takes_is_said_as_people_say_it(self):
+        self.assertEqual(install.training_time(1), "about 45 minutes")
+        self.assertEqual(install.training_time(2), "about 2 hours")
+        self.assertEqual(install.training_time(45), "about 34 hours")
+
+    def test_it_starts_as_a_job_of_its_own_and_says_how_to_follow_and_stop_it(self):
+        started, began, said = self.start(["haze", "atlas"])
+        started.assert_called_once_with(["haze", "atlas"])
+        self.assertTrue(began)
+        for expected in ("Training 2 voices has started", "about 2 hours", "status.txt", "run dlv-add-hero --stop",
+                         "restart the PC", "Deadlock closed"):
+            self.assertIn(expected, said)
+
+    def test_not_beside_the_game_another_training_or_without_the_engine(self):
+        for trouble, expected in (({"game": True}, "Close the game"), ({"training": True}, "one such job at a time"),
+                                  ({"engine": False}, "speech engine is not installed")):
+            started, began, said = self.start(["haze"], **trouble)
+            started.assert_not_called()
+            self.assertFalse(began)
+            self.assertIn(expected, said)
+
+    def test_nothing_to_train_starts_nothing(self):
+        started, began, _ = self.start([])
+        started.assert_not_called()
+        self.assertFalse(began)
+
+    def test_a_voice_that_is_here_is_never_trained_over(self):
+        voiced = [hero for hero in HEROES if hero != "haze"]
+        self.assertEqual(install.left_to_train(None, voiced), ["haze"])
+        self.assertEqual(install.left_to_train(["viper", "haze"], voiced), ["haze"])
+        self.assertEqual(install.left_to_train(["viper"], voiced), [])
 
 
 class Wizard(unittest.TestCase):

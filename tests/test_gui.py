@@ -35,14 +35,19 @@ def texts(widget) -> str:
 
 @unittest.skipIf(gui is None, "this Python has no tkinter")
 class Window(unittest.TestCase):
-    def window(self, found=None, args=None, **runner):
-        self.runners = []
+    def window(self, found=None, args=None, starts=(True, "Training 3 voices has started.\nProgress: status.txt"),
+               **runner):
+        self.runners, self.trained = [], []
 
         def make(arguments, voices):
             self.runners.append(fakes.FakeRunner(arguments, voices, **runner))
             return self.runners[-1]
+
+        def start(heroes):  # never the real one: a test must not train
+            self.trained.append(list(heroes))
+            return starts
         try:
-            window = gui.Window(found or fakes.facts(), args, make_runner=make)
+            window = gui.Window(found or fakes.facts(), args, make_runner=make, start=start)
         except tkinter.TclError as error:
             self.skipTest(f"no screen to make a window on: {error}")
 
@@ -111,6 +116,81 @@ class Window(unittest.TestCase):
         self.assertIn("Installed", window.headline.cget("text"))
         self.assertIn("Voices: 2 (Abrams, Haze)", window.result.get("1.0", "end"))
         self.assertEqual(window.bar.cget("value"), 100)
+
+    def test_training_the_voices_here_is_warned_about_and_started_from_the_last_page(self):
+        window = self.window()
+        window.go_next()
+        self.assertEqual(window.source.get(), "download")  # downloading, unless chosen
+        self.assertEqual(window.lead.cget("text"), wizard.VOICES_LEAD)
+        said = texts(window.frames["voices"])
+        for _, label, hint in wizard.SOURCES:
+            self.assertIn(label, said)
+            self.assertIn(hint, said)
+        window.source.set("train")
+        window._count()
+        warning = window.lead.cget("text")
+        for expected in ("takes a long time", "about 34 hours for the 45 ticked", "large graphics card",
+                         "16 GB of video memory or more", "This card has 12 GB"):
+            self.assertIn(expected, warning)
+        self.assertEqual(window.notes["haze"].cget("text"), "to train")
+        self.assertIn("45 to train, about 34 hours", window.totals.cget("text"))
+        window.pick("none")
+        window.ticks["haze"].set(True)
+        window.ticks["magician"].set(True)  # Sinclair: two voices
+        window._count()
+        self.assertIn("3 to train, about 2 hours", window.totals.cget("text"))
+        window.go_next()
+        window.go_next()
+        plan = texts(window.plan)
+        self.assertIn("none downloaded: 3 to train on this PC, about 2 hours", plan)
+        self.assertIn("16 GB of video memory or more", plan)
+        self.assertFalse(window.train.winfo_manager())  # only at the end
+        window.go_next()
+        self.finished(window)
+        self.assertIn("3 voices are still to be trained", window.result.get("1.0", "end"))
+        self.assertNotIn("Start Deadlock", window.result.get("1.0", "end"))
+        self.assertTrue(window.train.winfo_manager())
+        self.assertEqual(window.train.cget("text"), wizard.START_TRAINING)
+        self.assertEqual(self.trained, [])  # nothing trains unless the button is pressed
+        window.train.invoke()
+        self.assertEqual([sorted(heroes) for heroes in self.trained], [["haze", "magician", "magician_savannah"]])
+        self.assertIn("Training 3 voices has started.", window.result.get("1.0", "end"))
+        self.assertIn("training", window.headline.cget("text"))
+        self.assertFalse(window.train.winfo_manager())  # once is enough
+        arguments = self.runners[0].arguments
+        self.assertIn("--train", arguments)
+        self.assertNotIn("--download", arguments)
+
+    def test_downloading_stays_the_default_and_offers_no_training(self):
+        window = self.window()
+        for _ in range(4):
+            window.go_next()
+        self.finished(window)
+        self.assertIn("--download", self.runners[0].arguments)
+        self.assertFalse(window.train.winfo_manager())
+        self.assertIn("Start Deadlock", window.result.get("1.0", "end"))
+        self.assertEqual(self.trained, [])
+
+    def test_training_that_cannot_start_says_why_and_can_be_tried_again(self):
+        window = self.window(fakes.facts(saved_train=True), starts=(False, "Deadlock is running. Close the game"))
+        window.go_next()
+        self.assertEqual(window.source.get(), "train")  # as chosen the time before
+        self.assertIn("takes a long time", window.lead.cget("text"))
+        for _ in range(3):
+            window.go_next()
+        self.finished(window)
+        window.train.invoke()
+        self.assertIn("not started", window.headline.cget("text"))
+        self.assertIn("Close the game", window.result.get("1.0", "end"))
+        self.assertTrue(window.train.winfo_manager())
+        self.assertEqual(len(self.trained), 1)
+
+    def test_a_failed_installation_offers_no_training(self):
+        window = self.window(fakes.facts(saved_train=True), fail=True)
+        for _ in range(4):
+            window.go_next()
+        self.finished(window)
+        self.assertFalse(window.train.winfo_manager())
 
     def test_the_recommended_line_is_passed_on_as_whatever_suits_the_card(self):
         window = self.window()

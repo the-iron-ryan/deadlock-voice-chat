@@ -97,7 +97,7 @@ Step by step, for one hero:
 uv run dlv-setup                      # GPT-SoVITS, PyTorch for your card, base models
 uv run dlv-extract --hero ratking     # voice lines + subtitles out of the game, ~10 s
 uv run dlv-download --hero ratking    # the published voice, 330 MB ...
-uv run dlv-train --hero ratking       # ... or train it yourself: roughly 45 minutes
+uv run dlv-train --hero ratking       # ... or train it yourself: roughly 35 minutes
 uv run dlv-chat                       # then open http://127.0.0.1:8765
 uv run dlv-eval --name check          # optional: measure pauses, intensity and glitches
 ```
@@ -127,7 +127,7 @@ accent.
 3. `uv run dlv-add-hero <codename>` trains the hero, tries candidate
    reference clips for each intensity level and saves the best
    (`dlv-eval --audition --apply`), then measures pauses, intensity, speaker
-   similarity and intelligibility (`dlv-eval --name auto`). About an hour.
+   similarity and intelligibility (`dlv-eval --name auto`). About 45 minutes.
    The three steps can also be run by hand.
 4. Add the hero to `heroes.py`. A name is enough: the saved audition picks are
    used for anything left unset. Replace them with clips of your own choosing
@@ -152,7 +152,9 @@ Training shares the video card with the desktop, so:
 - It keeps the machine awake until it ends (on Linux with a systemd lock
   against sleep, idle actions and the lid switch), and says so if it cannot.
   With `--background` it carries on after the terminal is closed; follow it in
-  `data/logs/status.txt`.
+  `data/logs/status.txt`, and end it with `uv run dlv-add-hero --stop`. The
+  installer starts it this way for someone who chose to train the voices
+  ([in-game.md](in-game.md#training-the-voices-in-place-of-downloading-them)).
 - Every job is capped at 75% of the card and stopped if the card has under
   2 GiB free. Before this, one training run on a hero with long lines took
   all the video memory, the compositor crashed, and the laptop went to sleep
@@ -238,7 +240,7 @@ toward the repository's storage.
 | `scripts/gsv_g2p.py`, `scripts/gsv_phones.py` | What the front end makes of a word, and what the actors actually say |
 | `scripts/gsv_eval.py`, `scripts/gsv_similarity.py`, `scripts/gsv_prosody.py` | The measurements behind `dlv-eval`: speaker similarity, word errors, timing and pitch |
 | `eval/chat_lines.txt`, `scripts/gsv_synth.py` | Fixed test sentences and a batch synthesiser for comparing models |
-| `src/deadlock_voice/add_hero.py` | `dlv-add-hero`: train, audition and evaluate heroes one after another, with the machine kept awake |
+| `src/deadlock_voice/add_hero.py` | `dlv-add-hero`: train, audition and evaluate heroes one after another, with the machine kept awake; `--background` and `--stop` for a run that carries on by itself, which is what the installer's **Start training** begins |
 | `scripts/gsv_site/` | Caps the video memory of every GPT-SoVITS subprocess |
 | `data/`, `models/`, `tools/` | Git-ignored: extracted audio, trained weights, GPT-SoVITS itself |
 
@@ -261,6 +263,10 @@ uv run python -m unittest discover -s tests -p "test_tui.py"   # the pages, driv
 ```
 
 How many voices are recommended for a card is `VOICE_TIERS` in `gpu.py`.
+Training the voices in place of downloading them is `--train` in `install.py`
+(`TRAIN_MINUTES` and `TRAIN_CARD` are what its warning states, `TRAINED_BYTES`
+in `wizard.py` the disk space); the last page's button calls
+`install.start_training`, which the tests replace so that none of them trains.
 The logo's files (`src/deadlock_voice/logo*`, `icon.png`, `launcher/setup.ico`)
 are made from `docs/images/` by `uv run --with pillow python scripts/render_logo.py`.
 

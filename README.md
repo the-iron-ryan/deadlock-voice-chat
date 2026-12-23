@@ -91,6 +91,11 @@ The installer finds your graphics card and your copy of Deadlock, and lets you
 choose:
 
 - **which heroes' voices to download** (all 45 are 14.8 GB);
+- **or to train the voices yourself** in place of downloading them. That takes
+  about 45 minutes a voice (34 hours for all 45), about 115 GB of disk space
+  for all of them, and a large graphics card: 16 GB of video memory or more.
+  Downloading is the default. If you choose to train, the installer's last
+  page has a **Start training** button;
 - **how many voices to keep loaded** on the graphics card: 1, 6 or 12, with
   the one that suits your card already picked;
 - whether to put the add-on into the game's folder, after showing what that
@@ -114,8 +119,9 @@ choices, run the installer again.
 
 **Without the questions:** `uv run dlv-install --yes` installs everything
 without asking. `--hero haze --hero bebop` limits it to those voices,
-`--voices 6` sets how many stay loaded, and `uv run dlv-install --help` lists
-the rest.
+`--voices 6` sets how many stay loaded, `--train --start-training` trains the
+voices here and downloads none, and `uv run dlv-install --help` lists the
+rest.
 
 ## Usage
 
@@ -198,13 +204,19 @@ overwritten unless you ask for it with `--force`.
 
 ## Training a voice yourself
 
-You can retrain a hero, or train a new one when Valve adds them. After
-[installing](#install), close the game and run these, with the hero's name from
-the game's files in place of `haze`:
+To train every voice yourself and download none, choose **Train them yourself
+on this PC** in the [installer](#install): it leaves the heroes you ticked to
+train and starts the training from its last page. It runs in the background
+for about 45 minutes a voice; `data/logs/status.txt` shows how far it is, and
+`uv run dlv-add-hero --stop` ends it.
+
+You can also retrain a single hero, or train a new one when Valve adds them.
+After [installing](#install), close the game and run these, with the hero's
+name from the game's files in place of `haze`:
 
 ```sh
 uv run dlv-extract --hero haze      # get the hero's voice lines from your game
-uv run dlv-add-hero haze            # train the voice, then test it (about an hour)
+uv run dlv-add-hero haze            # train the voice, then test it (about 45 minutes)
 uv run dlv-chat                     # listen to it in your browser
 ```
 
