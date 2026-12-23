@@ -36,3 +36,29 @@ jobs:
       - name: Install the speech engine
         if: inputs.engine
         run: uv run dlv-setup --gpu cpu
+
+  # DeadlockVoiceChatSetup.exe, the program Windows users download: built, then made to
+  # unpack this very code and to fetch uv for real, without opening any window.
+  windows-installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Build it
+        run: uv run --with ziglang python launcher/build.py
+      - name: Have it unpack the code and fetch uv
+        shell: pwsh
+        run: |
+          git archive --format=zip --prefix=deadlock-voice-chat/ -o "$env:RUNNER_TEMP\code.zip" HEAD
+          $env:DLV_SETUP_SOURCE = "$env:RUNNER_TEMP\code.zip"
+          $ran = Start-Process -FilePath launcher\build\DeadlockVoiceChatSetup.exe `
+            -ArgumentList '--check', '--dir', "$env:RUNNER_TEMP\dlv" -Wait -PassThru -NoNewWindow
+          Get-Content "$env:TEMP\DeadlockVoiceChatSetup.log"
+          if ($ran.ExitCode -ne 0) { exit $ran.ExitCode }
+          if (-not (Test-Path "$env:RUNNER_TEMP\dlv\src\deadlock_voice\gui.py")) { throw "the code was not unpacked" }
+          & "$env:RUNNER_TEMP\dlv\tools\uv\uv.exe" --version
+      - name: The installer's window opens with what it fetched
+        shell: pwsh
+        working-directory: ${{ runner.temp }}/dlv
+        run: |
+          tools\uv\uv.exe run python -c "from deadlock_voice import gui, wizard; w = gui.Window(wizard.Facts.gather()); w.root.update(); print(w.page, len(w.rows), 'heroes'); w.root.destroy()"

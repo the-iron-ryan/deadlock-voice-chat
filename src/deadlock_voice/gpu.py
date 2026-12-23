@@ -41,9 +41,10 @@ class Card:
     name: str
     total: int  # bytes
     used: int | None  # None where the driver does not say
-    index: int = 0  # NVIDIA: its number, in the order the cards sit in the machine
+    index: int = 0  # its number: NVIDIA's in the order the cards sit in the machine, AMD's as ROCm counts them
     capability: tuple[int, int] = (0, 0)  # NVIDIA: what generation it is, as CUDA counts them
     chip: str = ""  # AMD: what ROCm calls it, such as gfx1100 (RX 7900)
+    unique: str = ""  # AMD on Linux: the card's own number as ROCm takes it ("GPU-0a3e855c00000000"), if it has one
 
 
 @functools.cache
@@ -120,32 +121,50 @@ def _clinfo_cards() -> tuple[Card, ...]:
     return tuple(_read_clinfo(text))
 
 
-def _amd_chips(nodes: Path) -> dict[str, str]:
-    """ROCm's name for each AMD card the Linux driver lets compute, by its render device ("renderD128")."""
-    chips = {}
-    for file in nodes.glob("*/properties"):
+def _amd_nodes(nodes: Path) -> dict[str, tuple[str, int, str]]:
+    """What ROCm goes by for each AMD card the Linux driver lets compute, by its render device ("renderD128"):
+    its name for the chip, the card's place in ROCm's own count, and the card's own number ("" if it has none)."""
+    found_nodes: dict[str, tuple[str, int, str]] = {}
+    for file in sorted(nodes.glob("*/properties"), key=lambda file: (len(file.parent.name), file.parent.name)):
         try:
             found = dict(line.split() for line in file.read_text(encoding="ascii").splitlines())
             version = int(found["gfx_target_version"])  # 110003 is gfx1103, 90010 is gfx90a
+            unique = int(found.get("unique_id", 0))
         except (OSError, ValueError, KeyError):
             continue
         if version:
-            chips[f"renderD{found.get('drm_render_minor')}"] = (
-                f"gfx{version // 10000}{version // 100 % 100}{version % 100:x}")
-    return chips
+            found_nodes[f"renderD{found.get('drm_render_minor')}"] = (
+                f"gfx{version // 10000}{version // 100 % 100}{version % 100:x}", len(found_nodes),
+                f"GPU-{unique:016x}" if unique else "")
+    return found_nodes
 
 
-def amd_cards(root: Path = Path("/sys/class/drm"), nodes: Path = Path("/sys/class/kfd/kfd/topology/nodes")) -> list[Card]:
+def _amd_name(device: Path, names: Path) -> str:
+    """What the card is sold as, from the list that comes with the Linux graphics libraries (libdrm)."""
+    try:
+        model, revision = (int((device / file).read_text(encoding="ascii"), 16) for file in ("device", "revision"))
+        for line in names.read_text(encoding="utf-8", errors="replace").splitlines():
+            entry = [part.strip() for part in line.split(",")]
+            if len(entry) == 3 and not line.startswith("#") and (int(entry[0], 16), int(entry[1], 16)) == (model, revision):
+                return entry[2]
+    except (OSError, ValueError):
+        pass
+    return "AMD graphics card"
+
+
+def amd_cards(root: Path = Path("/sys/class/drm"), nodes: Path = Path("/sys/class/kfd/kfd/topology/nodes"),
+              names: Path = Path("/usr/share/libdrm/amdgpu.ids")) -> list[Card]:
     """AMD cards: as the Linux driver lists them, or as `clinfo` does on Windows."""
     if os.name == "nt":
         return list(_clinfo_cards())
-    cards, chips = [], _amd_chips(nodes)
+    cards, known = [], _amd_nodes(nodes)
     for total in sorted(root.glob("card*/device/mem_info_vram_total")):
         try:
             render = next((path.name for path in total.parent.glob("drm/renderD*")), "")
-            cards.append(Card("amd", "AMD graphics card", int(total.read_text(encoding="ascii")),
+            chip, index, unique = known.get(render, ("", 0, ""))
+            cards.append(Card("amd", _amd_name(total.parent, names), int(total.read_text(encoding="ascii")),
                               int(total.with_name("mem_info_vram_used").read_text(encoding="ascii")),
-                              chip=chips.get(render, "")))
+                              index=index, chip=chip, unique=unique))
         except (OSError, ValueError):
             pass
     return cards
@@ -182,6 +201,27 @@ def in_use() -> Card | None:
     return largest(nvidia_cards() if make == "nvidia" else amd_cards() if make == "amd" else [])
 
 
+# How many voices to keep on the graphics card, by how much memory the card has:
+# (from this many GiB, voices). The limits sit half a GiB under 12 and 20,
+# because a card reports a little less than the size on its box.
+VOICE_TIERS = ((0.0, 1), (11.5, 6), (19.5, 12))
+
+
+def recommended_voices(card_bytes: int) -> int:
+    """How many voices to keep loaded on a card with this much memory."""
+    return max(voices for limit, voices in VOICE_TIERS if card_bytes >= limit * 2**30)
+
+
+def suited_voices() -> int:
+    """How many voices suit the card that is in use now; a full match's twelve if it cannot be asked.
+
+    Asked each time the voices start, so that a PC used with two cards in turn
+    (a laptop's own, and a larger one at home) gets each card's number.
+    """
+    card = in_use()
+    return recommended_voices(card.total) if card and card.total else 12
+
+
 def device() -> str:
     """What PyTorch calls it. An AMD card answers to "cuda" as well."""
     return "cpu" if installed_for() == "cpu" else "cuda"
@@ -189,18 +229,50 @@ def device() -> str:
 
 def environment() -> dict[str, str]:
     """Which card PyTorch should use, as environment variables."""
-    card = in_use() if installed_for() == "nvidia" else None
+    make = installed_for()
+    card = in_use() if make in ("nvidia", "amd") else None
     # PyTorch numbers NVIDIA cards fastest first unless told to count as NVML does.
-    return {"CUDA_DEVICE_ORDER": "PCI_BUS_ID", "CUDA_VISIBLE_DEVICES": str(card.index if card else 0)}
+    chosen = {"CUDA_DEVICE_ORDER": "PCI_BUS_ID",
+              "CUDA_VISIBLE_DEVICES": str(card.index if card and make == "nvidia" else 0)}
+    if make == "amd" and card and card.chip and os.name != "nt":
+        # ROCm is shown this one card and no other, named by its own number where it has one. A laptop
+        # has built-in graphics besides its real card, and PyTorch takes those for the larger of the two,
+        # since they share the PC's memory.
+        chosen["ROCR_VISIBLE_DEVICES"] = card.unique or str(card.index)
+    return chosen
 
 
-def torch_packages(make: str, card: Card | None = None) -> tuple[list[str], str]:
+def installed_chips(venv: Path | None = None) -> set[str]:
+    """The AMD chips the engine has its parts for, such as {"gfx1100"}: read from what is installed."""
+    venv = venv or _INSTALLED_FOR.parent
+    folders = [*venv.glob("lib/python*/site-packages"), venv / "Lib" / "site-packages"]
+    return {named.group(1) for folder in folders for found in folder.glob("amd_torch_device_gfx*.dist-info")
+            if (named := re.match(r"amd_torch_device_(gfx[0-9a-f]+)-", found.name))}
+
+
+def missing_chip() -> str:
+    """The chip of the AMD card that is here, if the engine has no part for it; "" if nothing is missing.
+
+    AMD's PyTorch comes with the part for one chip. Another card than the one it
+    was installed with (a laptop's own card, away from the big one at home) then
+    fails on its first sum, with "invalid kernel file".
+    """
+    if installed_for() != "amd":
+        return ""
+    card, have = in_use(), installed_chips()
+    return card.chip if card and card.chip and have and card.chip not in have else ""
+
+
+def torch_packages(make: str, card: Card | None = None, have: set[str] | frozenset[str] = frozenset()
+                   ) -> tuple[list[str], str]:
     """(what to install, the index it comes from): PyTorch for this make of card.
 
     The build is named in full, or a PyTorch for another make would count as
-    installed already. AMD's comes in parts, one for each chip.
+    installed already. AMD's comes in parts, one for each chip: the card's own,
+    and those in `have`, which were installed for another card and stay.
     """
     build = {"nvidia": _CUDA, "amd": _ROCM, "cpu": "cpu"}[make]
-    parts = f"[device-{card.chip if card and card.chip else 'all'}]" if make == "amd" else ""
+    chips = sorted({*have, card.chip}) if card and card.chip else ["all"]
+    parts = f"[{','.join(f'device-{chip}' for chip in chips)}]" if make == "amd" else ""
     return ([f"torch{parts}=={TORCH}+{build}", f"torchaudio=={TORCHAUDIO}+{build}"],
             _AMD_INDEX if make == "amd" else _INDEX + build)

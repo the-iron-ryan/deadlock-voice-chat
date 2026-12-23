@@ -9,3 +9,6 @@ __pycache__/
 *.pyc
 *.egg-info/
 uv.lock.bak
+
+# DeadlockVoiceChatSetup.exe is built for each release, not kept here (launcher/build.py).
+launcher/build/

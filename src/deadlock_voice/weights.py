@@ -102,27 +102,49 @@ def _row(hero: str, text: str) -> None:
     print(f"  {HEROES[hero]['name']:14s} {text}")
 
 
+def _untouched(folder: Path, marker: dict) -> bool:
+    """True if the files in `folder` are still the ones `marker` was written for (by size and date)."""
+    return all(
+        (folder / name).is_file()
+        and (folder / name).stat().st_size == was["size"]
+        and (folder / name).stat().st_mtime_ns == was["mtime_ns"]
+        for name, was in marker["files"].items()
+    )
+
+
 def behind(heroes: list[str], models_dir: Path = MODELS_DIR) -> list[str]:
     """Heroes whose downloaded voice is from a different release than RELEASE.
 
     Goes by release.json and the files' sizes and dates, so it is quick enough
     to run whenever the chat starts. Voices trained here are never listed.
     """
-    out = []
-    for hero in heroes:
-        folder = models_dir / hero
-        marker = _marker(folder)
-        if not marker or marker["repo"] != REPO or marker["release"] == RELEASE:
-            continue
-        untouched = all(
-            (folder / name).is_file()
-            and (folder / name).stat().st_size == was["size"]
-            and (folder / name).stat().st_mtime_ns == was["mtime_ns"]
-            for name, was in marker["files"].items()
-        )
-        if untouched:
-            out.append(hero)
-    return out
+    return [hero for hero in heroes if state(hero, models_dir) == "behind"]
+
+
+def state(hero: str, models_dir: Path = MODELS_DIR) -> str:
+    """What is in models/<hero>/: "missing", "current" (this release, as downloaded),
+    "behind" (an earlier release, as downloaded) or "own" (trained here, or changed since)."""
+    folder = models_dir / hero
+    if not all((folder / name).is_file() for name in WEIGHTS):
+        return "missing"
+    marker = _marker(folder)
+    if not marker or marker["repo"] != REPO or not _untouched(folder, marker):
+        return "own"
+    return "current" if marker["release"] == RELEASE else "behind"
+
+
+# What a voice comes to when the release cannot be asked (no network).
+VOICE_DOWNLOAD = 330_000_000
+
+
+def sizes(heroes: list[str], repo: str = REPO, release: str = RELEASE, timeout: float = 10.0) -> dict[str, int]:
+    """Bytes to download for each hero's voice, as the release lists them; a round figure without a network."""
+    try:
+        info = HfApi().model_info(repo, revision=release, files_metadata=True, timeout=timeout)
+        listed = {entry.rfilename: entry.size or 0 for entry in info.siblings}
+    except Exception:  # no network, or Hugging Face is down: the installer still has to open
+        return dict.fromkeys(heroes, VOICE_DOWNLOAD)
+    return {hero: sum(listed.get(f"{hero}/{name}", 0) for name in FILES) or VOICE_DOWNLOAD for hero in heroes}
 
 
 def download(heroes: list[str], repo: str = REPO, release: str = RELEASE,

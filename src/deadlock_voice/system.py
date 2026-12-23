@@ -135,8 +135,13 @@ def stay_awake(why: str) -> Iterator[bool]:
 
 
 def uv() -> str:
-    """The `uv` program: the one running this, if `uv run` started it."""
-    found = os.environ.get("UV") or shutil.which("uv")
+    """The `uv` program: the one running this, if `uv run` started it.
+
+    The Windows installer (launcher/setup.c) keeps its own in tools/uv, and
+    the watcher that Windows starts at login is not started by uv at all.
+    """
+    own = TOOLS_DIR / "uv" / ("uv.exe" if WINDOWS else "uv")
+    found = os.environ.get("UV") or shutil.which("uv") or (str(own) if own.is_file() else None)
     if not found:
         raise SystemExit("`uv` is needed: https://docs.astral.sh/uv/getting-started/installation/")
     return found

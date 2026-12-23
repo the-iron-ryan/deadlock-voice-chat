@@ -26,7 +26,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel
 
-from . import addon, weights
+from . import addon, gpu, weights
 from .dataset import dataset_dir
 from .game import GameChat, Speaker
 from .gsv import GsvServer
@@ -279,12 +279,13 @@ def main() -> None:
                              "slider under Audio in the game's settings (default: as last set, or 100)")
     parser.add_argument("--voices", type=int, default=gsv.max_voices,
                         help="how many heroes' voices to keep on the video card at once, about 0.6 GiB "
-                             "each (default %(default)s, a full match; fewer are kept if the card is short of room)")
+                             "each (default %(default)s, a full match; fewer are kept if the card is short of room). "
+                             "0: what suits the card in use, 1, 6 or 12 by its memory")
     args = parser.parse_args()
     _options.update(game_hero=args.game_hero)
     if args.volume is not None:
         addon.set_volume(args.volume)
-    gsv.max_voices = max(1, args.voices)
+    gsv.max_voices = args.voices if args.voices > 0 else gpu.suited_voices()
     uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
 
 

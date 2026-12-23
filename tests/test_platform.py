@@ -121,6 +121,56 @@ class Cards(unittest.TestCase):
         self.assertTrue(gpu.torch_packages("amd", card)[0][0].startswith("torch[device-gfx1100]=="))
         self.assertTrue(gpu.torch_packages("amd")[0][0].startswith("torch[device-all]=="))
 
+    def test_a_second_amd_card_gets_its_part_and_the_first_keeps_its_own(self):
+        # A laptop's own card, used away from the big one at home: both then work.
+        laptop = gpu.Card("amd", "RX 7700S", 8 * GB, None, chip="gfx1102")
+        self.assertTrue(gpu.torch_packages("amd", laptop, {"gfx1100"})[0][0].startswith(
+            "torch[device-gfx1100,device-gfx1102]=="))
+        with tempfile.TemporaryDirectory() as folder:
+            packages = Path(folder) / "lib" / "python3.11" / "site-packages"
+            for name in ("amd_torch_device_gfx1100-2.15.0+rocm10.2.0.dist-info", "torch-2.15.0+rocm10.2.0.dist-info",
+                         "amd_torch_device_gfx110x-2.15.0+rocm10.2.0.dist-info"):  # the last is shared by a family
+                (packages / name).mkdir(parents=True)
+            self.assertEqual(gpu.installed_chips(Path(folder)), {"gfx1100"})
+            with mock.patch.object(gpu, "_INSTALLED_FOR", Path(folder) / "engine.json"), \
+                    mock.patch.object(gpu, "installed_for", lambda: "amd"):
+                with mock.patch.object(gpu, "amd_cards", lambda: [laptop]):
+                    self.assertEqual(gpu.missing_chip(), "gfx1102")
+                    self.assertFalse(engine.is_installed())  # so the installer adds the part
+                with mock.patch.object(gpu, "amd_cards", lambda: [gpu.Card("amd", "RX 7900 XTX", 24 * GB, None, chip="gfx1100")]):
+                    self.assertEqual(gpu.missing_chip(), "")
+                home = gpu.Card("amd", "RX 7900 XTX", 24 * GB, None, chip="gfx1100")
+                with mock.patch.object(gpu, "amd_cards", lambda: [laptop, home]):
+                    self.assertEqual(gpu.missing_chip(), "")  # both connected: the larger is used, and it has its part
+                with mock.patch.object(gpu, "amd_cards", lambda: []):
+                    self.assertEqual(gpu.missing_chip(), "")  # no card to be seen: nothing to say
+            with mock.patch.object(gpu, "installed_for", lambda: "nvidia"):
+                self.assertEqual(gpu.missing_chip(), "")
+
+    def test_voices_kept_loaded_go_by_the_card_that_is_in_use_now(self):
+        laptop = gpu.Card("amd", "RX 7700S", 8176 * 2**20, 0, chip="gfx1102")
+        home = gpu.Card("amd", "RX 7900 XTX", 24560 * 2**20, 0, chip="gfx1100")
+        with mock.patch.object(gpu, "installed_for", lambda: "amd"):
+            for cards, voices in (([laptop], 1), ([laptop, home], 12), ([], 12)):
+                with mock.patch.object(gpu, "amd_cards", lambda cards=cards: cards):
+                    self.assertEqual(gpu.suited_voices(), voices)
+        with mock.patch.object(gpu, "installed_for", lambda: "nvidia"), \
+                mock.patch.object(gpu, "nvidia_cards", lambda: [gpu.Card("nvidia", "RTX 4070", 12282 * 2**20, 0)]):
+            self.assertEqual(gpu.suited_voices(), 6)
+
+    def test_rocm_is_shown_the_real_card_of_a_laptop_and_not_its_built_in_graphics(self):
+        real = gpu.Card("amd", "RX 7700S", 8 * GB, 0, index=1, chip="gfx1102", unique="GPU-0a3e855c00000000")
+        built_in = gpu.Card("amd", "780M", GB // 2, 0, index=0, chip="gfx1103")
+        with mock.patch.object(gpu, "installed_for", lambda: "amd"), mock.patch.object(gpu.os, "name", "posix"):
+            with mock.patch.object(gpu, "amd_cards", lambda: [built_in, real]):
+                self.assertEqual(gpu.environment(), {"CUDA_DEVICE_ORDER": "PCI_BUS_ID", "CUDA_VISIBLE_DEVICES": "0",
+                                                     "ROCR_VISIBLE_DEVICES": "GPU-0a3e855c00000000"})
+            numbered = gpu.Card("amd", "A card without a number of its own", 8 * GB, 0, index=1, chip="gfx1102")
+            with mock.patch.object(gpu, "amd_cards", lambda: [built_in, numbered]):
+                self.assertEqual(gpu.environment()["ROCR_VISIBLE_DEVICES"], "1")  # then by its place
+            with mock.patch.object(gpu, "amd_cards", lambda: []):
+                self.assertNotIn("ROCR_VISIBLE_DEVICES", gpu.environment())
+
     def test_amd_cards_on_windows_are_read_from_clinfo(self):
         cards = gpu._read_clinfo(CLINFO)
         self.assertEqual([(c.name, c.chip, c.total, c.used) for c in cards],
@@ -161,9 +211,14 @@ class Cards(unittest.TestCase):
                 node = Path(folder) / "nodes" / name[-1]
                 node.mkdir(parents=True)
                 (node / "properties").write_text(
-                    f"simd_count 8\ngfx_target_version {110003 if name == 'card0' else 90010}\ndrm_render_minor {128 + int(name[-1])}\n")
+                    f"simd_count 8\ngfx_target_version {110003 if name == 'card0' else 90010}\ndrm_render_minor {128 + int(name[-1])}\n"
+                    f"unique_id {0 if name == 'card0' else 738174019118825472}\n")
+            processor = Path(folder) / "nodes" / "2"  # the driver lists the processor too: it is no card
+            processor.mkdir()
+            (processor / "properties").write_text("simd_count 0\ngfx_target_version 0\ndrm_render_minor 0\nunique_id 0\n")
             cards = gpu.amd_cards(Path(folder), Path(folder) / "nodes")
         self.assertEqual([card.chip for card in cards], ["gfx1103", "gfx90a"])
+        self.assertEqual([(card.index, card.unique) for card in cards], [(0, ""), (1, "GPU-0a3e855c00000000")])
         card = gpu.largest(cards)
         self.assertEqual((card.total, card.used), (24 * GB, 7))
 

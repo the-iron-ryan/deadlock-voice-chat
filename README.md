@@ -34,51 +34,88 @@ You also need Deadlock installed through Steam.
   0.8 GB more for each extra one. All twelve heroes of a match take around
   11 GB.
 - **With less VRAM, every hero still speaks.** Fewer voices stay loaded, and a
-  hero whose voice is not loaded takes a second or two longer. The mod adjusts
-  this by itself, or you can set the limit with `--voices`
+  hero whose voice is not loaded takes a second or two longer. The installer
+  picks 1, 6 or 12 voices to suit your card, and you can change that there
   ([details](docs/in-game.md#video-memory)).
-- **On an 8 GB card,** install with `uv run dlv-install --voices 1`, play at
-  1080p, and set the game's textures to Medium or lower. This should fit going
-  by the measurements, but nobody has tried it yet.
+- **On an 8 GB card** the installer picks 1 voice. Play at 1080p and set the
+  game's textures to Medium or lower. This should fit going by the
+  measurements, but nobody has tried it in a match yet.
+- **Laptops:** the laptop's own graphics card is used, not the graphics built
+  into its processor. If you use two AMD cards in turn (the laptop's own and
+  an external one, say), run the installer once with each connected: it adds
+  what the second card needs and keeps the first. The recommended number of
+  voices then follows whichever card is in use.
 - **NVIDIA cards:** a GTX 16, RTX 20 or anything newer, with driver 580 or
   later. The GTX 10 series and older do not work.
 - **AMD cards on Windows** need Windows 11.
 - **What has been tested:** only a 24 GB Radeon RX 7900 XTX with 32 GB of RAM,
   on Linux. The other figures are estimates.
-- **NVIDIA and Windows are experimental.** The Windows version has been run
-  from installation to spoken chat, but only in a compatibility layer (Wine),
-  without a graphics card and without the game. No NVIDIA card has been tried
+- **NVIDIA and Windows are experimental.** The Windows version, its installer
+  included, has been run only in a compatibility layer (Wine), without a
+  graphics card and without the game. No NVIDIA card has been tried
   yet, nor an AMD card on Windows. If you try any of these, please open an
   issue and say how it went.
 
 ## Install
 
-1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/), which
-   fetches Python and everything else that is needed:
+Close Deadlock first.
 
-   | Windows (PowerShell) | Linux |
-   |---|---|
-   | `winget install astral-sh.uv` | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
+**Windows**
 
-   On Linux, also install `ffmpeg` with your package manager. On Windows it is
-   downloaded for you.
-2. Download this repository (**Code → Download ZIP**, then unpack it, or
-   `git clone`) to a place where it can stay.
-3. Close Deadlock, open a terminal in that folder, and run:
+1. Download `DeadlockVoiceChatSetup.exe` from the
+   [Releases page](https://github.com/the-iron-ryan/deadlock-voice-chat/releases)
+   and run it.
+2. Windows may say that it "protected your PC", because the program is not
+   signed. Choose **More info**, then **Run anyway**.
+3. Choose where the mod goes, then follow the installer's window.
+
+Or, without that program: download this repository (**Code → Download ZIP**,
+then unpack it) to a place where it can stay, and double-click `install.bat`.
+
+**Linux**
+
+1. Install `ffmpeg` with your package manager.
+2. Download this repository (`git clone`, or **Code → Download ZIP**) to a
+   place where it can stay.
+3. In that folder, run:
 
    ```sh
-   uv run dlv-install
+   ./install.sh
    ```
 
-It finds your graphics card and your copy of Deadlock, then sets up the speech
-engine, the voices, each hero's lines from your own game files, the add-on for
-the game, and starting with the game. It asks before downloading the voices
-(14.8 GB) and before changing anything in the game's folder. If it is
-interrupted, run it again: finished steps are skipped and downloads resume.
+| In a terminal | On Windows |
+|---|---|
+| ![The installer in a terminal: the list of heroes to tick](docs/images/installer-terminal.png) | ![The installer's window on Windows](docs/images/installer-windows.png) |
 
-**To update**, after a Deadlock update or after getting new code, run the same
-command again. **To uninstall**, run `uv run dlv-autostart remove`, then
+The installer finds your graphics card and your copy of Deadlock, and lets you
+choose:
+
+- **which heroes' voices to download** (all 45 are 14.8 GB);
+- **how many voices to keep loaded** on the graphics card: 1, 6 or 12, with
+  the one that suits your card already picked;
+- whether to put the add-on into the game's folder, after showing what that
+  changes.
+
+Then it sets up the speech engine, the voices, each hero's lines from your own
+game files, the add-on, and starting with the game. If it is interrupted, run
+it again: finished steps are skipped and downloads resume.
+
+Everything is fetched by [uv](https://docs.astral.sh/uv/), which brings Python
+with it. If you do not have uv, the scripts ask before installing it, and the
+Windows program keeps its own copy inside the mod's folder.
+
+**To update**, after a Deadlock update or after getting new code, run
+`scripts/update.sh` (`scripts\update.bat` on Windows). It repeats the
+installation with the choices you made and asks nothing. To change those
+choices, run the installer again.
+
+**To uninstall**, run `uv run dlv-autostart remove`, then
 `uv run dlv-addon remove`, and delete the folder.
+
+**Without the questions:** `uv run dlv-install --yes` installs everything
+without asking. `--hero haze --hero bebop` limits it to those voices,
+`--voices 6` sets how many stay loaded, and `uv run dlv-install --help` lists
+the rest.
 
 ## Usage
 

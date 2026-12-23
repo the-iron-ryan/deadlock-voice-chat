@@ -89,7 +89,8 @@ drivers do: [README](../README.md#requirements)). On Linux `ffmpeg` has to be
 installed as well; on Windows it is fetched. Every command is the same on both
 systems, and so is the PyTorch version.
 
-`uv run dlv-install` does everything up to a working mod ([in-game.md](in-game.md)).
+`./install.sh` (`install.bat` on Windows) does everything up to a working mod
+([in-game.md](in-game.md#installing-and-updating)).
 Step by step, for one hero:
 
 ```sh
@@ -227,7 +228,11 @@ toward the repository's storage.
 | `src/deadlock_voice/server.py`, `web/` | The chat page and `POST /api/speak` |
 | `src/deadlock_voice/game.py`, `src/deadlock_voice/addon.py`, `addon/` | Chat from inside the game: the listener and playback, and the add-on that reports chat to it (`dlv-addon`). See [in-game.md](in-game.md) |
 | `src/deadlock_voice/install.py`, `src/deadlock_voice/autostart.py` | Installing or updating the mod in one step (`dlv-install`), and the watcher that starts the voices with the game and stops them after it (`dlv-autostart`) |
-| `tests/` | The add-on's script against fake game panels (Node); the listener's decisions, the order and spacing of what is played, and which voices are kept on the card (Python) |
+| `install.sh`, `install.bat`, `scripts/update.sh`, `scripts/update.bat` | What people run: they find or fetch `uv` and start `dlv-install` (the update scripts with `--update`) |
+| `src/deadlock_voice/wizard.py` | What the installer's two front ends share: what was found on the PC, the rows and menus, the review, and running the plain installer and following its output |
+| `src/deadlock_voice/tui.py`, `src/deadlock_voice/gui.py`, `src/deadlock_voice/logo.py` | The installer's pages in a terminal (Textual) and as a window (tkinter), and the logo drawn in a terminal |
+| `launcher/` | `DeadlockVoiceChatSetup.exe`, the one file Windows users download. See [The installers](#the-installers) |
+| `tests/` | The add-on's script against fake game panels (Node); the listener's decisions, the order and spacing of what is played, which voices are kept on the card, and the installer's pages walked through with a stand-in installation (Python) |
 | `src/deadlock_voice/weights.py` | `dlv-download` and `dlv-upload`: published voices as tagged releases on Hugging Face |
 | `src/deadlock_voice/pronunciations.rep` | Phoneme overrides for words the TTS front end gets wrong |
 | `scripts/gsv_g2p.py`, `scripts/gsv_phones.py` | What the front end makes of a word, and what the actors actually say |
@@ -240,6 +245,45 @@ toward the repository's storage.
 The audio belongs to Valve and its voice actors. It is never committed or
 uploaded: everyone extracts it from their own copy of the game. Trained
 weights stay out of git as well (about 300 MB per hero).
+
+## The installers
+
+`install.py` is the only code that installs. The pages people see, in a
+terminal (`tui.py`) or as a window (`gui.py`), collect choices, then run
+`python -m deadlock_voice.install --yes …` as a child process and follow its
+`== <step>` lines (`wizard.Runner`). Everything both show comes from
+`wizard.py`, so the two cannot drift apart, and a new option goes there first.
+
+```sh
+./install.sh --plain                  # the plain installer, asking in the terminal as before
+./install.sh --gui                    # the window (made for Windows; plain-looking with uv's Linux Python)
+uv run python -m unittest discover -s tests -p "test_tui.py"   # the pages, driven without a terminal
+```
+
+How many voices are recommended for a card is `VOICE_TIERS` in `gpu.py`.
+The logo's files (`src/deadlock_voice/logo*`, `icon.png`, `launcher/setup.ico`)
+are made from `docs/images/` by `uv run --with pillow python scripts/render_logo.py`.
+
+**The Windows program** (`launcher/setup.c`, with its own ZIP reader in
+`unzip.h`) runs before Python exists on the PC. It asks for a folder, downloads
+the code of the release it was built for, fetches a pinned `uv` into
+`tools\uv` (SHA-256 checked), and starts `uv run dlv-install --gui`. The Zig
+compiler, which comes as a Python package, builds it on any system:
+
+```sh
+uv run --with ziglang python launcher/build.py                    # a trial build: installs the master branch
+uv run --with ziglang python launcher/build.py --version v1.2.0   # as a release is built
+```
+
+- `DeadlockVoiceChatSetup.exe --check --dir FOLDER` does the downloading and
+  unpacking without any window and says what it found; the tests on GitHub
+  run this. `DLV_SETUP_SOURCE` and `DLV_SETUP_UV` name a ZIP on disk to take in
+  place of a download.
+- To move to a newer `uv`, change `UV_VERSION` and `UV_SHA256` in `setup.c`
+  (the checksum is the `.sha256` file next to the ZIP on uv's release page).
+- Pushing a tag such as `v1.2.0` makes `.github/workflows/release.yml` build
+  the program for that tag and attach it to the tag's release on GitHub. It is
+  not kept in git, and it is not signed.
 
 ## Adding a word the voice mispronounces
 

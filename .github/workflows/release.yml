@@ -1,0 +1,36 @@
+name: Release
+
+# A tag such as v1.2.0 gets a release with DeadlockVoiceChatSetup.exe attached:
+# the one file Windows users download. The program is built for that tag, so it
+# installs that tag's code.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows-installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Build it
+        run: uv run --with ziglang python launcher/build.py --version ${{ github.ref_name }}
+      - name: Have it fetch the tag's code and uv, as on a user's PC
+        shell: pwsh
+        run: |
+          $ran = Start-Process -FilePath launcher\build\DeadlockVoiceChatSetup.exe `
+            -ArgumentList '--check', '--dir', "$env:RUNNER_TEMP\dlv" -Wait -PassThru -NoNewWindow
+          Get-Content "$env:TEMP\DeadlockVoiceChatSetup.log"
+          if ($ran.ExitCode -ne 0) { exit $ran.ExitCode }
+      - name: Attach it to the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -ne 0) { gh release create $env:TAG --title $env:TAG --generate-notes --verify-tag }
+          gh release upload $env:TAG launcher\build\DeadlockVoiceChatSetup.exe --clobber

@@ -21,14 +21,34 @@ What the first runs in the game showed:
 With Deadlock closed:
 
 ```sh
-uv run dlv-install --game-hero viper
+./install.sh            # Linux; on Windows: install.bat, or DeadlockVoiceChatSetup.exe
 ```
 
-That is the whole installation, and also the update: run it again after a
-Deadlock update, after `git pull`, after training a voice or changing
-`heroes.py`. It is the same on Windows and Linux, skips what is done already
-and remembers its options. At the end it reports what is installed and which
-heroes have a voice:
+In a terminal this opens the installer's pages: what it found on the PC, the
+heroes whose voices to download, how many voices to keep loaded (1, 6 or 12,
+by the graphics card's memory), and a review before anything is changed.
+`--gui` opens the same pages as a window, which is what
+`DeadlockVoiceChatSetup.exe` does on Windows. Both only collect the choices:
+the installing is done by the plain installer, `uv run dlv-install --yes`,
+which they run and follow. It can be run by itself too:
+
+```sh
+uv run dlv-install --yes --game-hero viper      # everything, asking nothing
+uv run dlv-install --yes --hero haze --hero bebop --voices 6 --no-addon
+scripts/update.sh                               # again, with the choices made before
+```
+
+That is the whole installation, and also the update: run `scripts/update.sh`
+(`scripts\update.bat` on Windows) after a Deadlock update, after `git pull`,
+after training a voice or changing `heroes.py`. It skips what is done already.
+The heroes chosen, and whether the add-on and the autostart were wanted, are
+remembered in `data/addon/install.json`; "all heroes" is remembered as such,
+so a hero added later comes along. Unticking a hero whose voice is installed
+deletes nothing. `scripts/update.sh` refuses where nothing was installed yet,
+so it is never the first to download the voices or to touch the game's folder
+unasked.
+
+At the end it reports what is installed and which heroes have a voice:
 
 | Step | What | By hand |
 |---|---|---|
@@ -78,7 +98,11 @@ reports and what was done with it:
   the game's settings ([How loud](#how-loud)) and is remembered.
 - `--voices N` sets how many heroes' voices are kept on the graphics card at
   once (default 12, a full match; about 0.8 GiB each). Fewer are kept when
-  the card is short of room, whatever this says.
+  the card is short of room, whatever this says. The installer's pages offer
+  1 (cards under 12 GB), 6 (12 and 16 GB) and 12 (20 GB and more).
+  `--voices 0` means "what suits the card in use": the voice server asks each
+  time it starts, so a PC used with two cards in turn gets each card's number.
+  The installer saves this when its recommended line is kept.
 - Sinclair is two people, Henry and Savannah, and each has a voice. Each of
   Sinclair's messages is spoken whole in one of the two, picked at random. The
   chat page lists them separately so that each can be heard on its own.

@@ -322,7 +322,8 @@ def main() -> None:
     parser.add_argument("--volume", type=int,
                         help="loudness, 0 to 100: the same setting as the slider under Audio in the "
                              "game's settings (default: as last set, or 100)")
-    parser.add_argument("--voices", type=int, help="how many heroes' voices to keep on the video card")
+    parser.add_argument("--voices", type=int, help="how many heroes' voices to keep on the video card "
+                                                   "(0: what suits the card in use, 1, 6 or 12 by its memory)")
     args = parser.parse_args()
     options = {"game_hero": args.game_hero, "voices": args.voices}
     if args.volume is not None and args.action in ("install", "run"):

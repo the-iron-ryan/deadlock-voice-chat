@@ -148,7 +148,7 @@ def _pip(*args: str) -> None:
 def install_packages(make: str, card: gpu.Card | None) -> None:
     if not GSV_PYTHON.is_file():
         subprocess.run([uv(), "venv", "--quiet", "--python", "3.11", str(_VENV)], check=True)
-    packages, index = gpu.torch_packages(make, card)
+    packages, index = gpu.torch_packages(make, card, gpu.installed_chips() if make == "amd" else frozenset())
     print(f"  {packages[0]}; a few GB the first time", flush=True)
     _pip(*packages, "--index-url", index)
     print("  GPT-SoVITS's own requirements", flush=True)
@@ -184,9 +184,10 @@ def install_models() -> None:
 
 
 def is_installed() -> bool:
-    """True if every step here has been finished for the pinned versions."""
+    """True if every step here has been finished for the pinned versions, and for the card that is here."""
     models = GSV_DIR / "GPT_SoVITS" / "pretrained_models"
-    return (GSV_PYTHON.is_file() and gpu.torch_is_current() and (_VENV / "nltk_data").is_dir()
+    return (GSV_PYTHON.is_file() and gpu.torch_is_current() and not gpu.missing_chip()
+            and (_VENV / "nltk_data").is_dir()
             and all((models / (name + ".done")).is_file() for name in (*_MODEL_FILES, _RECOGNISER))
             and (_CODE_MARK.is_file() or (GSV_DIR / ".git").is_dir()))
 

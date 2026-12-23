@@ -444,6 +444,10 @@ class GsvServer:
 
     def start(self, hero: str, gpt: str | None = None, sovits: str | None = None) -> None:
         """Launch the server with `hero`'s weights, or explicit ones (absolute paths)."""
+        if gpu.missing_chip():
+            raise SystemExit(f"The speech engine was installed for another graphics card and has no part for "
+                             f"this one ({gpu.in_use().name}). Run ./install.sh (install.bat on Windows): "
+                             "it adds the part and keeps the other.")
         install_pronunciations()
         if gpt is None or sovits is None:
             gpt, sovits, _ = self.weights(hero)
