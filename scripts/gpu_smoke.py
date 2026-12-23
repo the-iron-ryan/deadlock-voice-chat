@@ -4,6 +4,11 @@ Runs a few optimiser steps of a small conv + transformer model, the two
 building blocks every candidate TTS model uses, in fp32 and under autocast.
 Where the engine was installed without a card (`dlv-setup --gpu cpu`), one
 small step on the processor has to do.
+
+It is the installer's last check of the speech engine, so it has to pass on
+the smallest card the mod runs on: it takes well under 1 GiB. (A batch of 16
+clips of 800 frames through six layers, as it was at first, needed more than
+the 6 GiB a job may take of an 8 GB card, and the installation stopped there.)
 """
 
 import time
@@ -27,7 +32,7 @@ class Tiny(nn.Module):
         super().__init__()
         self.conv = nn.Conv1d(80, 512, 5, padding=2)
         layer = nn.TransformerEncoderLayer(512, 8, 2048, batch_first=True)
-        self.encoder = nn.TransformerEncoder(layer, 6)
+        self.encoder = nn.TransformerEncoder(layer, 4)
         self.head = nn.Linear(512, 80)
 
     def forward(self, mel: torch.Tensor) -> torch.Tensor:
@@ -36,7 +41,7 @@ class Tiny(nn.Module):
 
 model = Tiny().to(dev)
 opt = torch.optim.AdamW(model.parameters(), 1e-4)
-mel = torch.randn(16, 80, 800, device=dev)
+mel = torch.randn(4, 80, 400, device=dev)
 
 for label, amp in (("fp32", False), ("autocast fp16", True)):
     for step in range(12):
