@@ -1,0 +1,46 @@
+# What the mod asks of the PC: which PyTorch goes with which make of graphics card,
+# how old an NVIDIA card and driver may be, how many voices fit a card, and the
+# ffmpeg that is fetched on Windows.
+
+torch:
+  # The newest PyTorch that has a finished build for every system and make of
+  # card: 2.16 has none for AMD on Windows. torchaudio has its own numbering now.
+  version: "2.15.0"
+  torchaudio_version: "2.11.1"
+  # PyTorch's own package index; the build's name (cu132, cpu) is added to the end.
+  index_url: "https://download.pytorch.org/whl/"
+  # AMD's own builds, which are the same for Linux and Windows, whereas PyTorch's
+  # builds for AMD cards are for Linux only.
+  amd_index_url: "https://stable.repo.amd.com/rocm/whl-next/"
+  # The builds for an NVIDIA card (CUDA 13.2) and for an AMD card (ROCm 10.2).
+  # Change cuda_build together with the nvidia section below.
+  cuda_build: "cu132"
+  rocm_build: "rocm10.2.0"
+
+nvidia:
+  # The first generation this CUDA still serves, as CUDA counts them: 7.5 is the
+  # GTX 16 and RTX 20 series. PyTorch 2.14 was the last with a build for the GTX 10 series.
+  oldest_capability: [7, 5]
+  # A driver runs programs made for any CUDA 13 as long as it knows CUDA 13.0 itself.
+  driver_cuda_major: 13
+  # The first driver that knows it, which is the version a player is asked to update to.
+  oldest_driver: "580"
+
+voices:
+  # How many voices to keep on the graphics card, by how much memory the card has.
+  # The limits sit half a GiB under 12 and 20, because a card reports a little
+  # less than the size on its box.
+  tiers:
+    - {from_gib: 0.0, voices: 1}
+    - {from_gib: 11.5, voices: 6}
+    - {from_gib: 19.5, voices: 12}
+  # The number for a card whose memory cannot be asked: a full match's twelve.
+  when_card_unknown: 12
+
+ffmpeg:
+  # Windows has no package manager to rely on, so ffmpeg is fetched there.
+  version: "9.1"
+  # {version} is filled in from the line above.
+  url: "https://github.com/GyanD/codexffmpeg/releases/download/{version}/ffmpeg-{version}-essentials_build.zip"
+  # The SHA-256 of that archive; a download that does not match is thrown away.
+  sha256: "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd"

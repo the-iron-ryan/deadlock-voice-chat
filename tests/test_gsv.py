@@ -1,4 +1,4 @@
-"""Which voices are kept on the video card, and which prosody weights are used:
+"""Which voices are kept on the video card, and where trained weights are kept and loaded from:
     uv run python -m unittest discover tests"""
 import tempfile
 import types
@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import deadlock_voice
 from deadlock_voice import gsv
 from deadlock_voice.gsv import VOICE_BYTES, VRAM_FLOOR, VRAM_HEADROOM, GsvServer
 
@@ -49,11 +50,11 @@ def server(max_voices=12, free_gib=20.0, refuse=()):
     """A server already speaking as hero "a", on a 24 GiB card with `free_gib` free."""
     free = {"gib": free_gib}
     s = GsvServer(max_voices=max_voices)
-    s._http = FakeApi(free, refuse)
-    s._hero, s._held = "a", gsv.collections.OrderedDict(a=("/m/a/gpt.ckpt", "/m/a/sovits.pth"))
-    s._http.on_card.append("a")
+    s.http = FakeApi(free, refuse)
+    s.speaker, s._held = "a", gsv.collections.OrderedDict(a=("/m/a/gpt.ckpt", "/m/a/sovits.pth"))
+    s.http.on_card.append("a")
     s.weights = lambda hero: (f"/m/{hero}/gpt.ckpt", f"/m/{hero}/sovits.pth", True)
-    patch = mock.patch.object(gsv, "_vram", lambda: (int((24 - free["gib"]) * GIB), 24 * GIB))
+    patch = mock.patch.object(gsv, "vram_use", lambda: (int((24 - free["gib"]) * GIB), 24 * GIB))
     patch.start()
     return s, free, patch
 
@@ -65,7 +66,7 @@ class Held(unittest.TestCase):
         self.assertTrue(s.use("b"))
         self.assertFalse(s.use("a"))
         self.assertFalse(s.use("b"))
-        self.assertEqual((s.held, s._http.dropped), (["a", "b"], []))
+        self.assertEqual((s.held, s.http.dropped), (["a", "b"], []))
 
     def test_past_the_limit_the_voice_used_longest_ago_gives_way(self):
         s, _, patch = server(max_voices=3)
@@ -73,14 +74,14 @@ class Held(unittest.TestCase):
         for hero in "bca":      # a spoke last
             s.use(hero)
         s.use("d")
-        self.assertEqual((s._http.dropped, s.held), (["b"], ["c", "a", "d"]))
+        self.assertEqual((s.http.dropped, s.held), (["b"], ["c", "a", "d"]))
 
     def test_one_voice_at_a_time_still_works(self):
         s, _, patch = server(max_voices=1)
         self.addCleanup(patch.stop)
         s.use("b")
         s.use("c")
-        self.assertEqual((s.held, s._http.on_card), (["c"], ["c"]))
+        self.assertEqual((s.held, s.http.on_card), (["c"], ["c"]))
 
     def test_no_voice_is_loaded_into_the_last_of_the_cards_memory(self):
         s, free, patch = server()
@@ -90,7 +91,7 @@ class Held(unittest.TestCase):
         free["gib"] = (VOICE_BYTES + VRAM_HEADROOM) / GIB - 0.1
         self.assertFalse(s.has_room())
         s.use("d")              # has to be loaded: the one used longest ago makes room for it
-        self.assertEqual((s._http.dropped, s.held), (["a"], ["b", "c", "d"]))
+        self.assertEqual((s.http.dropped, s.held), (["a"], ["b", "c", "d"]))
 
     def test_voices_are_let_go_when_the_game_has_filled_the_card(self):
         s, free, patch = server()
@@ -99,7 +100,7 @@ class Held(unittest.TestCase):
             s.use(hero)
         free["gib"] = VRAM_FLOOR / GIB - 0.1
         s.use("c")              # already held, yet room is made; one voice less was enough
-        self.assertEqual((s._http.dropped, s.held), (["a"], ["b", "d", "c"]))
+        self.assertEqual((s.http.dropped, s.held), (["a"], ["b", "d", "c"]))
 
     def test_if_a_voice_will_not_load_the_others_are_let_go_and_it_is_tried_again(self):
         s, _, patch = server(refuse=[False, False, True])
@@ -107,72 +108,99 @@ class Held(unittest.TestCase):
         s.use("b")
         s.use("c")
         s.use("d")              # refused once
-        self.assertEqual((sorted(s._http.dropped), s.held), (["a", "b"], ["c", "d"]))
+        self.assertEqual((sorted(s.http.dropped), s.held), (["a", "b"], ["c", "d"]))
 
 
-class Blended(unittest.TestCase):
-    """models/<hero>/gpt.ckpt is made from the trained weights at the hero's `gpt_share`."""
+class Kept(unittest.TestCase):
+    """models/<hero>/gpt.ckpt is the prosody half as the trainer left it, and is what a voice is loaded from."""
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.models = Path(folder.name)
-        (self.models / "hero").mkdir()
-        self.used, self.trained = self.models / "hero" / "gpt.ckpt", self.models / "hero" / "gpt-trained.ckpt"
-        self.ran = []
-
-    def blend(self, share, code=0):
-        def run(command, **_):
-            self.ran.append(command)
-            if not code:
-                Path(command[-1]).write_text(f"{Path(command[-3]).read_text()} at {command[-2]}")
-            return types.SimpleNamespace(returncode=code)
-
-        with mock.patch.dict(gsv.HEROES, {"hero": {"gpt_share": share}}), \
-                mock.patch.object(gsv.subprocess, "run", run), \
-                mock.patch.object(Path, "is_file", lambda path: path == gsv.GSV_PYTHON or path.exists()):
-            return gsv.blend_gpt("hero", self.models)
-
-    def test_all_of_the_training_is_a_plain_copy(self):
+        self.models = Path(folder.name) / "models"
+        self.hero = self.models / "hero"
+        self.trained = Path(folder.name) / "hero-e15.ckpt"
         self.trained.write_text("trained")
-        self.assertEqual(self.blend(1), self.used)
-        self.assertEqual(self.used.read_text(), "trained")
-        self.assertEqual(self.ran, [])
+        patch = mock.patch.object(gsv, "MODELS_DIR", self.models)
+        patch.start()
+        self.addCleanup(patch.stop)
 
-    def test_weights_from_before_blending_are_left_as_they_are_at_a_share_of_one(self):
-        self.used.write_text("trained")
-        self.blend(1)
-        self.assertEqual(self.used.read_text(), "trained")
-        self.assertFalse(self.trained.exists())
+    def train(self, **options):
+        """Run gsv.train with the engine and the labelling stood in for; gives what was called, in order."""
+        called = []
 
-    def test_a_lower_share_blends_and_keeps_the_trained_weights_beside_it(self):
-        self.used.write_text("trained")
-        self.blend(0.5)
-        self.assertEqual(self.trained.read_text(), "trained")
-        self.assertEqual(self.used.read_text(), "trained at 0.5")
+        def stand_in(name, result=None):
+            return lambda *args, **kwargs: (called.append(name), result)[1]
 
-    def test_a_new_share_starts_from_the_trained_weights_not_from_the_last_blend(self):
-        self.used.write_text("trained")
-        self.blend(0.5)
-        self.blend(0.25)
-        self.assertEqual(self.used.read_text(), "trained at 0.25")
-        self.assertEqual(self.trained.read_text(), "trained")
+        def train_sovits(hero, epochs, batch_size):
+            called.append("sovits")
+            weights = self.trained.with_name("hero_e8_s100.pth")
+            weights.write_text("timbre")
+            return weights
 
-    def test_a_blend_that_fails_changes_nothing(self):
-        self.used.write_text("a blend from a release")
+        def train_gpt_fitting(hero, epochs, batch_size):
+            # The long half is kept before this one starts, so that --gpt-only can finish a failed job.
+            called.append("gpt after sovits.pth" if (self.hero / "sovits.pth").is_file() else "gpt")
+            return self.trained
+
+        prosody = types.SimpleNamespace(measure=stand_in("measure"), build_labels=stand_in("labels"))
+        with tempfile.TemporaryDirectory() as dataset, \
+                mock.patch.object(gsv, "dataset_dir", lambda hero: Path(dataset)), \
+                mock.patch.object(deadlock_voice, "prosody", prosody, create=True), \
+                mock.patch.object(gsv, "prepare", lambda hero, text_only=False: called.append(
+                    "phonemes" if text_only else "prepare")), \
+                mock.patch.object(gsv, "train_sovits", train_sovits), \
+                mock.patch.object(gsv, "train_gpt_fitting", train_gpt_fitting), \
+                mock.patch.object(gsv, "discard_checkpoints", lambda hero, half: called.append(f"discard {half}")), \
+                mock.patch("builtins.print"):
+            self.assertEqual(gsv.train("hero", **options), self.hero)
+        return called
+
+    def test_training_leaves_both_halves_in_the_heros_folder(self):
+        called = self.train()
+        self.assertEqual((self.hero / "gpt.ckpt").read_text(), "trained")
+        self.assertEqual((self.hero / "sovits.pth").read_text(), "timbre")
+        self.assertEqual(sorted(path.name for path in self.hero.iterdir()), ["gpt.ckpt", "sovits.pth"])
+        self.assertEqual(called, ["measure", "labels", "prepare", "sovits", "discard s2", "gpt after sovits.pth",
+                                  "discard s1"])
+
+    def test_retraining_the_prosody_half_alone_replaces_it_and_keeps_the_other_half(self):
+        self.hero.mkdir(parents=True)
+        (self.hero / "gpt.ckpt").write_text("from last time")
+        (self.hero / "sovits.pth").write_text("timbre from last time")
+        called = self.train(gpt_only=True)
+        self.assertEqual((self.hero / "gpt.ckpt").read_text(), "trained")
+        self.assertEqual((self.hero / "sovits.pth").read_text(), "timbre from last time")
+        self.assertEqual(called, ["measure", "labels", "phonemes", "gpt after sovits.pth", "discard s1"])
+
+    def test_the_prosody_half_alone_needs_the_other_half_to_be_there(self):
         with self.assertRaises(SystemExit):
-            self.blend(0.5, code=1)
-        self.assertEqual(self.used.read_text(), "a blend from a release")
-        self.assertFalse(self.trained.exists())
+            self.train(gpt_only=True)
+        self.assertFalse((self.hero / "gpt.ckpt").exists())
 
-    def test_a_share_outside_zero_to_one_is_refused(self):
-        self.used.write_text("trained")
-        with self.assertRaises(ValueError):
-            self.blend(1.5)
+    def test_a_voice_from_before_keeps_loading_with_the_copy_that_was_kept_beside_it(self):
+        self.hero.mkdir(parents=True)
+        for name in ("gpt.ckpt", "gpt-trained.ckpt", "sovits.pth"):
+            (self.hero / name).write_text(name)
+        self.assertEqual(GsvServer.weights("hero"),
+                         (str(self.hero / "gpt.ckpt"), str(self.hero / "sovits.pth"), True))
+        self.assertEqual({path.name: path.read_text() for path in self.hero.iterdir()},
+                         {name: name for name in ("gpt.ckpt", "gpt-trained.ckpt", "sovits.pth")})
 
-    def test_a_hero_with_no_weights_says_so(self):
-        with self.assertRaises(SystemExit):
-            self.blend(0.5)
+    def test_a_hero_with_half_a_voice_speaks_with_the_base_model(self):
+        self.hero.mkdir(parents=True)
+        (self.hero / "sovits.pth").write_text("timbre")
+        self.assertEqual(GsvServer.weights("hero"), (gsv.GPT_BASE, gsv.SOVITS_BASE, False))
+
+
+class Settings(unittest.TestCase):
+    def test_a_checkpoint_is_always_saved_at_the_last_epoch(self):
+        self.assertEqual([gsv.save_every(epochs, 4) for epochs in (8, 12, 6, 3)], [4, 4, 6, 3])
+
+    def test_sizes_in_the_settings_file_are_whole_bytes(self):
+        self.assertEqual((VOICE_BYTES, VRAM_HEADROOM, VRAM_FLOOR, gsv.VRAM_RESERVE),
+                         (858993459, 1610612736, 805306368, 2147483648))
+        self.assertEqual(gsv.VRAM_FRACTION, "0.75")  # as the engine's processes read it
 
 
 if __name__ == "__main__":

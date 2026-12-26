@@ -18,12 +18,21 @@ import subprocess
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).parent
-OUT = HERE / "build" / "DeadlockVoiceChatSetup.exe"
-LIBRARIES = ("urlmon", "wininet", "bcrypt", "shell32", "ole32", "comctl32", "advapi32", "user32", "gdi32")
+HERE: Path = Path(__file__).parent
+OUT: Path = HERE / "build" / "DeadlockVoiceChatSetup.exe"
+# The Windows libraries that setup.c calls into.
+LIBRARIES: tuple[str, ...] = (
+    "urlmon", "wininet", "bcrypt", "shell32", "ole32", "comctl32", "advapi32", "user32", "gdi32")
 
 
 def main() -> None:
+    """Compile the program and print where it is, how large, and which code it will fetch.
+
+    Raises
+    ------
+    SystemExit
+        If the compiler fails or is not there.
+    """
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--version", help="the release's tag, such as v1.2.0 (default: a trial build of master)")
     args = parser.parse_args()

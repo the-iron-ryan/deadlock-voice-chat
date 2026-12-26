@@ -1,0 +1,319 @@
+# The language tables behind turning typed chat into words worth speaking (text.py).
+#
+# Every list here was checked against messages typed in real matches. Word lists are written as
+# one block of space-separated words, because YAML would read a bare `no`, `yes` or `on` in a
+# list as a boolean; keys and values of the mappings are quoted for the same reason.
+
+# Chat shorthand and what is said in its place. It is looked up before the spell checker, which
+# would otherwise "fix" these into unrelated words ("gg" into "go").
+shorthand:
+  "gg": "good game"
+  "ggs": "good games"
+  "ggwp": "good game, well played"
+  "wp": "well played"
+  "gj": "good job"
+  "nt": "nice try"
+  "ns": "nice shot"
+  "gl": "good luck"
+  "hf": "have fun"
+  "glhf": "good luck, have fun"
+  "ty": "thank you"
+  "thx": "thanks"
+  "tyvm": "thank you very much"
+  "np": "no problem"
+  "nvm": "never mind"
+  "mb": "my bad"
+  "sry": "sorry"
+  "pls": "please"
+  "plz": "please"
+  "idk": "I don't know"
+  "ik": "I know"
+  "omw": "on my way"
+  "brb": "be right back"
+  "rn": "right now"
+  "mia": "missing"
+  "inc": "incoming"
+  "u": "you"
+  "ur": "your"
+  "r": "are"
+  "k": "okay"
+  "kk": "okay"
+  "ez": "easy"
+  "tho": "though"
+  "bc": "because"
+  "cuz": "because"
+  "wtf": "what the hell"
+  "omg": "oh my god"
+
+  # Contractions typed without the apostrophe. The ones that are also words in their own right
+  # are left out on purpose: "were", "well", "its", "lets", "id".
+  "dont": "don't"
+  "cant": "can't"
+  "wont": "won't"
+  "didnt": "didn't"
+  "doesnt": "doesn't"
+  "isnt": "isn't"
+  "wasnt": "wasn't"
+  "im": "I'm"
+  "ive": "I've"
+  "youre": "you're"
+  "thats": "that's"
+  "whats": "what's"
+  "theres": "there's"
+  "hes": "he's"
+  "shes": "she's"
+  "whos": "who's"
+  "wheres": "where's"
+  "hows": "how's"
+  "yall": "y'all"
+  "ill": "I'll"
+  "youll": "you'll"
+  "youve": "you've"
+  "theyre": "they're"
+  "theyll": "they'll"
+  "theyve": "they've"
+  "weve": "we've"
+  "itll": "it'll"
+  "arent": "aren't"
+  "werent": "weren't"
+  "couldnt": "couldn't"
+  "shouldnt": "shouldn't"
+  "wouldnt": "wouldn't"
+  "havent": "haven't"
+  "hasnt": "hasn't"
+  "hadnt": "hadn't"
+  "aint": "ain't"
+  "cmon": "come on"
+
+  # Seen in real matches, or near relations of what was.
+  "ok": "okay"
+  "nw": "no worries"
+  "ye": "yeah"
+  "j": "just"
+  "ggez": "good game, easy"
+  "gw": "good work"
+  "n1": "nice one"
+  "srry": "sorry"
+  "thnx": "thanks"
+  "tnx": "thanks"
+  "tysm": "thank you so much"
+  "yw": "you're welcome"
+  "ofc": "of course"
+  "obv": "obviously"
+  "ppl": "people"
+  "smth": "something"
+  "prob": "probably"
+  "probs": "probably"
+  "abt": "about"
+  "tbh": "to be honest"
+  "ngl": "not gonna lie"
+  "imo": "in my opinion"
+  "fr": "for real"
+  "btw": "by the way"
+  "lmk": "let me know"
+  "wdym": "what do you mean"
+  "idc": "I don't care"
+  "ikr": "I know, right"
+  "smh": "shaking my head"
+  "wth": "what the hell"
+  "stfu": "shut up"
+  "gtfo": "get out"
+  "ffs": "for god's sake"
+  "omfg": "oh my god"
+  "gtg": "got to go"
+  "g2g": "got to go"
+  "cya": "see you"
+  "gn": "good night"
+  "dmg": "damage"
+  "lvl": "level"
+  "jg": "jungle"
+  "dc": "disconnect"
+  "dced": "disconnected"
+  "dcd": "disconnected"
+  "dcing": "disconnecting"
+  "vs": "versus"
+
+  # Digits standing in for sounds.
+  "m8": "mate"
+  "gr8": "great"
+  "b4": "before"
+  "l8r": "later"
+  "l8": "late"
+  "w8": "wait"
+  "h8": "hate"
+  "any1": "anyone"
+  "some1": "someone"
+  "no1": "no one"
+  "every1": "everyone"
+  "u2": "you too"
+  "2day": "today"
+  "2nite": "tonight"
+  "4u": "for you"
+
+# Shorthand that is said in full even when some hero's own lines contain the letters: "OK" in
+# a subtitle does not make "ok" a word to say as typed.
+always_shorthand: ok gg ty vs
+
+# Letters written straight onto a number ("10s", "lvl20") and what is said for them. Any other
+# letters glued to a number are said as the letters they are ("3k", "1v3").
+glued_units:
+  "lvl": "level"
+  "vs": "versus"
+  "dmg": "damage"
+  "s": "seconds"
+  "sec": "seconds"
+  "secs": "seconds"
+  "min": "minutes"
+  "mins": "minutes"
+
+# Chat and game words the English dictionary does not know. They are said as typed and never
+# "corrected" into a neighbour. (pronunciations.rep holds the ones the speech engine would
+# otherwise spell out letter by letter.)
+slang: >
+  poggers pogchamp copium griefing smurfing tryhard tryharding deadass highkey ganking skibidi
+  cooldown cooldowns lifesteal respawn respawning respawned debuff debuffs debuffed stunlock
+  stunlocked outplayed misplay misplayed gameplay teamfight teamfights laning jungling backdoor
+  backdoored backdooring matchmaking splitpush splitpushing unlucky
+
+# Thresholds of the spell checker. The counts are those of symspellpy's English frequency list,
+# in which "the" stands at about 23 billion.
+spelling:
+  # How common a word must be before two swapped letters are taken for it ("teh" for "the").
+  very_common_count: 100000000
+  # A word shorter than this that the dictionary does not know is left as typed, apart from
+  # swapped letters in a very common word: in chat it is slang or a name far more often than a
+  # typo ("sus", "chud", "breh"), and fixing it puts a different word in the speaker's mouth.
+  long_word_letters: 7
+  # The last word of a hero's name of several words ("Grey Talon", "Mo & Krill") stands for
+  # the hero only when it is rarer than this as an ordinary English word.
+  name_too_common_count: 20000000
+
+# Where a comma goes. Chat is typed without punctuation, and said without a pause it runs
+# together. A comma goes in only where a speaker would nearly always pause, since a wrong one
+# costs a hesitation in the middle of a phrase. The lists are closed on purpose: no rule here
+# needs to know whether a word is a verb or a noun.
+commas:
+  # Phrases said as a unit and complete in themselves. A pause follows one, unless the next
+  # word carries it on ("good job ON urn", "thanks FOR the heal"). "what the hell" has a rule
+  # of its own in text.py.
+  closed_phrases:
+    - "good game"
+    - "good games"
+    - "well played"
+    - "good job"
+    - "good work"
+    - "nice try"
+    - "nice shot"
+    - "nice one"
+    - "good luck"
+    - "have fun"
+    - "thank you"
+    - "thank you very much"
+    - "thank you so much"
+    - "thanks"
+    - "no problem"
+    - "never mind"
+    - "my bad"
+    - "sorry"
+    - "be right back"
+    - "no worries"
+    - "oh my god"
+    - "ha ha ha"   # what typed laughter is turned into (SPOKEN_LAUGH in text.py)
+    - "see you"
+    - "good night"
+    - "you're welcome"
+    - "for real"
+    - "to be honest"
+    - "not gonna lie"
+    - "by the way"
+    - "of course"
+    - "got to go"
+
+  # The phrases that also get a pause in front ("yea, what the hell"). Left out are those that
+  # follow a verb as easily as they stand alone ("I'm sorry", "we have fun").
+  set_off_phrases:
+    - "good game"
+    - "good games"
+    - "well played"
+    - "good job"
+    - "good work"
+    - "nice try"
+    - "nice shot"
+    - "good luck"
+    - "thank you"
+    - "no problem"
+    - "never mind"
+    - "my bad"
+    - "no worries"
+    - "oh my god"
+    - "what the hell"
+    - "ha ha ha"
+    - "be right back"
+    - "by the way"
+    - "to be honest"
+    - "not gonna lie"
+    - "of course"
+    - "got to go"
+
+  # After a closed phrase, these carry it on, so no pause follows it.
+  carries_on: >
+    for to on in at with of that if when about from than as a an the so very too and or
+    but is was are were it this by then
+
+  # Before a set-off phrase, these make it part of the sentence, so no pause goes in front
+  # ("that was a good game").
+  not_before_phrase: >
+    and or but a an the very really so such was is are were be been not that this
+    its it's what for of to with say said saying says means mean no i'm am
+
+  # A first word that opens the message and is followed by a pause ("hello, its me").
+  openers: >
+    hello hi hey yo ok okay yeah yea yes yep yup ya nah nope oh wow damn dang bruh bro man
+    dude oops ugh hmm welp omg jesus lol
+
+  # A second word that belongs with the opener, so the pause comes after both ("oh no, he's back").
+  second_opener: no yeah yea yes well man boy god my damn wow right okay ok lord dear
+
+  # Who a greeting is spoken to ("hey guys, group up").
+  addressed: guys all everyone everybody team boys bro man dude chat lads folks
+
+  # With one of these next, the opener is the subject and not a greeting ("bro is cooked").
+  subject_next: >
+    is was has had got just really thinks think can't cant didn't didnt doesn't doesnt
+    be keeps went said needs wants will would should could isn't isnt ain't aint thought tried
+    missed died left did does never still actually literally of up down who that the in on
+
+  # A last word tacked on to the sentence ("you're not carrying anything, man").
+  tags: man bro bruh dude guys mate fam though tho please boy buddy pal
+
+  # With one of these just before it, the last word is part of a noun phrase and no tag
+  # ("it's me, the big rat man").
+  noun_phrase: >
+    a an the da my your our his her their this that these those old big little good bad
+    poor dead mad same new young fat dear no every some any one
+
+  # After "and" or "so", these begin a new clause ("he saw you, and just did nothing").
+  clause_starts: >
+    i we he she they you it i'm we're he's she's they're you're it's i'll we'll then now
+    just still
+
+  # No pause before "then" after one of these ("and then we lost").
+  not_before_then: and but since back until by till or if
+
+  # Where something is, in a call-out. A number after one begins the next call-out
+  # ("two top, one mid").
+  places: >
+    mid top bot bottom yellow green blue purple orange left right here there missing base
+    jungle urn lane side middle
+
+  # After a hero's name at the start, these show the hero is spoken to ("lash, stop feeding").
+  after_name: >
+    stop go come push help back wait use buy get group ult heal look focus kill take
+    defend split farm stay leave follow save watch careful please thanks nice good great why
+    what where how can could are you your you're
+
+  # Before a hero's name at the end, these show the same ("you can't do that, lash"), where
+  # "kill haze" speaks of the hero.
+  before_name: >
+    that it this me us him them here there now up down out smart safe careful please
+    already again too more together

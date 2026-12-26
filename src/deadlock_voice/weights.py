@@ -12,10 +12,8 @@ no line text is published: the clips come out of your own copy of the game
 (`dlv-extract`).
 
 A release is a git tag on the Hugging Face repository and is never changed
-once published. RELEASE names the one this version of the code expects. The
-reference clips and pauses in heroes.py were tuned against those weights, so
-the two move together: to publish new voices, raise RELEASE, run
-`dlv-upload`, and commit the new RELEASE with the settings that go with it.
+once published. RELEASE, which is `release` in config/release.yaml, names the
+one this version of the code expects; how to publish a new one is said there.
 """
 
 from __future__ import annotations
@@ -23,43 +21,75 @@ from __future__ import annotations
 import argparse
 import functools
 import hashlib
-import json
 import sys
 from pathlib import Path
+from typing import Literal, TypedDict
 
 from huggingface_hub import CommitOperationAdd, HfApi, hf_hub_download
 from huggingface_hub.errors import RepositoryNotFoundError, RevisionNotFoundError
+from huggingface_hub.hf_api import RepoSibling
 
+from . import config
 from .dataset import dataset_dir
+from .files import read_json, write_json
 from .heroes import HEROES
 from .paths import MODELS_DIR
 
-REPO = "the-iron-ryan/deadlock-voice-chat"
-RELEASE = "v2"
+SETTINGS = config.load("release")["weights"]
+REPO: str = SETTINGS["repo"]
+RELEASE: str = SETTINGS["release"]
+# What a voice comes to when the release cannot be asked (no network).
+VOICE_DOWNLOAD: int = SETTINGS["voice_download_bytes"]
+LISTING_TIMEOUT_SECONDS: float = SETTINGS["listing_timeout_seconds"]
 
-WEIGHTS = ("gpt.ckpt", "sovits.pth")
-DELIVERY = "delivery.json"
-FILES = (*WEIGHTS, DELIVERY)
+WEIGHTS: tuple[str, ...] = ("gpt.ckpt", "sovits.pth")
+DELIVERY: str = "delivery.json"
+FILES: tuple[str, ...] = (*WEIGHTS, DELIVERY)
 
 # models/<hero>/release.json: which release the hero's files are, and what
 # they looked like then. Written after a download or an upload. Files that no
 # longer match it were trained here since, and a download leaves those alone.
-_MARKER = "release.json"
+MARKER_FILE: str = "release.json"
+
+State = Literal["missing", "current", "behind", "own"]
 
 
-def _listing(repo: str, revision: str) -> dict:
+class FileRecord(TypedDict):
+    """One file of a voice as the marker remembers it."""
+
+    sha256: str
+    size: int
+    mtime_ns: int
+
+
+class Marker(TypedDict, total=False):
+    """The contents of release.json; `fetching` is set while a download is under way."""
+
+    repo: str
+    release: str
+    files: dict[str, FileRecord]
+    fetching: bool
+
+
+def no_repository(repo: str) -> SystemExit:
+    """The error for a repository that is not there, or is private to someone else."""
+    return SystemExit(f"Hugging Face has no repository {repo} that you can see.")
+
+
+def listing(repo: str, revision: str) -> dict[str, RepoSibling]:
     """{path: file entry} for everything in `repo` at `revision` (a tag, or "main")."""
     try:
         info = HfApi().model_info(repo, revision=revision, files_metadata=True)
     except RevisionNotFoundError:
         raise SystemExit(f"{repo} has no release {revision} (yet).") from None
     except RepositoryNotFoundError:
-        raise SystemExit(f"Hugging Face has no repository {repo} that you can see.") from None
+        raise no_repository(repo) from None
     return {entry.rfilename: entry for entry in info.siblings}
 
 
 @functools.cache
-def _hash(path: Path, size: int, modified: int, algorithm: str) -> str:
+def file_hash(path: Path, size: int, modified: int, algorithm: str) -> str:
+    """Hash a file; its size and date are taken only so that a changed file is hashed afresh."""
     # Git names a file by the SHA-1 of a short header and its contents.
     digest = hashlib.new(algorithm, b"blob %d\0" % size if algorithm == "sha1" else b"")
     with path.open("rb") as f:
@@ -68,41 +98,54 @@ def _hash(path: Path, size: int, modified: int, algorithm: str) -> str:
     return digest.hexdigest()
 
 
-def _digest(path: Path, algorithm: str = "sha256") -> str:
+def file_digest(path: Path, algorithm: str = "sha256") -> str:
+    """The file's SHA-256, or with "sha1" the name git gives it."""
     stat = path.stat()
-    return _hash(path, stat.st_size, stat.st_mtime_ns, algorithm)
+    return file_hash(path, stat.st_size, stat.st_mtime_ns, algorithm)
 
 
-def _is_published(path: Path, entry) -> bool:
+def is_published(path: Path, entry: RepoSibling) -> bool:
     """True if `path` holds exactly the file the repository lists as `entry`."""
     if not path.is_file() or path.stat().st_size != entry.size:
         return False
     if entry.lfs:  # large files are listed by SHA-256, small ones by git's own hash
-        return _digest(path) == entry.lfs.sha256
-    return _digest(path, "sha1") == entry.blob_id
+        return file_digest(path) == entry.lfs.sha256
+    return file_digest(path, "sha1") == entry.blob_id
 
 
-def _marker(folder: Path) -> dict:
-    path = folder / _MARKER
-    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+def has_weights(folder: Path) -> bool:
+    """Whether both halves of a model are in `folder`."""
+    return all((folder / name).is_file() for name in WEIGHTS)
 
 
-def _write_marker(folder: Path, repo: str, release: str) -> None:
-    files = {}
+def megabytes(size: int) -> str:
+    """A size in bytes, as it is shown in a hero's row."""
+    return f"{size / 1e6:.0f} MB"
+
+
+def read_marker(folder: Path) -> Marker:
+    """The folder's release.json, empty if there is none."""
+    return read_json(folder / MARKER_FILE, {})
+
+
+def write_marker(folder: Path, repo: str, release: str) -> None:
+    """Record that the voice in `folder`, as it is now, is the one of `release`."""
+    files: dict[str, FileRecord] = {}
     for name in FILES:
         stat = (folder / name).stat()
-        files[name] = {"sha256": _digest(folder / name), "size": stat.st_size,
+        files[name] = {"sha256": file_digest(folder / name), "size": stat.st_size,
                        "mtime_ns": stat.st_mtime_ns}
-    marker = {"repo": repo, "release": release, "files": files}
-    if _marker(folder) != marker:
-        (folder / _MARKER).write_text(json.dumps(marker, indent=1) + "\n", encoding="utf-8")
+    marker: Marker = {"repo": repo, "release": release, "files": files}
+    if read_marker(folder) != marker:
+        write_json(folder / MARKER_FILE, marker)
 
 
-def _row(hero: str, text: str) -> None:
+def row(hero: str, text: str) -> None:
+    """Print one hero's line of a download or an upload, which the installer reads (wizard.py)."""
     print(f"  {HEROES[hero]['name']:14s} {text}")
 
 
-def _untouched(folder: Path, marker: dict) -> bool:
+def untouched(folder: Path, marker: Marker) -> bool:
     """True if the files in `folder` are still the ones `marker` was written for (by size and date)."""
     return all(
         (folder / name).is_file()
@@ -121,25 +164,29 @@ def behind(heroes: list[str], models_dir: Path = MODELS_DIR) -> list[str]:
     return [hero for hero in heroes if state(hero, models_dir) == "behind"]
 
 
-def state(hero: str, models_dir: Path = MODELS_DIR) -> str:
-    """What is in models/<hero>/: "missing", "current" (this release, as downloaded),
-    "behind" (an earlier release, as downloaded) or "own" (trained here, or changed since)."""
+def state(hero: str, models_dir: Path = MODELS_DIR) -> State:
+    """What is in models/<hero>/.
+
+    Returns
+    -------
+    State
+        "missing", "current" (this release, as downloaded), "behind" (an
+        earlier release, as downloaded) or "own" (trained here, or changed
+        since).
+    """
     folder = models_dir / hero
-    if not all((folder / name).is_file() for name in WEIGHTS):
+    if not has_weights(folder):
         return "missing"
-    marker = _marker(folder)
+    marker = read_marker(folder)
     if marker.get("fetching"):  # a download that was broken off: to be finished
         return "behind"
-    if not marker or marker["repo"] != REPO or not _untouched(folder, marker):
+    if not marker or marker["repo"] != REPO or not untouched(folder, marker):
         return "own"
     return "current" if marker["release"] == RELEASE else "behind"
 
 
-# What a voice comes to when the release cannot be asked (no network).
-VOICE_DOWNLOAD = 330_000_000
-
-
-def sizes(heroes: list[str], repo: str = REPO, release: str = RELEASE, timeout: float = 10.0) -> dict[str, int]:
+def sizes(heroes: list[str], repo: str = REPO, release: str = RELEASE,
+          timeout: float = LISTING_TIMEOUT_SECONDS) -> dict[str, int]:
     """Bytes to download for each hero's voice, as the release lists them; a round figure without a network."""
     try:
         info = HfApi().model_info(repo, revision=release, files_metadata=True, timeout=timeout)
@@ -152,38 +199,37 @@ def sizes(heroes: list[str], repo: str = REPO, release: str = RELEASE, timeout: 
 def download(heroes: list[str], repo: str = REPO, release: str = RELEASE,
              models_dir: Path = MODELS_DIR, force: bool = False) -> None:
     """Bring each hero's models/<hero>/ to `release`, leaving voices trained here alone."""
-    listed = _listing(repo, release)
+    listed = listing(repo, release)
     print(f"Release {release} of {repo}")
-    present, replaced = [], []
+    present: list[str] = []
+    replaced: list[str] = []
     for hero in heroes:
         folder = models_dir / hero
         wanted = {name: listed.get(f"{hero}/{name}") for name in FILES}
         if None in wanted.values():
-            _row(hero, "not in this release")
+            row(hero, "not in this release")
             continue
-        stale = [name for name, entry in wanted.items() if not _is_published(folder / name, entry)]
+        stale = [name for name, entry in wanted.items() if not is_published(folder / name, entry)]
         if stale:
             # Only an untouched earlier download may be replaced without asking.
-            recorded = _marker(folder).get("files", {})
+            recorded = read_marker(folder).get("files", {})
             own = [
                 name for name in stale
                 if (folder / name).is_file()
-                and _digest(folder / name) != recorded.get(name, {}).get("sha256")
+                and file_digest(folder / name) != recorded.get(name, {}).get("sha256")
             ]
             if own and not force:
-                _row(hero, f"kept: {', '.join(own)} did not come from a release (trained here?). "
-                           f"--force replaces them")
+                row(hero, f"kept: {', '.join(own)} did not come from a release (trained here?). "
+                          f"--force replaces them")
                 continue
-            folder.mkdir(parents=True, exist_ok=True)
-            began = {"repo": repo, "release": release, "files": {}} | _marker(folder) | {"fetching": True}
-            (folder / _MARKER).write_text(json.dumps(began, indent=1) + "\n", encoding="utf-8")
+            began: Marker = {"repo": repo, "release": release, "files": {}} | read_marker(folder) | {"fetching": True}
+            write_json(folder / MARKER_FILE, began)
             for name in stale:
-                _fetch(repo, release, f"{hero}/{name}", models_dir, wanted[name])
+                fetch(repo, release, f"{hero}/{name}", models_dir, wanted[name])
             replaced.append(hero)
-        _write_marker(folder, repo, release)
+        write_marker(folder, repo, release)
         present.append(hero)
-        megabytes = sum(wanted[name].size for name in stale) / 1e6
-        _row(hero, f"downloaded ({megabytes:.0f} MB)" if stale else "up to date")
+        row(hero, f"downloaded ({megabytes(sum(wanted[name].size for name in stale))})" if stale else "up to date")
 
     unextracted = [h for h in present if not (dataset_dir(h) / "manifest.jsonl").is_file()]
     if unextracted:
@@ -197,10 +243,11 @@ def download(heroes: list[str], repo: str = REPO, release: str = RELEASE,
                   f"place of the downloaded {DELIVERY}. Delete it to use the release's labels.")
 
 
-def _fetch(repo: str, release: str, path: str, models_dir: Path, entry) -> None:
+def fetch(repo: str, release: str, path: str, models_dir: Path, entry: RepoSibling) -> None:
+    """Download one file of a release, a second time from scratch if it does not arrive whole."""
     for again in (False, True):
         hf_hub_download(repo, path, revision=release, local_dir=models_dir, force_download=again)
-        if _is_published(models_dir / path, entry):
+        if is_published(models_dir / path, entry):
             return
     raise SystemExit(f"{models_dir / path} is not the published file, even after downloading it again.")
 
@@ -217,38 +264,40 @@ def upload(heroes: list[str], repo: str = REPO, release: str = RELEASE,
     try:
         tags = {tag.name for tag in api.list_repo_refs(repo).tags}
     except RepositoryNotFoundError:
-        raise SystemExit(f"Hugging Face has no repository {repo} that you can see.") from None
+        raise no_repository(repo) from None
     if release in tags:
         raise SystemExit(
             f"Release {release} of {repo} is already published, and a release is never changed.\n"
-            f"Raise RELEASE in {Path(__file__).name} and upload again."
+            f"Raise `release` in config/release.yaml and upload again."
         )
-    listed = _listing(repo, "main")
+    listed = listing(repo, "main")
 
     print(f"Release {release} of {repo}")
-    operations, changes, included = [], [], []
+    operations: list[CommitOperationAdd] = []
+    changes: list[tuple[str, list[str], int]] = []  # hero, the files that differ, their bytes
+    included: list[str] = []
     for hero in heroes:
         folder = models_dir / hero
-        if not all((folder / name).is_file() for name in WEIGHTS):
-            _row(hero, "no weights here" + ("; stays as published" if f"{hero}/{WEIGHTS[0]}" in listed else ""))
+        if not has_weights(folder):
+            row(hero, "no weights here" + ("; stays as published" if f"{hero}/{WEIGHTS[0]}" in listed else ""))
             continue
-        _refresh_delivery(hero, folder)
+        refresh_delivery(hero, folder)
         changed = [
             name for name in FILES
-            if f"{hero}/{name}" not in listed or not _is_published(folder / name, listed[f"{hero}/{name}"])
+            if f"{hero}/{name}" not in listed or not is_published(folder / name, listed[f"{hero}/{name}"])
         ]
-        megabytes = sum((folder / name).stat().st_size for name in changed) / 1e6
+        size = sum((folder / name).stat().st_size for name in changed)
         operations += [CommitOperationAdd(path_in_repo=f"{hero}/{name}", path_or_fileobj=str(folder / name))
                        for name in changed]
         included.append(hero)
         if changed:
-            changes.append((hero, changed, megabytes))
-        _row(hero, f"{', '.join(changed)} ({megabytes:.0f} MB)" if changed else "as published")
+            changes.append((hero, changed, size))
+        row(hero, f"{', '.join(changed)} ({megabytes(size)})" if changed else "as published")
     if not included:
         raise SystemExit("Nothing to publish: none of these heroes has weights in models/.")
 
-    total = sum(megabytes for _, _, megabytes in changes)
-    what = (f"Upload {len(operations)} files ({total / 1000:.2f} GB) for {len(changes)} heroes"
+    total = sum(size for _, _, size in changes)
+    what = (f"Upload {len(operations)} files ({total / 1e9:.2f} GB) for {len(changes)} heroes"
             if operations else "Nothing differs from what is published. Tag it")
     if dry_run:
         print(f"\nDry run. Without --dry-run this would: {what[0].lower()}{what[1:]}"
@@ -271,25 +320,32 @@ def upload(heroes: list[str], repo: str = REPO, release: str = RELEASE,
         revision = commit.oid
     api.create_tag(repo, tag=release, revision=revision, tag_message=title)
     for hero in included:
-        _write_marker(models_dir / hero, repo, release)
+        write_marker(models_dir / hero, repo, release)
     print(f"\nPublished: https://huggingface.co/{repo}/tree/{release}")
 
 
-def _refresh_delivery(hero: str, folder: Path) -> None:
-    """Write models/<hero>/delivery.json from the labels the hero was trained on."""
+def refresh_delivery(hero: str, folder: Path) -> None:
+    """Write models/<hero>/delivery.json from the labels the hero was trained on.
+
+    Raises
+    ------
+    SystemExit
+        If there are neither labels to write it from nor a delivery.json from a release.
+    """
     path = folder / DELIVERY
     if (dataset_dir(hero) / "labels.json").is_file():
         from . import prosody
 
-        text = json.dumps(prosody.build_delivery(hero), indent=1) + "\n"
-        if not path.is_file() or path.read_text(encoding="utf-8") != text:
-            path.write_text(text, encoding="utf-8")
+        delivery = prosody.build_delivery(hero)
+        if read_json(path) != delivery:  # left alone when nothing differs, so that its date stays
+            write_json(path, delivery)
     elif not path.is_file():
         raise SystemExit(f"{hero}: has weights but neither labels.json nor {DELIVERY}; "
                          f"it was not trained here and did not come from a release.")
 
 
-def _parser(description: str) -> argparse.ArgumentParser:
+def base_parser(description: str) -> argparse.ArgumentParser:
+    """The options `dlv-download` and `dlv-upload` share: which heroes, and the repository."""
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--hero", action="append", choices=list(HEROES), metavar="CODENAME",
                         help="a hero's codename, as in heroes.py; repeat for more (default: all)")
@@ -298,7 +354,8 @@ def _parser(description: str) -> argparse.ArgumentParser:
 
 
 def download_main() -> None:
-    parser = _parser("Download the published voices this version of the code was tuned for.")
+    """Run `dlv-download`."""
+    parser = base_parser("Download the published voices this version of the code was tuned for.")
     parser.add_argument("--release", default=RELEASE,
                         help=f"a release tag, or `main` for the newest upload (default: {RELEASE})")
     parser.add_argument("--force", action="store_true",
@@ -308,7 +365,8 @@ def download_main() -> None:
 
 
 def upload_main() -> None:
-    parser = _parser(f"Publish the voices in models/ as release {RELEASE} (set in weights.py).")
+    """Run `dlv-upload`."""
+    parser = base_parser(f"Publish the voices in models/ as release {RELEASE} (set in config/release.yaml).")
     parser.add_argument("-m", "--message", help="what changed in this release, in a few words")
     parser.add_argument("--dry-run", action="store_true", help="show what would be uploaded and stop")
     parser.add_argument("--yes", action="store_true", help="do not ask before uploading")

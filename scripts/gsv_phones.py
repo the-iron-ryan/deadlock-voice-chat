@@ -18,20 +18,32 @@ import re
 import sys
 import urllib.request
 from pathlib import Path
+from typing import Any
 
 import torch
 import torchaudio
 from transformers import Wav2Vec2ForCTC
 
-ROOT = Path(__file__).resolve().parent.parent
-MODEL_DIR = ROOT / "tools" / "phoneme-model"
-MODEL_URL = "https://huggingface.co/facebook/wav2vec2-lv-60-espeak-cv-ft/resolve/main"
-DATASETS = ROOT / "data" / "dataset"
+ROOT: Path = Path(__file__).resolve().parent.parent
+MODEL_DIR: Path = ROOT / "tools" / "phoneme-model"
+MODEL_URL: str = "https://huggingface.co/facebook/wav2vec2-lv-60-espeak-cv-ft/resolve/main"
+MODEL_FILES: tuple[str, ...] = ("config.json", "vocab.json", "pytorch_model.bin")
+DATASETS: Path = ROOT / "data" / "dataset"
+SAMPLE_RATE: int = 16000
+NOT_PHONES: tuple[str, ...] = ("<pad>", "<s>", "</s>", "<unk>")
 
 
-def load_model():
+def load_model() -> tuple[Wav2Vec2ForCTC, dict[int, str]]:
+    """Load the phoneme recogniser, fetching its files the first time.
+
+    Returns
+    -------
+    tuple[Wav2Vec2ForCTC, dict[int, str]]
+        The model, on the graphics card if there is one, and the symbol each
+        of its outputs stands for.
+    """
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
-    for name in ("config.json", "vocab.json", "pytorch_model.bin"):
+    for name in MODEL_FILES:
         if not (MODEL_DIR / name).is_file():
             print(f"Fetching {name} ...", file=sys.stderr)
             urllib.request.urlretrieve(f"{MODEL_URL}/{name}", MODEL_DIR / name)
@@ -41,21 +53,23 @@ def load_model():
     return model.to("cuda" if torch.cuda.is_available() else "cpu"), symbols
 
 
-def phones(model, symbols: dict[int, str], wav: Path) -> str:
+def phones(model: Wav2Vec2ForCTC, symbols: dict[int, str], wav: Path) -> str:
+    """Write out the phonemes heard in one clip, in IPA with spaces between them."""
     audio, rate = torchaudio.load(str(wav))
-    audio = torchaudio.functional.resample(audio.mean(0), rate, 16000)
+    audio = torchaudio.functional.resample(audio.mean(0), rate, SAMPLE_RATE)
     audio = (audio - audio.mean()) / (audio.std() + 1e-7)
     with torch.no_grad():
         ids = model(audio[None].to(model.device)).logits[0].argmax(-1).tolist()
     out, previous = [], None
     for i in ids:  # CTC: merge repeats, drop blanks
-        if i != previous and symbols[i] not in ("<pad>", "<s>", "</s>", "<unk>"):
+        if i != previous and symbols[i] not in NOT_PHONES:
             out.append(symbols[i])
         previous = i
     return " ".join(out)
 
 
 def main() -> None:
+    """Print what the recogniser hears in a few clips of each word given."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("words", nargs="+")
     parser.add_argument("--heroes", help="comma-separated codenames (default: every extracted hero)")
@@ -63,7 +77,7 @@ def main() -> None:
     args = parser.parse_args()
 
     heroes = args.heroes.split(",") if args.heroes else sorted(p.name for p in DATASETS.iterdir())
-    clips = []
+    clips: list[dict[str, Any]] = []
     for hero in heroes:
         manifest = DATASETS / hero / "manifest.jsonl"
         if manifest.is_file():
@@ -77,7 +91,8 @@ def main() -> None:
         pattern = re.compile(rf"(?<![A-Za-z]){re.escape(word)}(?![A-Za-z])", re.IGNORECASE)
         hits = sorted((c for c in clips if pattern.search(c["text"])), key=lambda c: c["duration_s"])
         # Spread across heroes: different actors, one pronunciation.
-        chosen, seen = [], {}
+        chosen: list[dict[str, Any]] = []
+        seen: dict[str, int] = {}
         for clip in hits:
             if seen.get(clip["hero"], 0) < max(1, args.clips // max(1, len(heroes)) + 1):
                 chosen.append(clip)

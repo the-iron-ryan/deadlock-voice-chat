@@ -36,7 +36,8 @@ class Voices(unittest.TestCase):
         self.assertEqual(install.wanted_voices(None, voiced=[], behind=[]), list(HEROES))
 
     def test_heroes_asked_for_on_the_command_line(self):
-        with mock.patch.object(install, "saved_heroes", lambda: ["haze"]):
+        before = {"heroes": ["haze"], "addon": True, "autostart": True, "train": False}
+        with mock.patch.object(install, "saved_choices", lambda: before):
             self.assertEqual(install.chosen_heroes(None), ["haze"])  # as last time
             self.assertIsNone(install.chosen_heroes(["atlas", "all"]))
             self.assertEqual(install.chosen_heroes(["haze", "atlas"]), [h for h in HEROES if h in ("haze", "atlas")])
@@ -61,7 +62,7 @@ class Remembered(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.file = Path(folder.name) / "addon" / "install.json"
-        patched = mock.patch.object(install, "_CHOICES", self.file)
+        patched = mock.patch.object(install, "CHOICES_FILE", self.file)
         patched.start()
         self.addCleanup(patched.stop)
 
@@ -75,14 +76,14 @@ class Remembered(unittest.TestCase):
         install.remember(None, train=True)  # the voices are trained here: an update must not download them
         self.assertTrue(install.saved_choices()["train"])
         install.remember(None)  # all of them: a hero added by a later version is then fetched too
-        self.assertIsNone(install.saved_heroes())
+        self.assertIsNone(install.saved_choices()["heroes"])
 
     def test_a_hero_that_is_gone_is_dropped_and_a_broken_file_is_no_trouble(self):
         self.file.parent.mkdir(parents=True)
         self.file.write_text('{"heroes": ["haze", "no_such_hero"]}')
-        self.assertEqual(install.saved_heroes(), ["haze"])
+        self.assertEqual(install.saved_choices()["heroes"], ["haze"])
         self.file.write_text("not json")
-        self.assertIsNone(install.saved_heroes())
+        self.assertIsNone(install.saved_choices()["heroes"])
         self.file.write_text('{"heroes": ["haze"]}')  # as written before the add-on was remembered
         self.assertTrue(install.saved_choices()["addon"])
         self.assertFalse(install.saved_choices()["train"])  # and before training was offered: downloaded
@@ -103,23 +104,23 @@ class Main(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         with contextlib.ExitStack() as stack:
             for target, name, new in (
-                    (install, "_CHOICES", Path(folder.name) / "install.json"),
+                    (install, "CHOICES_FILE", Path(folder.name) / "install.json"),
                     (install, "was_installed", lambda: installed),
                     (install, "find_game_dir", lambda: Path("game")),
                     (install, "ensure_ffmpeg", steps.ffmpeg),
                     (install.engine, "is_installed", steps.engine_is_installed),
                     (install.engine, "setup", steps.engine_setup),
                     (install, "get_voices", steps.get_voices),
-                    (install, "_voiced", lambda: [hero for hero in HEROES if hero not in self.UNVOICED]),
+                    (install, "voiced_heroes", lambda: [hero for hero in HEROES if hero not in self.UNVOICED]),
                     (install, "start_training", steps.start_training),  # or a test would train for real
-                    (install, "_agreed", steps.agreed),
-                    (install, "_at_terminal", lambda: at_terminal),
+                    (install, "agreed", steps.agreed),
+                    (install, "at_terminal", lambda: at_terminal),
                     (install, "get_lines", steps.get_lines),
                     (install, "put_in_game", steps.put_in_game),
                     (install.addon, "set_volume", steps.set_volume),
                     (install.autostart, "install", steps.autostart),
                     (install, "report", steps.report),
-                    (install, "_wizard", steps.wizard),
+                    (install, "open_wizard", steps.wizard),
                     (sys, "argv", ["dlv-install", *arguments])):
                 stack.enter_context(mock.patch.object(target, name, new))
             steps.wizard.return_value = None
@@ -273,15 +274,15 @@ class Wizard(unittest.TestCase):
 
     def test_no_wizard_without_a_terminal_or_when_told_not_to(self):
         with mock.patch.object(sys, "stdin", io.StringIO()), mock.patch.object(sys, "stdout", io.StringIO()):
-            self.assertIsNone(install._wizard(self.arguments()))
-        self.assertIsNone(install._wizard(self.arguments(yes=True)))
-        self.assertIsNone(install._wizard(self.arguments(plain=True)))
+            self.assertIsNone(install.open_wizard(self.arguments()))
+        self.assertIsNone(install.open_wizard(self.arguments(yes=True)))
+        self.assertIsNone(install.open_wizard(self.arguments(plain=True)))
 
     def test_a_small_terminal_gets_the_plain_installer(self):
         terminal = mock.Mock(isatty=lambda: True, write=lambda text: None, flush=lambda: None)
         with mock.patch.object(sys, "stdin", terminal), mock.patch.object(sys, "stdout", terminal), \
                 mock.patch.object(install.shutil, "get_terminal_size", lambda: (79, 30)):
-            self.assertIsNone(install._wizard(self.arguments()))
+            self.assertIsNone(install.open_wizard(self.arguments()))
 
 
 if __name__ == "__main__":

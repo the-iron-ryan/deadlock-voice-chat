@@ -1,0 +1,33 @@
+# Thresholds for relabelling training transcripts by how each line is delivered
+# (prosody.py). Changing any of these changes the labels of the next training
+# run, and with them how punctuation sounds in that voice.
+
+# Seconds of silence between two words. On Rat King, gaps with nothing written
+# in them are under 0.16 s nine times in ten, and sentence breaks have a median
+# of 0.56 s and are over 0.38 s three times in four.
+pauses:
+  # A written comma with less silence than this was spoken straight through and
+  # is dropped. It began at 0.08 s, which fast talkers showed to be too low:
+  # more than half of Vyper's commas sat between 0.08 and 0.15 s, and her model
+  # learned that a comma is next to nothing.
+  spoken_through_seconds: 0.15
+  # Silence this long with nothing written there earns a comma. Below it, the
+  # closure of a "k" or a "t" can pass for a pause.
+  short_seconds: 0.25
+  # Silence this long is a full stop, whatever was written.
+  long_seconds: 0.45
+
+# Arousal is a z-score within the speaker (prosody.arousal_scale). A line at or
+# above `forceful` ends in "!", one at or below `calm` ends in ".", and in
+# between the subtitle's own mark stands.
+arousal:
+  forceful: 0.5
+  calm: 0.0
+
+# The median silence across the whole cast, by what is written between the two
+# words. It stands in for a hero with so few lines that a kind of gap never
+# occurs in them: Savannah never says two sentences in one clip.
+typical_gap_seconds:
+  unmarked: 0.05
+  comma: 0.07
+  stop: 0.6

@@ -1,13 +1,12 @@
 """What is done with each chat row the game reports:  uv run python -m unittest discover tests"""
-import io
 import struct
 import threading
 import time
 import unittest
-import wave
 from unittest import mock
 
-from deadlock_voice.game import _BETWEEN_MESSAGES, _PACKET_BYTES, PLAY_RATE, GameChat, Speaker, hero_codenames
+from deadlock_voice.audio import write_wav
+from deadlock_voice.game import BETWEEN_MESSAGES_SECONDS, PACKET_BYTES, PLAY_RATE, GameChat, Speaker, hero_codenames
 from deadlock_voice.heroes import HEROES
 
 
@@ -115,7 +114,7 @@ class Speed(unittest.TestCase):
         time.sleep(0.6)
         self.assertEqual(r.played, [b"haze:one. two. three. 0", b"haze:one. two. three. 1", b"haze:one. two. three. 2"])
         self.assertLess(r.played_at[0], r.made_at[1])   # the first was playing before the second was made
-        self.assertEqual(r.gaps, [_BETWEEN_MESSAGES, 0.11, 0.11])   # the hero's own pause between sentences
+        self.assertEqual(r.gaps, [BETWEEN_MESSAGES_SECONDS, 0.11, 0.11])   # the hero's own pause between sentences
         self.assertTrue(r.started)                      # the player was started when the game first spoke up
 
     def test_the_next_message_is_made_while_this_one_plays_and_no_further_ahead(self):
@@ -210,13 +209,7 @@ class TwoSpeakers(unittest.TestCase):
 
 
 def wav_of(seconds: float, rate: int = PLAY_RATE, sample: int = 1) -> bytes:
-    out = io.BytesIO()
-    with wave.open(out, "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(rate)
-        w.writeframes(struct.pack("<h", sample) * int(seconds * rate))
-    return out.getvalue()
+    return write_wav(struct.pack("<h", sample) * int(seconds * rate), rate)
 
 
 class Written(Speaker):
@@ -229,7 +222,7 @@ class Written(Speaker):
     def start(self) -> None:
         pass
 
-    def _write(self, sound: bytes) -> None:
+    def write(self, sound: bytes) -> None:
         self.written.append(sound)
 
 
@@ -240,11 +233,11 @@ class Loudspeaker(unittest.TestCase):
         self.assertAlmostEqual(speaker.play(wav_of(0.5), gap=0.25) - began, 0.0, places=2)   # nothing playing: at once
         first = speaker.written[0]
         self.assertEqual(first[:4], b"\x01\x00\x01\x00")                              # no silence in front
-        self.assertEqual(len(first) % _PACKET_BYTES, 0)
+        self.assertEqual(len(first) % PACKET_BYTES, 0)
         starts = speaker.play(wav_of(0.2), gap=0.3)
         self.assertAlmostEqual(starts - began, 0.5 + 0.3, places=2)                  # after the first, and the gap
         second = speaker.written[1]
-        self.assertEqual(len(second) % _PACKET_BYTES, 0)
+        self.assertEqual(len(second) % PACKET_BYTES, 0)
         silence = (len(first) - int(0.5 * PLAY_RATE) * 2 + second.index(b"\x01")) / 2 / PLAY_RATE
         self.assertAlmostEqual(silence, 0.3, places=3)                               # padding counted in
 

@@ -1,0 +1,66 @@
+# Settings for the published voices and for getting a hero's lines out of the game:
+# the release on Hugging Face, the decompiler, extraction, and how a dataset is read.
+
+weights:
+  # The Hugging Face repository the voices are published in. The Windows
+  # installer (launcher/setup.c) names the same one, and a test holds them equal.
+  repo: the-iron-ryan/deadlock-voice-chat
+  # The release (a git tag there) this version of the code expects. The reference
+  # clips and pauses of the heroes were tuned against these weights, so the two
+  # move together: to publish new voices, raise this, run `dlv-upload`, and commit
+  # it with the hero settings that go with it.
+  release: "v2"
+  # What one voice comes to, as a round figure for when the release cannot be
+  # asked (no network).
+  voice_download_bytes: 330000000
+  # How long the installer waits for the release's list of file sizes before it
+  # falls back on the round figure.
+  listing_timeout_seconds: 10
+
+source2viewer:
+  # The pinned release of Source 2 Viewer's command-line program, which decodes
+  # the game's sound files.
+  version: "21.2"
+  # {system} is windows or linux and {arch} is x64 or arm64.
+  url: "https://github.com/ValveResourceFormat/ValveResourceFormat/releases/download/{version}/cli-{system}-{arch}.zip"
+  # Threads the decompiler exports with.
+  threads: 8
+
+extraction:
+  # The rate every clip is transcoded to, in mono 16-bit.
+  sample_rate_hz: 44100
+  # How many clips ffmpeg transcodes at a time.
+  transcode_threads: 8
+  # Heroes who share a folder of voice lines with another speaker: the folder under
+  # sounds/vo/ and what the names of this one's clips start with. Sinclair is two
+  # people in one body, each a voice of its own here; `magician` is Henry, whose
+  # voice a match begins with.
+  speakers:
+    magician:
+      folder: magician
+      prefix: magician_henry_
+    magician_savannah:
+      folder: magician
+      prefix: magician_savannah_
+
+dataset:
+  # Initialisms the game says letter by letter. Written in capitals they are not
+  # shouting, and the speech engine spells capitalised words out, which is right.
+  # The short ones are listed because they are also ordinary words ("us", "id").
+  initialisms: OSIC US ID PC LA
+  # A short word in capitals is taken for an ordinary word stressed ("NO",
+  # "morality IS subjective") when it is at least this common in the English
+  # frequency dictionary; rarer ones ("EPA", "PO", "ETS") are initialisms and stay.
+  common_word_frequency: 40000000
+  # One clip in this many is kept out of training, for judging the model. Changing
+  # it changes which clips a voice is trained on, so measurements stop being
+  # comparable with those of the published voices.
+  holdout_one_in: 40
+  # How many different heroes must say a word for it to count as the game's
+  # common vocabulary and not one hero's own.
+  shared_word_min_heroes: 3
+
+training:
+  # The smaller batch a training step is tried again with after it fails once,
+  # which is nearly always for want of graphics memory.
+  retry_batch_size: 6

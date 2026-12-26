@@ -1,0 +1,147 @@
+# The speech engine, GPT-SoVITS: what `dlv-setup` installs (engine.py), and how
+# it is trained and served (gsv.py). The voices that were measured and listened
+# to were made with exactly these values, so change one only to try something.
+
+code:
+  # The commit of upstream's code that is installed. scripts/gsv_api.py leans on
+  # upstream's internals at this commit, so check it when the pin moves.
+  commit: "6d51ffceafbf240145619af4c92408a6e54b7924"
+  # The project moved here from RVC-Boss/GPT-SoVITS, which is now a fork.
+  archive_url: "https://codeload.github.com/bilibili/GPT-SoVITS/zip/{commit}"
+
+python:
+  # The version of Python the engine's own environment is made with.
+  version: "3.11"
+  # PyTorch for Windows needs a newer Microsoft C++ runtime than many a PC has.
+  # This is the last release of the package for the engine's Python.
+  windows_runtime: "msvc-runtime==14.44.35112"
+
+requirements:
+  # Lines of upstream's requirements.txt that are dropped. The first row is
+  # needed for Chinese, Japanese and Korean alone, and several of those have to
+  # be compiled; the second row is replaced by the PyTorch build for the card
+  # and by `added` below.
+  dropped: >
+    funasr g2pk2 jieba_fast ko_pron modelscope opencc pyopenjtalk python_mecab_ko tojyutping
+    gradio onnxruntime onnxruntime-gpu torchaudio
+  # What is installed in their place, and what upstream forgets:
+  #   onnxruntime     onnxruntime-gpu serves Chinese-only models, and the CPU
+  #                   build satisfies the import
+  #   resampy         imported by the inference code, missing from requirements.txt
+  #   gradio          upstream's bare "gradio<5" lets the resolver fall back to
+  #                   gradio 3 with an incompatible gradio-client, and gradio is
+  #                   imported even by headless scripts
+  #   faster-whisper  used only by scripts/gsv_eval.py
+  added: >
+    onnxruntime soundfile resampy gradio>=4.44,<5 faster-whisper
+
+downloads:
+  # The base models, which every voice is fine-tuned from: about 1.8 GB.
+  base_models_url: "https://huggingface.co/lj1995/GPT-SoVITS/resolve/main/"
+  # Paths under base_models_url, kept the same under the engine's
+  # pretrained_models folder (see `model` below, which names the same files).
+  base_model_files:
+    - chinese-hubert-base/config.json
+    - chinese-hubert-base/preprocessor_config.json
+    - chinese-hubert-base/pytorch_model.bin
+    - chinese-roberta-wwm-ext-large/config.json
+    - chinese-roberta-wwm-ext-large/tokenizer.json
+    - chinese-roberta-wwm-ext-large/pytorch_model.bin
+    - s1v3.ckpt
+    - v2Pro/s2Gv2ProPlus.pth
+    - v2Pro/s2Dv2ProPlus.pth
+    - sv/pretrained_eres2netv2w24s4ep4.ckpt
+  # Finds where in a spoken line a word is, for the bleeps (scripts/gsv_api.py).
+  recogniser_file: wav2vec2_fairseq_base_ls960_asr_ls960.pth
+  recogniser_url: "https://download.pytorch.org/torchaudio/models/"
+  # The English word lists that upstream's text front end reads.
+  nltk_url: "https://huggingface.co/XXXXRT/GPT-SoVITS-Pretrained/resolve/main/nltk_data.zip"
+
+model:
+  # The generation of GPT-SoVITS model that is trained and spoken with.
+  version: v2ProPlus
+  # Whether the parts with convolution layers run in half precision. They do
+  # not: half-precision convolutions segfaulted inside MIOpen on an AMD card
+  # when this was set up. NVIDIA cards could do without the rule, but then a
+  # voice would not be the one that was measured. The GPT half is a pure
+  # transformer and trains under 16-bit autocast whatever this says.
+  conv_half_precision: false
+  # Where the base models are, relative to the engine's folder ...
+  pretrained_dir: GPT_SoVITS/pretrained_models
+  # ... and each of them, relative to that.
+  bert: chinese-roberta-wwm-ext-large
+  hubert: chinese-hubert-base
+  speaker_verifier: sv/pretrained_eres2netv2w24s4ep4.ckpt
+  sovits_generator: v2Pro/s2Gv2ProPlus.pth
+  sovits_discriminator: v2Pro/s2Dv2ProPlus.pth
+  gpt: s1v3.ckpt
+  # Upstream's template for the GPT half's training settings, relative to the
+  # engine's folder. (The SoVITS half's is named after the version.)
+  gpt_config: GPT_SoVITS/configs/s1longer-v2.yaml
+  # Upstream's own pronunciation overrides, which ours are added to.
+  hot_dict: GPT_SoVITS/text/engdict-hot.rep
+
+training:
+  # The card that trains also draws the desktop, and two guards keep a job from
+  # starving it (scripts/gsv_site/sitecustomize.py tells what happened without).
+  # PyTorch in each engine process may take at most this share of the card ...
+  vram_fraction: 0.75
+  # ... and a job is stopped when the card as a whole, desktop and any game
+  # included, has less than this free, on `vram_strikes` readings in a row
+  # (one reading could be a blip) taken `vram_check_seconds` apart.
+  vram_reserve_gib: 2
+  vram_check_seconds: 2
+  vram_strikes: 2
+
+  # The SoVITS half: timbre, the acoustic model.
+  sovits:
+    epochs: 8
+    # Clips per step. Video memory grows with it and with clip length: 12 needs
+    # about 15 GiB on an hour of short lines and overran a 24 GiB card on a hero
+    # with long ones.
+    batch_size: 8
+    # A checkpoint is saved every so many epochs, when the epochs asked for
+    # divide by it; otherwise only at the end, since the last epoch has to be
+    # one that is saved.
+    save_every_epochs: 4
+    # Written over the `train` section of upstream's template as they are.
+    settings:
+      text_low_lr_rate: 0.4
+      if_save_latest: true
+      if_save_every_weights: true
+      grad_ckpt: false
+      lora_rank: "32"
+
+  # The GPT half: text to semantic tokens, which is prosody and accent.
+  gpt:
+    # A hero's own `gpt_epochs` comes before this.
+    epochs: 15
+    # Clips per step; this half needs far less memory than the other.
+    batch_size: 12
+    # A fine-tune that fails is tried again at half the batch size, since
+    # memory grows with the square of the longest clips in a batch and a hero
+    # with 20-30 s speeches (The Doorman) does not fit where everyone else
+    # does. At this size or below it is not tried again.
+    smallest_batch_size: 3
+    save_every_epochs: 5
+    settings:
+      if_save_every_weights: true
+      if_save_latest: true
+      if_dpo: false
+
+server:
+  # The port of the engine's own HTTP server, on this computer only.
+  port: 9880
+  # The most voices kept on the card at once, unless the caller says otherwise.
+  max_voices: 12
+  # How long one request may take, and how long the server may take to come up.
+  request_timeout_seconds: 120
+  startup_timeout_seconds: 180
+  # What one more held voice takes on the card (measured: 0.77 GiB, see
+  # docs/in-game.md) ...
+  voice_gib: 0.8
+  # ... and what is left free for the game and the desktop to grow into: a
+  # voice is not loaded into less room than both together.
+  vram_headroom_gib: 1.5
+  # If the card fills to within this all the same, voices are let go.
+  vram_floor_gib: 0.75

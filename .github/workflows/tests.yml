@@ -61,4 +61,4 @@ jobs:
         shell: pwsh
         working-directory: ${{ runner.temp }}/dlv
         run: |
-          tools\uv\uv.exe run python -c "from deadlock_voice import gui, wizard; w = gui.Window(wizard.Facts.gather()); w.root.update(); print(w.page, len(w.rows), 'heroes'); w.root.destroy()"
+          tools\uv\uv.exe run python -c "from deadlock_voice import gui, wizard; w = gui.Window(wizard.Facts.gather()); w.root.update(); print(w.session.page, len(w.session.rows), 'heroes'); w.root.destroy()"

@@ -41,12 +41,19 @@ class SettingsMenu(unittest.TestCase):
         self.assertIsNone(ours.get("convar"))            # none of the game's settings is tied to it
         self.assertIn("dlv_settings.vts", hooked)
         # Taking out what was added gives the game's own layout back.
-        plain = hooked.replace(addon._SETTINGS_HOOK + "\n\t", "").replace("\n\t\t\t" + addon._SLIDER, "")
+        plain = hooked.replace(addon.SETTINGS_SCRIPTS + "\n\t", "").replace("\n\t\t\t" + addon.VOLUME_SLIDER, "")
         self.assertEqual(plain, MENU)
 
     def test_the_tooltip_is_one_argument_of_its_event(self):
-        tooltip = addon._SLIDER.split("UIShowTextTooltipStyled(")[1].split(", SettingsMenuTooltip")[0]
+        tooltip = addon.VOLUME_SLIDER.split("UIShowTextTooltipStyled(")[1].split(", SettingsMenuTooltip")[0]
         self.assertNotRegex(tooltip, r"[,()'\"]")
+
+    def test_what_is_added_goes_in_as_single_lines(self):
+        # The files they are read from are laid out over several lines, with comments.
+        for markup in (addon.CHAT_SCRIPTS, addon.SETTINGS_SCRIPTS, addon.VOLUME_SLIDER):
+            self.assertNotRegex(markup, r"[\n\t]|<!--|> <|^\s|\s$")
+            ElementTree.fromstring(markup)
+        self.assertEqual(addon.hook_settings(MENU).count("\n"), MENU.count("\n") + 2)
 
     def test_a_menu_that_has_changed_is_refused(self):
         for changed in (MENU.replace('id="SoundVoiceVolume"', 'id="VoipVolume"'),
@@ -75,7 +82,7 @@ class Answer(unittest.TestCase):
         from deadlock_voice import server
 
         self.assertEqual([server.volume_width(v) for v in (0, 1, 40, 100)], [16, 20, 176, 416])
-        picture = server._png(server.volume_width(40), 4)
+        picture = server.transparent_png(server.volume_width(40), 4)
         self.assertEqual(picture[:8], b"\x89PNG\r\n\x1a\n")
         self.assertEqual(struct.unpack(">II", picture[16:24]), (176, 4))
         rows = zlib.decompress(picture[picture.index(b"IDAT") + 4:picture.index(b"IEND") - 8])
@@ -107,7 +114,7 @@ class InTheGamesFolder(unittest.TestCase):
         self.ours.mkdir()
         (self.ours / "dlv_chat.vpk").write_bytes(b"vpk")
         for name, value in (("ADDON_DIR", self.ours), ("VPK", self.ours / "dlv_chat.vpk"),
-                            ("_RECORD", self.ours / "installed.json")):
+                            ("RECORD_FILE", self.ours / "installed.json")):
             self.enterContext(mock.patch.object(addon, name, value))
         self.enterContext(mock.patch.object(addon, "game_is_running", return_value=False))
         self.enterContext(mock.patch.object(addon, "game_build", return_value="1"))

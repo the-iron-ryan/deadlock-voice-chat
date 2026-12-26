@@ -19,17 +19,22 @@ Run from anywhere; needs the GPT-SoVITS environment (`uv run dlv-setup`).
 import os
 import sys
 from pathlib import Path
+from typing import Literal
 
-ROOT = Path(__file__).resolve().parent.parent
-GSV = ROOT / "tools" / "GPT-SoVITS"
-os.chdir(GSV)
-sys.path[:0] = [str(GSV), str(GSV / "GPT_SoVITS")]
+ROOT: Path = Path(__file__).resolve().parent.parent
+ENGINE_DIR: Path = ROOT / "tools" / "GPT-SoVITS"
+# The front end is imported as upstream's own scripts import it, from its checkout.
+os.chdir(ENGINE_DIR)
+sys.path[:0] = [str(ENGINE_DIR), str(ENGINE_DIR / "GPT_SoVITS")]
 
 import wordsegment  # noqa: E402
-from text.english import _g2p  # noqa: E402
+from text.english import _g2p  # noqa: E402  (upstream's name for its front end)
+
+Source = Literal["cmu", "name", "letters", "split", "guess"]
 
 
-def source(word: str) -> str:
+def source(word: str) -> Source:
+    """Say where the front end gets a word's pronunciation from (see the table above)."""
     lower = word.lower()
     if lower in _g2p.cmu:
         return "cmu"
@@ -43,8 +48,9 @@ def source(word: str) -> str:
 
 
 def main() -> None:
+    """Print the source and phonemes of each word in the file named on the command line."""
     show_all = "--all" in sys.argv
-    path = next(a for a in sys.argv[1:] if not a.startswith("--"))
+    path = next(argument for argument in sys.argv[1:] if not argument.startswith("--"))
     for word in Path(path).read_text(encoding="utf-8").split():
         kind = source(word)
         if kind == "cmu" and not show_all:

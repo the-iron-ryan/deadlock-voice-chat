@@ -23,54 +23,62 @@ audio file's name plus a mixer suffix (`_hero_3d`, `_ping_2d`, `_ability_3d`,
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import subprocess
-import wave
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from . import config
+from .audio import read_wav
+from .dataset import GAME_TERMS_FILE, WORD, GameTerms, ManifestRow, dataset_dir
+from .files import write_json, write_jsonl
 from .paths import DATA_DIR, find_game_dir
 from .s2v import export_sounds
 
-SAMPLE_RATE = 44100
-_TOKEN_LINE = re.compile(r'^\s*"([^"]+)"\s+"(.*)"\s*$')
-_WORD = re.compile(r"[a-z]+(?:'[a-z]+)*")
-_TYPOGRAPHY = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "…": "..."})
-_DIRECTION = re.compile(r"<[^>]*>|\*[^*]+\*")
+SETTINGS = config.load("release")["extraction"]
+SAMPLE_RATE: int = SETTINGS["sample_rate_hz"]
+TRANSCODE_THREADS: int = SETTINGS["transcode_threads"]
+
+# Codename -> (folder under sounds/vo/, what its clips' names start with), for
+# a hero who shares a folder with another speaker. In their lines, words in
+# brackets are what the other one says before or after, which is not in the
+# clip ("(Allow us to be of service) Us? I'll be doing 90% of the work").
+SPEAKERS: dict[str, tuple[str, str]] = {
+    hero: (speaker["folder"], speaker["prefix"]) for hero, speaker in SETTINGS["speakers"].items()
+}
+PARTNERS_WORDS: re.Pattern[str] = re.compile(r"\([^)]*\)")
+
+TOKEN_LINE: re.Pattern[str] = re.compile(r'^\s*"([^"]+)"\s+"(.*)"\s*$')
+TYPOGRAPHY: dict[int, str] = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "…": "..."})
+STAGE_DIRECTION: re.Pattern[str] = re.compile(r"<[^>]*>|\*[^*]+\*")
 # "They took out McGinnis! / (alt with Maggie)"
-_WRITERS_NOTE = re.compile(r"\s*/\s*\(.*\)\s*$")
+WRITERS_NOTE: re.Pattern[str] = re.compile(r"\s*/\s*\(.*\)\s*$")
 # A line in another language is subtitled with a note, not its words:
 # "Speaks Japanese" (532 of Yamato's lines), "Speaks spanish", "Speaks French".
-_OTHER_LANGUAGE = re.compile(r"speaks \w+\.?", re.IGNORECASE)
-
-# Sinclair is two people in one body, each with their own lines: the folder
-# sounds/vo/magician/ holds magician_henry_* and magician_savannah_*. Each is
-# a voice of its own here: codename -> (folder, what its clips' names start
-# with). `magician` is Henry, whose voice a match begins with. In their lines,
-# words in brackets are what the other one says before or after, which is not
-# in the clip ("(Allow us to be of service) Us? I'll be doing 90% of the work").
-SPEAKERS = {
-    "magician": ("magician", "magician_henry_"),
-    "magician_savannah": ("magician", "magician_savannah_"),
-}
-_PARTNERS_WORDS = re.compile(r"\([^)]*\)")
+OTHER_LANGUAGE: re.Pattern[str] = re.compile(r"speaks \w+\.?", re.IGNORECASE)
 
 
-def read_subtitles(game_dir: Path, hero: str, language: str = "english") -> dict[str, str]:
-    """Return {subtitle key: text} for every generated-VO line whose key starts with `hero`_."""
-    path = (
-        game_dir / "resource/localization/citadel_generated_vo"
-        / f"citadel_generated_vo_{language}.txt"
-    )
-    subtitles: dict[str, str] = {}
+def localisation_file(game_dir: Path, name: str) -> Path:
+    """The English file of one of the game's localisation tables, such as `citadel_generated_vo`."""
+    return game_dir / "resource" / "localization" / name / f"{name}_english.txt"
+
+
+def read_tokens(path: Path) -> dict[str, str]:
+    """Every `"key" "value"` pair in a Valve localisation file."""
+    tokens: dict[str, str] = {}
     with path.open(encoding="utf-8-sig") as f:
         for line in f:
-            m = _TOKEN_LINE.match(line.rstrip("\r\n"))
-            if m and m.group(1).startswith(f"{hero}_"):
-                subtitles[m.group(1)] = m.group(2).replace('\\"', '"')
-    return subtitles
+            m = TOKEN_LINE.match(line.rstrip("\r\n"))
+            if m:
+                tokens[m.group(1)] = m.group(2).replace('\\"', '"')
+    return tokens
+
+
+def read_subtitles(game_dir: Path, hero: str) -> dict[str, str]:
+    """Return {subtitle key: text} for every generated-VO line whose key starts with `hero`_."""
+    lines = read_tokens(localisation_file(game_dir, "citadel_generated_vo"))
+    return {key: text for key, text in lines.items() if key.startswith(f"{hero}_")}
 
 
 def clean_text(raw: str) -> tuple[str | None, str | None]:
@@ -82,12 +90,12 @@ def clean_text(raw: str) -> tuple[str | None, str | None]:
     So is a line whose whole subtitle says it is in another language: what is
     said is not written down, and "Speaks Japanese" is not a transcript.
     """
-    text = raw.translate(_TYPOGRAPHY)
-    if _OTHER_LANGUAGE.fullmatch(text.strip()):
+    text = raw.translate(TYPOGRAPHY)
+    if OTHER_LANGUAGE.fullmatch(text.strip()):
         return None, text.strip().lower()
-    sounds = [m.strip("<>* ") for m in _DIRECTION.findall(text)]
-    text = _DIRECTION.sub(" ", text)
-    text = _WRITERS_NOTE.sub("", text)
+    sounds = [m.strip("<>* ") for m in STAGE_DIRECTION.findall(text)]
+    text = STAGE_DIRECTION.sub(" ", text)
+    text = WRITERS_NOTE.sub("", text)
     text = re.sub(r"\s+", " ", text).strip()
     has_words = re.search(r"[A-Za-z0-9]", text) is not None
     return (text if has_words else None), ("; ".join(sounds) or None)
@@ -98,7 +106,10 @@ def match_audio(
 ) -> tuple[dict[str, tuple[str, str]], list[str]]:
     """Pair subtitle keys with audio by longest-prefix match on the key.
 
-    Returns ({audio stem: (mixer suffix, raw text)}, [keys with no audio]).
+    Returns
+    -------
+    tuple[dict[str, tuple[str, str]], list[str]]
+        {audio stem: (mixer suffix, raw text)}, and the keys that have no audio.
     """
     matched: dict[str, tuple[str, str]] = {}
     orphans: list[str] = []
@@ -124,14 +135,20 @@ def to_wav(src: Path, dst: Path) -> float:
              "-ac", "1", "-ar", str(SAMPLE_RATE), "-c:a", "pcm_s16le", str(dst)],
             check=True,
         )
-    with wave.open(str(dst), "rb") as w:
-        return w.getnframes() / w.getframerate()
+    return read_wav(dst.read_bytes()).seconds
 
 
-def extract(hero: str, game_dir: Path, out_root: Path = DATA_DIR) -> Path:
-    raw_dir = out_root / "raw"
-    dataset_dir = out_root / "dataset" / hero
-    wav_dir = dataset_dir / "wavs"
+def extract(hero: str, game_dir: Path) -> Path:
+    """Write the hero's dataset from the game in `game_dir`, and return its folder.
+
+    Raises
+    ------
+    SystemExit
+        If the game has no subtitles for this codename.
+    """
+    raw_dir = DATA_DIR / "raw"
+    out_dir = dataset_dir(hero)
+    wav_dir = out_dir / "wavs"
     wav_dir.mkdir(parents=True, exist_ok=True)
 
     folder, prefix = SPEAKERS.get(hero, (hero, hero + "_"))
@@ -139,7 +156,7 @@ def extract(hero: str, game_dir: Path, out_root: Path = DATA_DIR) -> Path:
     if not subtitles:
         raise SystemExit(f"No subtitles found for hero codename '{hero}'")
     if hero in SPEAKERS:
-        subtitles = {key: _PARTNERS_WORDS.sub(" ", text) for key, text in subtitles.items()}
+        subtitles = {key: PARTNERS_WORDS.sub(" ", text) for key, text in subtitles.items()}
 
     vo_path = f"sounds/vo/{folder}/"
     print(f"Exporting {vo_path} from pak01 ...")
@@ -152,41 +169,38 @@ def extract(hero: str, game_dir: Path, out_root: Path = DATA_DIR) -> Path:
     }
     matched, orphans = match_audio(subtitles, set(sources))
 
-    clips, sounds = [], []
+    clips: list[ManifestRow] = []
+    sounds: list[ManifestRow] = []
     for stem, (category, raw_text) in sorted(matched.items()):
         text, sound = clean_text(raw_text)
         if text is not None:
-            clip = {"id": stem, "text": text, "raw_text": raw_text, "category": category}
+            clip: ManifestRow = {"id": stem, "text": text, "raw_text": raw_text, "category": category}
             if sound:
                 clip["sound"] = sound  # words and a sound in one clip: not for training
             clips.append(clip)
         elif sound:
             sounds.append({"id": stem, "sound": sound, "category": category})
 
+    def transcode(clip: ManifestRow) -> float:
+        return to_wav(sources[clip["id"]], wav_dir / f"{clip['id']}.wav")
+
     print(f"Transcoding {len(clips) + len(sounds)} clips to wav ...")
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        durations = pool.map(
-            lambda c: to_wav(sources[c["id"]], wav_dir / f"{c['id']}.wav"), clips + sounds
-        )
-        for clip, duration in zip(clips + sounds, durations):
+    with ThreadPoolExecutor(max_workers=TRANSCODE_THREADS) as pool:
+        for clip, duration in zip(clips + sounds, pool.map(transcode, clips + sounds)):
             clip["wav"] = f"wavs/{clip['id']}.wav"
             clip["duration_s"] = round(duration, 3)
 
-    for name, rows in (("manifest.jsonl", clips), ("sounds.jsonl", sounds)):
-        with (dataset_dir / name).open("w", encoding="utf-8") as f:
-            for row in rows:
-                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    write_jsonl(out_dir / "manifest.jsonl", clips)
+    write_jsonl(out_dir / "sounds.jsonl", sounds)
 
     lexicon: dict[str, list[str]] = defaultdict(list)
     for clip in clips:
-        for word in sorted(set(_WORD.findall(clip["text"].lower()))):
+        for word in sorted(set(WORD.findall(clip["text"].lower()))):
             lexicon[word].append(clip["id"])
-    (dataset_dir / "lexicon.json").write_text(
-        json.dumps(dict(sorted(lexicon.items())), indent=1), encoding="utf-8"
-    )
+    write_json(out_dir / "lexicon.json", dict(sorted(lexicon.items())))
 
     total = sum(c["duration_s"] for c in clips)
-    by_category = Counter()
+    by_category: Counter[str] = Counter()
     for c in clips:
         by_category[c["category"]] += c["duration_s"]
     print(f"\n{hero}: {len(clips)} clips, {total / 60:.1f} min, {len(lexicon)} distinct words")
@@ -195,22 +209,11 @@ def extract(hero: str, game_dir: Path, out_root: Path = DATA_DIR) -> Path:
     print(f"  sounds without words (sounds.jsonl): {len(sounds)}")
     print(f"  unsubtitled audio skipped: {len(sources) - len(matched)}")
     print(f"  subtitle keys without audio: {len(orphans)}")
-    print(f"-> {dataset_dir}")
-    return dataset_dir
+    print(f"-> {out_dir}")
+    return out_dir
 
 
-def _tokens(path: Path) -> dict[str, str]:
-    """Every `"key" "value"` pair in a Valve localisation file."""
-    tokens = {}
-    with path.open(encoding="utf-8-sig") as f:
-        for line in f:
-            m = _TOKEN_LINE.match(line.rstrip("\r\n"))
-            if m:
-                tokens[m.group(1)] = m.group(2).replace('\\"', '"')
-    return tokens
-
-
-def write_game_terms(game_dir: Path, out_root: Path = DATA_DIR) -> Path:
+def write_game_terms(game_dir: Path) -> Path:
     """Write data/game_terms.json: the vocabulary shared by the whole game.
 
         heroes   codename -> display name, for every hero with voice lines
@@ -221,10 +224,9 @@ def write_game_terms(game_dir: Path, out_root: Path = DATA_DIR) -> Path:
     hero's spell checker accepts "Vindicta" or "rejuv" whether or not that
     hero happens to say it.
     """
-    localisation = game_dir / "resource" / "localization"
-    names = _tokens(localisation / "citadel_gc_hero_names" / "citadel_gc_hero_names_english.txt")
-    items = _tokens(localisation / "citadel_gc_mod_names" / "citadel_gc_mod_names_english.txt")
-    lines = _tokens(localisation / "citadel_generated_vo" / "citadel_generated_vo_english.txt")
+    names = read_tokens(localisation_file(game_dir, "citadel_gc_hero_names"))
+    items = read_tokens(localisation_file(game_dir, "citadel_gc_mod_names"))
+    lines = read_tokens(localisation_file(game_dir, "citadel_generated_vo"))
 
     all_heroes = {
         key[len("hero_"):-len(":n")]: name
@@ -237,11 +239,11 @@ def write_game_terms(game_dir: Path, out_root: Path = DATA_DIR) -> Path:
         hero = next((h for h in speakers if key.startswith(h + "_")), None)
         text, _ = clean_text(raw)
         if hero and text:
-            for word in _WORD.findall(text.lower()):
+            for word in WORD.findall(text.lower()):
                 said[word].add(hero)
 
     voiced = {h for heroes in said.values() for h in heroes}
-    terms = {
+    terms: GameTerms = {
         "heroes": {h: all_heroes[h] for h in sorted(voiced)},
         "items": sorted({
             name for key, name in items.items()
@@ -249,12 +251,12 @@ def write_game_terms(game_dir: Path, out_root: Path = DATA_DIR) -> Path:
         }),
         "spoken": {word: len(heroes) for word, heroes in sorted(said.items())},
     }
-    path = out_root / "game_terms.json"
-    path.write_text(json.dumps(terms, ensure_ascii=False, indent=1), encoding="utf-8")
-    return path
+    write_json(GAME_TERMS_FILE, terms)
+    return GAME_TERMS_FILE
 
 
 def main() -> None:
+    """Run `dlv-extract`: one hero's dataset, and the game's shared vocabulary."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--hero", default="ratking", help="hero codename as used in game files")
     parser.add_argument("--game-dir", type=Path, help=".../Deadlock/game/citadel (auto-detected)")

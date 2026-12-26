@@ -1,0 +1,5 @@
+<!-- Added to the game's chat layout, in front of its <snippets>: the scripts that report chat to the voice server. -->
+<scripts>
+	<include src="s2r://panorama/scripts/dlv_boot.vts" />
+	<include src="s2r://panorama/scripts/dlv_chat.vts" />
+</scripts>

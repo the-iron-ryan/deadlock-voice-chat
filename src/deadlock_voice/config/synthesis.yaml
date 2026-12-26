@@ -1,0 +1,78 @@
+# Settings for turning one chat message into a hero's speech (voice.py): which
+# clips may serve as a reference, how takes are judged and chosen, and the
+# pauses between sentences. Every number here was settled by listening, so a
+# change is a change to how the voices sound.
+
+reference:
+  # GPT-SoVITS rejects reference clips outside 3-10 seconds; these stay clear of the edges.
+  min_seconds: 3.2
+  max_seconds: 9.5
+  # Silence between the clips of a reference joined from several short shouts.
+  joined_gap_seconds: 0.15
+  # Among clips that share a hero's own word with the sentence and are equally
+  # close in delivery, the one nearest this length is taken.
+  preferred_seconds: 6
+
+# The arousal (see prosody.arousal_scale) to aim for at each intensity level
+# when a hero has no clip configured for it.
+level_arousal:
+  calm: -0.3
+  forceful: 1.2     # a sentence with "!"
+  shouted: 2.0      # "!!" or a sentence typed in capitals
+
+# A sentence counts as typed in capitals when it has at least this many letters
+# and more than this share of them are capitals.
+capitals:
+  min_letters: 4
+  share: 0.6
+
+# A game word is a hero's own, and so steers the choice of reference, when at
+# most this many heroes of the cast ever say it: the hero and one other.
+signature_word_max_heroes: 2
+
+pauses:
+  # Silence put between sentences for a hero with no `sentence_pause` of their own.
+  sentence_seconds: 0.45
+  # Synthesised sentences come with a variable quarter second or so of quiet at
+  # each end. It is cut back to this much, so that the pause between sentences
+  # is the inserted silence and nothing else.
+  edge_seconds: 0.04
+
+# How quiet and speech are told apart in a take. Loudness is judged against the
+# take's own peak, one step at a time.
+silence:
+  # Steps in a second: 100 makes each step 10 ms.
+  steps_per_second: 100
+  # Leading and trailing sound this far under the peak is quiet to be trimmed.
+  trim_below_peak_db: 40
+  # A stretch this far under the peak, inside the speech, is a pause; the same
+  # level marks where the last word ends in a voice recorded with an echo.
+  pause_below_peak_db: 20
+  # The shortest stop that counts as a pause.
+  min_pause_seconds: 0.08
+
+takes:
+  # Further rounds for a sentence none of whose takes was of a plausible length.
+  implausible_retries: 2
+  # A take is cut off this long after it has become implausibly long.
+  cut_off_seconds: 0.5
+  # Takes made of a sentence with a bleep in it. The sounds left on either side
+  # of the bleep are short and sometimes hardly there, and the take in which
+  # they are clearest is the one used.
+  bleep: 4
+
+# The shortest and longest a take of a sentence can really be, against what the
+# hero's own recordings take per letter. Of 5,900 stored one-sentence test takes
+# across fifteen heroes the shortest whole one is at 0.42 of the usual length
+# (the two below 0.35 stop after a word or two), and of 1,080 stored takes the
+# upper limit marks two, both with over a second of noise in front of the words.
+plausible_length:
+  # Time allowed for each comma, on top of the letters.
+  comma_seconds: 0.3
+  shortest_factor: 0.35
+  longest_factor: 1.6
+  longest_extra_seconds: 0.5
+  # Only recordings with at least this many letters are used to measure a hero's pace.
+  pace_min_letters: 10
+  # The pace assumed for a hero with no such recording.
+  default_letter_seconds: 0.1

@@ -12,6 +12,7 @@ Output: the same objects plus
     f0_median, f0_p10, f0_p90   pitch of voiced frames, Hz
     tilt_db     energy above 2 kHz relative to below 1 kHz: rises with vocal effort
     duration    seconds
+    align_error why there are no words, where the alignment failed
 
 Used on the game's recordings (to label them) and on synthesised audio (to
 check the model does what the punctuation asks).
@@ -21,6 +22,7 @@ import json
 import re
 import sys
 from concurrent.futures import ProcessPoolExecutor
+from typing import Any, TypedDict
 
 import librosa
 import numpy as np
@@ -28,19 +30,41 @@ import torch
 import torchaudio
 from text.english import text_normalize
 
-SAMPLE_RATE = 16000
+# These numbers define the scale every hero's reference clips were chosen on:
+# changing one makes the measurements already stored for the heroes incomparable.
+SAMPLE_RATE: int = 16000
+HOP_LENGTH: int = 320  # 20 ms
+FFT_SIZE: int = 1024
+PITCH_RANGE_HZ: tuple[float, float] = (60, 500)
+HIGH_BAND_FROM_HZ: float = 2000
+LOW_BAND_TO_HZ: float = 1000
+
+ACOUSTIC_WORKERS: int = 12
+REPORT_EVERY: int = 200
 
 
-def acoustic(path: str) -> dict:
+class Acoustics(TypedDict):
+    """What `acoustic` measures in one clip; the pitches are None where no frame is voiced."""
+
+    f0_median: float | None
+    f0_p10: float | None
+    f0_p90: float | None
+    tilt_db: float
+    duration: float
+
+
+def acoustic(path: str) -> Acoustics:
+    """Measure the pitch, vocal effort and length of one clip."""
     wav, _ = librosa.load(path, sr=SAMPLE_RATE)
-    f0, voiced, _ = librosa.pyin(wav, fmin=60, fmax=500, sr=SAMPLE_RATE, hop_length=320)
+    f0, voiced, _ = librosa.pyin(wav, fmin=PITCH_RANGE_HZ[0], fmax=PITCH_RANGE_HZ[1], sr=SAMPLE_RATE,
+                                 hop_length=HOP_LENGTH)
     f0 = f0[voiced & ~np.isnan(f0)]
-    spectrum = np.abs(librosa.stft(wav, n_fft=1024, hop_length=320)) ** 2
-    freqs = librosa.fft_frequencies(sr=SAMPLE_RATE, n_fft=1024)
+    spectrum = np.abs(librosa.stft(wav, n_fft=FFT_SIZE, hop_length=HOP_LENGTH)) ** 2
+    freqs = librosa.fft_frequencies(sr=SAMPLE_RATE, n_fft=FFT_SIZE)
     # Loudness says little here (game audio is level-normalised); how much of
     # the energy sits in the upper band is what separates shouting from talking.
     loud = spectrum[:, spectrum.sum(0) > np.percentile(spectrum.sum(0), 50)]
-    high, low = loud[freqs > 2000].sum(), loud[freqs < 1000].sum()
+    high, low = loud[freqs > HIGH_BAND_FROM_HZ].sum(), loud[freqs < LOW_BAND_TO_HZ].sum()
     return {
         "f0_median": float(np.median(f0)) if len(f0) else None,
         "f0_p10": float(np.percentile(f0, 10)) if len(f0) else None,
@@ -50,9 +74,12 @@ def acoustic(path: str) -> dict:
     }
 
 
-def main() -> None:
-    items = [json.loads(line) for line in open(sys.argv[1], encoding="utf-8")]
+def align(items: list[dict[str, Any]]) -> None:
+    """Add `norm_text` and `words`, the time each word starts and ends, to every item.
 
+    An item whose clip cannot be aligned with its text keeps an empty `words`
+    and gets the reason as `align_error`.
+    """
     bundle = torchaudio.pipelines.MMS_FA
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model = bundle.get_model(with_star=False).to(device).eval()
@@ -78,10 +105,17 @@ def main() -> None:
                 ]
             except Exception as error:  # audio shorter than the text needs, etc.
                 item["align_error"] = str(error)[:120]
-        if n % 200 == 0:
+        if n % REPORT_EVERY == 0:
             print(f"aligned {n}/{len(items)}", flush=True)
 
-    with ProcessPoolExecutor(max_workers=12) as pool:
+
+def main() -> None:
+    """Measure every clip listed in the first file and write the results to the second."""
+    with open(sys.argv[1], encoding="utf-8") as lines:
+        items: list[dict[str, Any]] = [json.loads(line) for line in lines]
+    align(items)
+
+    with ProcessPoolExecutor(max_workers=ACOUSTIC_WORKERS) as pool:
         for item, features in zip(items, pool.map(acoustic, [i["wav"] for i in items], chunksize=8)):
             item.update(features)
 

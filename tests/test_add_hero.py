@@ -26,7 +26,7 @@ class Runs(unittest.TestCase):
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         self.logs = Path(folder.name)
-        for name, value in (("_LOGS", self.logs), ("STATUS", self.logs / "status.txt")):
+        for name, value in (("LOGS_DIR", self.logs), ("STATUS", self.logs / "status.txt")):
             patched = mock.patch.object(add_hero, name, value)
             patched.start()
             self.addCleanup(patched.stop)

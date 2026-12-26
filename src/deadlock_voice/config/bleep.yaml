@@ -1,0 +1,58 @@
+# Settings for the bleep over words the chat has starred out (bleep.py).
+
+# The swears a starred word may be guessed to be, each with the part that is
+# bleeped in brackets. The stars may hide a slur as well as a swear, and a word
+# is only ever guessed from this list, so it must never hold one: think twice
+# before adding to it. The cuts are put where the sound changes most, from a
+# voiced sound to an unvoiced one or back, because those are the places that
+# can be found exactly in the recording. Likelier words come first, and the
+# order decides which word a partly starred spelling such as "f**k" becomes.
+swears: |
+  f[u]ck sh[i]t f[uck]ing b[i]tch [a]ss a[ss]hole d[i]ck bullsh[i]t c[un]t p[u]ssy
+  c[o]ck f[u]cked f[u]cker f[u]ckers f[u]cks f[u]ckin sh[i]tty sh[i]ts sh[i]tter
+  b[i]tches b[i]tching a[ss]holes d[i]cks d[i]ckhead d[i]ckheads dumb[a]ss c[un]ts
+  motherf[u]cker motherf[u]ckers motherf[uck]ing cr[a]p d[a]mn p[i]ss p[i]ssed
+  c[o]cks c[o]cked c[o]cksucker c[o]cksuckers c[u]m c[u]ms c[umm]ing
+  f[u]ckhead f[u]ckface f[u]ckwit f[u]ckboy f[u]ckup f[u]ckery clusterf[u]ck
+
+# What the hero says under a bleep that covers a whole word, when nothing says
+# which word the stars hide.
+unknown_word: beep
+
+# What Steam stars out where its own list cannot be found on this computer: the
+# words that list holds by default, written as regular expressions that are
+# each matched against a whole word. It leaves "shit" and "ass" standing.
+starred_by_default:
+  - '\w*fu?c?k\w*'
+  - 'cock(s|ed)?'
+  - 'cocksuck\w*'
+  - 'cunt\w*'
+  - 'cum(s|ming)?'
+
+# The tone itself. All of this was tuned by ear.
+tone:
+  hz: 1000.0
+  # A vowel in quick speech is over in a tenth of a second, which is too short
+  # to be heard as a bleep: the tone lasts at least this long and the rest of
+  # the sentence waits for it.
+  least_seconds: 0.28
+  # How loud the tone is against the speech around it. A steady tone sounds
+  # louder than speech of the same strength, hence less than one.
+  level: 0.7
+  # The tone, and the speech on either side of it, fade over this long so that
+  # nothing clicks.
+  fade_seconds: 0.004
+
+# The sounds left standing beside the tone, which are what tells one swear
+# from another.
+beside:
+  # A final "t" is often hardly spoken, so a piece this long on either side of
+  # the tone is made louder ...
+  seconds: 0.09
+  # ... where it is fainter than this against the speech ...
+  clear_db: -10.0
+  # ... by up to this many times.
+  most_gain: 4.0
+  # The cut is made this far on the speech's side of where the sound changes,
+  # so that nothing of the covered part is left over.
+  margin_seconds: 0.008

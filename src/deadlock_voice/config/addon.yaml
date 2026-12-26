@@ -1,0 +1,53 @@
+# Settings for the add-on inside the game (addon.py) and for the watcher that starts the
+# voices with the game (autostart.py). The port the two talk over is chat_port in voice.yaml.
+
+game:
+  # The file names the game's own program runs under, on Windows and under Proton alike;
+  # while one of them is running, the game counts as open.
+  programs: deadlock.exe deadlock project8.exe
+
+gameinfo:
+  # The folder the game is made to look in for add-ons, as gameinfo.gi names it. The "Game"
+  # line below has to name the same folder.
+  addons_path: citadel/addons
+  # The lines a modded gameinfo.gi has in its search paths that the game's own does not,
+  # grouped by the folder of the game's own "Game" line that each group goes in front of.
+  # The engine takes the first "Game" path as the place for settings and writes unless "Mod"
+  # and "Write" say otherwise, so the addons folder cannot simply be put first: the game then
+  # looks for its key bindings there and will not start. The tabs line the values up with
+  # the file's own.
+  added_lines:
+    citadel:
+      - "Mod\t\t\t\t\tcitadel"
+      - "Write\t\t\t\tcitadel"
+      - "Game\t\t\t\tcitadel/addons"
+    core:
+      - "Mod\t\t\t\t\tcore"
+      - "Write\t\t\t\tcore"
+
+slider:
+  # The id of the volume slider added to the game's settings. dlv_settings.vts finds the
+  # slider by this id, so the two have to change together.
+  id: DlvChatVolume
+  # What marks the game's own slider that ours is put after: voice chat, the last one under
+  # Audio > Volume.
+  after: 'id="SoundVoiceVolume"'
+
+watcher:
+  # How often the watcher looks at the list of running programs.
+  poll_seconds: 3.0
+  # How long the game must have been gone before the voices are stopped. It is not the first
+  # look that misses the game: its process is replaced while it starts.
+  game_gone_seconds: 20.0
+  # How long to wait before starting the voice server again after it stopped by itself.
+  retry_seconds: 60.0
+  # How long the voice server is given to close the speech engine and free the video card
+  # when it is asked to stop.
+  stop_grace_seconds: 25.0
+
+windows:
+  # The registry key, under the current user, that lists the programs Windows starts at login.
+  run_key: 'Software\Microsoft\Windows\CurrentVersion\Run'
+  # The name of the watcher's entry in that list, which Task Manager shows. Changing it leaves
+  # the entry of an earlier install behind.
+  run_name: DeadlockVoiceChat

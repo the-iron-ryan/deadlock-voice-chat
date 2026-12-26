@@ -1,0 +1,104 @@
+# Settings for `dlv-eval`, the maintainer's tool that measures a trained voice
+# and auditions reference clips for it.
+
+# The port of the evaluation's own engine server, apart from the chat's, so that
+# a running chat window is left alone.
+port: 9881
+
+# Generation is random and one take says little, so every test line is
+# synthesised once with each of these seeds.
+seeds: [11, 22, 33, 44]
+
+# Which real recordings the synthesised speaker is compared with.
+speaker:
+  # scripts/gsv_similarity.py and scripts/gsv_eval.py leave out real clips
+  # shorter than this, so only clips at least this long count as usable.
+  embedding_seconds: 1.5
+  # With fewer usable held-out clips than this (a hero recorded mostly in
+  # pings), the longest of the hero's other clips are added ...
+  fewest_real_clips: 5
+  # ... until there are this many in all.
+  most_real_clips: 40
+
+# A gap shorter than this at a full stop or at a comma counts as a missed
+# pause. The report and metrics.json name these two figures in their keys
+# ("stops_under_0.2s"), so change those in evaluate.py along with them.
+missed_pause:
+  stop_seconds: 0.2
+  comma_seconds: 0.1
+
+# The limits of the `sentence_pause` the tool will suggest for a hero.
+sentence_pause:
+  least_seconds: 0.05
+  most_seconds: 0.7
+  # Synthesised sentences keep about this much of a full stop's gap for
+  # themselves (word edges as the aligner sees them), so the audition's first
+  # guess at a hero's sentence_pause is the real gap less this.
+  kept_by_sentences_seconds: 0.3
+
+audition:
+  seeds: [11, 22]
+
+  # What each candidate reference is asked to say at each intensity level.
+  lines:
+    default:
+      - "I got the urn, you got the lane, we both get paid."
+      - "They're pushing the base."
+      - "Somebody help me."
+      - "I'm going back to base, cover me."
+      - "That was a terrible fight."
+    forceful:
+      - "Get out of my lane!"
+      - "They're pushing the base!"
+      - "Nice shot!"
+      - "Somebody help me!"
+      - "Push mid now, they're all dead!"
+    shouted:
+      - "Get out of my lane!!"
+      - "THEY ARE ALL DEAD"
+      - "Nice shot!!"
+      - "I HATE YOU!!"
+      - "Somebody help me!!"
+
+  # Output lands below its reference, so candidates are sought this far above
+  # the hero's own arousal for "." and for "!". (For a shout the most forceful
+  # clips are taken, whatever they measure.)
+  reference_above:
+    default: 0.15
+    forceful: 0.45
+  # What the output for "!" should measure, above the hero's own "!".
+  wanted_above_forceful: 0.2
+
+  # A clip needs this many aligned words to be tried as a reference by itself.
+  fewest_words: 5
+  # Hero-select lines are tried as the default when their arousal is within
+  # this of the default target.
+  select_within: 0.5
+  # A clip asked for with --also is tried as the default if its arousal is at
+  # most this, and at the two raised levels otherwise.
+  calm_at_most: 0.3
+
+  # Shouts joined from short clips. Clips of these lengths are too short to be
+  # a reference alone, yet not the very shortest: three one-second barks joined
+  # make a poor reference (the output ignores them), where two lines of two
+  # seconds work. They are grouped until a group lasts group_seconds.
+  joined:
+    shortest_seconds: 1.8
+    longest_seconds: 3.2
+    group_seconds: 3.4
+    fewest_words: 3
+
+  # The weights of a candidate's score, where lower is better: added to its
+  # distance from the wanted arousal and to how far its pace is from the
+  # hero's own.
+  score:
+    glitched: 2.0        # times the share of its takes that glitched
+    missed_commas: 0.5   # times the share of its commas spoken through
+    # Sounding less like the hero costs, and falling well below what synthesis
+    # usually manages (about 0.06 under the real clips' own score) costs
+    # dearly: a shout in somebody else's voice is no use.
+    similarity: 2.0
+    far_similarity: 10.0
+    far_similarity_margin: 0.12
+    # The score of a candidate none of whose takes could be measured.
+    unmeasured: 99.0

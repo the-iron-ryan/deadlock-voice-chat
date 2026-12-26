@@ -33,47 +33,70 @@ import tempfile
 import zlib
 from collections import defaultdict
 from pathlib import Path
+from typing import Literal, TypedDict
 from xml.etree import ElementTree
 
+from . import config
+from .files import read_json, write_json
 from .paths import DATA_DIR, PROJECT_ROOT, find_game_dir
 from .s2v import ensure_s2v
 from .system import running_programs
 
-_SOURCE = PROJECT_ROOT / "addon"
-ADDON_DIR = DATA_DIR / "addon"
-VPK = ADDON_DIR / "dlv_chat.vpk"
-_RECORD = ADDON_DIR / "installed.json"
-_LAYOUT = "panorama/layout/chat"
-_SETTINGS_LAYOUT = "panorama/layout/popups/popup_settings"
-_SEARCH_PATH = "citadel/addons"
-PORT = 8765
+SETTINGS = config.load("addon")
 
-_HOOK = ('<scripts><include src="s2r://panorama/scripts/dlv_boot.vts" />'
-         '<include src="s2r://panorama/scripts/dlv_chat.vts" /></scripts>')
-_SETTINGS_HOOK = ('<scripts><include src="s2r://panorama/scripts/dlv_boot.vts" />'
-                  '<include src="s2r://panorama/scripts/dlv_settings.vts" /></scripts>')
-# The slider goes under Audio > Volume, after the game's own last one there
-# (voice chat), and is the game's own kind of slider so that it looks like the
-# rest. It is tied to no console variable: dlv_settings.vts moves it and
-# reports it. The tooltip is the argument of an event, so it has no commas.
-SLIDER_ID = "DlvChatVolume"
-_SLIDER_AFTER = 'id="SoundVoiceVolume"'
-_SLIDER = (
-    '<PopupSettingsSettingsRow onmouseover="UIShowTextTooltipStyled( How loud typed chat is spoken in hero '
-    'voices. Added by the Deadlock Voice Chat mod, SettingsMenuTooltip )" '
-    'onmouseout="UIHideTextTooltip()">'
-    f'<CitadelSettingsSlider class="suboption volumeSlider" id="{SLIDER_ID}" text="Chat Voices (Mod)" '
-    'min="0.0" max="1.0" snap="0.01" percentage="true" textentry="true" />'
-    '</PopupSettingsSettingsRow>'
-)
+SOURCE_DIR: Path = PROJECT_ROOT / "addon"
+ADDON_DIR: Path = DATA_DIR / "addon"
+VPK: Path = ADDON_DIR / "dlv_chat.vpk"
+RECORD_FILE: Path = ADDON_DIR / "installed.json"
+CHAT_LAYOUT = "panorama/layout/chat"
+SETTINGS_LAYOUT = "panorama/layout/popups/popup_settings"
+PORT: int = config.load("voice")["chat_port"]
+
+GAME_PROGRAMS: frozenset[str] = frozenset(config.words(SETTINGS["game"]["programs"]))
+ADDONS_PATH: str = SETTINGS["gameinfo"]["addons_path"]
+ADDED_LINES: dict[str, tuple[str, ...]] = {
+    folder: tuple(lines) for folder, lines in SETTINGS["gameinfo"]["added_lines"].items()}
+SLIDER_ID: str = SETTINGS["slider"]["id"]
+SLIDER_AFTER: str = SETTINGS["slider"]["after"]
 
 
-# The game's own program, under Proton as well as on Windows.
-_GAME_PROGRAMS = {"deadlock.exe", "deadlock", "project8.exe"}
+class InstallRecord(TypedDict, total=False):
+    """What installed.json remembers of the add-on's place in the game."""
+
+    vpk: str
+    added_search_path: bool
+    game_build: str
 
 
-def resource(text: str, kind: str) -> bytes:
-    """`text` as a compiled Panorama resource: `kind` is "xml" (a layout) or "vts" (a script)."""
+class BuildRecord(TypedDict):
+    """What build.json says of the add-on that was last built."""
+
+    game_build: str
+    layout_sha256: str
+    port: int
+    debug: bool
+    volume_slider: bool
+    files: list[str]
+
+
+def layout_markup(name: str) -> str:
+    """Read a piece of layout from addon/panorama/layout/ as the single line that goes into the game's layout.
+
+    The file's comments are dropped and its lines are joined without their
+    indentation, so that the file can be laid out to be read.
+    """
+    text = (SOURCE_DIR / "panorama" / "layout" / name).read_text(encoding="utf-8")
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
+    return "".join(line.strip() for line in text.splitlines())
+
+
+CHAT_SCRIPTS: str = layout_markup("chat_scripts.xml")
+SETTINGS_SCRIPTS: str = layout_markup("settings_scripts.xml")
+VOLUME_SLIDER: str = layout_markup("volume_slider.xml").format(slider_id=SLIDER_ID)
+
+
+def resource(text: str, kind: Literal["xml", "vts"]) -> bytes:
+    """Compile `text` as a Panorama resource: a layout ("xml") or a script ("vts")."""
     raw = text.encode("utf-8")
     # Layouts carry a checksum of their text; scripts are the text alone.
     payload = raw if kind == "vts" else struct.pack("<IH", zlib.crc32(raw), 0) + raw
@@ -84,8 +107,8 @@ def resource(text: str, kind: str) -> bytes:
 
 
 def pack(files: dict[str, bytes], output: Path) -> None:
-    """Write `files` ({path inside the archive: contents}) as a single-file VPK, version 1."""
-    by_type: dict[str, dict[str, list]] = defaultdict(lambda: defaultdict(list))
+    """Write `files`, contents keyed by their path inside the archive, as a single-file VPK of version 1."""
+    by_type: dict[str, dict[str, list[tuple[str, int, int, int]]]] = defaultdict(lambda: defaultdict(list))
     data = bytearray()
     for name, content in sorted(files.items()):
         path = Path(name)
@@ -107,8 +130,8 @@ def pack(files: dict[str, bytes], output: Path) -> None:
     output.write_bytes(struct.pack("<III", 0x55AA1234, 1, len(tree)) + bytes(tree) + bytes(data))
 
 
-def game_layout(game_dir: Path, layout: str = _LAYOUT) -> str:
-    """A layout (the chat panel's, unless another is named) as your copy of the game has it, decompiled to XML."""
+def game_layout(game_dir: Path, layout: str = CHAT_LAYOUT) -> str:
+    """Decompile a layout, the chat panel's unless another is named, from your copy of the game to XML."""
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run(
             [str(ensure_s2v()), "-i", str(game_dir / "pak01_dir.vpk"), "-o", tmp, "-d",
@@ -120,53 +143,75 @@ def game_layout(game_dir: Path, layout: str = _LAYOUT) -> str:
     return text[text.index("<root"):].replace("\r\n", "\n")
 
 
+def with_scripts(layout: str, scripts: str) -> str:
+    """Put a `<scripts>` block in front of the layout's snippets, and check that the result is still well formed."""
+    hooked = layout.replace("<snippets>", scripts + "\n\t<snippets>")
+    ElementTree.fromstring(hooked)
+    return hooked
+
+
 def hook_layout(layout: str) -> str:
-    """`layout` with the add-on's scripts included, and nothing else changed."""
+    """Include the add-on's scripts in the chat `layout`, and change nothing else.
+
+    Raises
+    ------
+    SystemExit
+        If the layout is not the one this add-on was written for.
+    """
     if layout.count("<snippets>") != 1 or 'id="ChatMessages"' not in layout:
         raise SystemExit(
             "The game's chat layout is not what this add-on was written for (a game update?).\n"
             "Nothing was built. The layout has to be looked at before the add-on is used again."
         )
-    hooked = layout.replace("<snippets>", _HOOK + "\n\t<snippets>")
-    ElementTree.fromstring(hooked)  # still well formed
-    return hooked
+    return with_scripts(layout, CHAT_SCRIPTS)
 
 
 def hook_settings(layout: str) -> str:
-    """The settings menu's `layout` with the chat-voices slider under Audio > Volume.
+    """Add the chat-voices slider under Audio > Volume in the settings menu's `layout`.
 
-    Raises ValueError if the menu is not built the way this expects: the
-    add-on is then made without the slider, and chat is spoken all the same.
+    Raises
+    ------
+    ValueError
+        If the menu is not built the way this expects: the add-on is then made
+        without the slider, and chat is spoken all the same.
     """
     row_end = "</PopupSettingsSettingsRow>"
-    if (layout.count(_SLIDER_AFTER) != 1 or layout.count("<snippets>") != 1 or "<scripts" in layout
+    if (layout.count(SLIDER_AFTER) != 1 or layout.count("<snippets>") != 1 or "<scripts" in layout
             or SLIDER_ID in layout):
         raise ValueError("the settings menu is not laid out as this add-on expects (a game update?)")
-    after = layout.find(row_end, layout.index(_SLIDER_AFTER))
+    anchor = layout.index(SLIDER_AFTER)
+    after = layout.find(row_end, anchor)
     if after < 0:
         raise ValueError("the settings menu's volume sliders are not in rows any more")
     after += len(row_end)
-    line_start = layout.rfind("\n", 0, layout.index(_SLIDER_AFTER))
-    indent = re.match(r"[ \t]*", layout[line_start + 1:]).group()[:-1]  # the slider's line, one level out
-    hooked = layout[:after] + "\n" + indent + _SLIDER + layout[after:]
-    hooked = hooked.replace("<snippets>", _SETTINGS_HOOK + "\n\t<snippets>")
-    ElementTree.fromstring(hooked)  # still well formed
-    return hooked
+    line = layout[layout.rfind("\n", 0, anchor) + 1:]
+    indent = line[:len(line) - len(line.lstrip(" \t"))][:-1]  # the anchor's line, one level out: its row's
+    return with_scripts(layout[:after] + "\n" + indent + VOLUME_SLIDER + layout[after:], SETTINGS_SCRIPTS)
+
+
+def volume_file() -> Path:
+    """Where the loudness is kept, for the server, the watcher and the installer alike."""
+    return ADDON_DIR / "volume"
+
+
+def as_volume(value: int | str) -> int:
+    """Hold a loudness to the slider's range, 0 to 100."""
+    return max(0, min(100, int(value)))
 
 
 def volume() -> int:
     """How loud the game's chat is spoken, 0 to 100: what the settings slider or `--volume` last said."""
     try:
-        return max(0, min(100, int((ADDON_DIR / "volume").read_text(encoding="utf-8").strip())))
+        return as_volume(volume_file().read_text(encoding="utf-8").strip())
     except (OSError, ValueError):
         return 100
 
 
 def set_volume(value: int) -> int:
-    """Remember `value` (held to 0-100) as the loudness, and return it."""
-    value = max(0, min(100, int(value)))
+    """Remember `value`, held to 0-100, as the loudness, and return it."""
+    value = as_volume(value)
     ADDON_DIR.mkdir(parents=True, exist_ok=True)
-    (ADDON_DIR / "volume").write_text(f"{value}\n", encoding="utf-8")
+    volume_file().write_text(f"{value}\n", encoding="utf-8")
     return value
 
 
@@ -180,120 +225,160 @@ def token() -> str:
 
 
 def game_build(game_dir: Path) -> str:
+    """The game's build number from its steam.inf, or "unknown"."""
     match = re.search(r"ClientVersion=(\d+)", (game_dir / "steam.inf").read_text(errors="replace"))
     return match.group(1) if match else "unknown"
 
 
 def build(game_dir: Path, port: int = PORT, debug: bool = True) -> Path:
-    """Build data/addon/dlv_chat.vpk from the game's chat and settings layouts and addon/."""
+    """Build data/addon/dlv_chat.vpk from the game's chat and settings layouts and addon/.
+
+    Parameters
+    ----------
+    port : int
+        The port the voice server listens on, which the add-on's scripts call.
+    debug : bool
+        Whether the first few messages carry a description of each row's panels.
+    """
     layout = game_layout(game_dir)
-    # The loudness as it stands now: what the slider shows until the server has answered.
+    # The loudness as it stands now is what the slider shows until the server has answered.
     boot = "var DlvBoot = " + json.dumps({"port": port, "token": token(), "debug": debug,
                                           "volume": volume()}) + ";"
     files = {
-        _LAYOUT + ".vxml_c": resource(hook_layout(layout), "xml"),
+        CHAT_LAYOUT + ".vxml_c": resource(hook_layout(layout), "xml"),
         "panorama/scripts/dlv_boot.vts_c": resource(boot, "vts"),
     }
     scripts = {script.stem: script.read_text(encoding="utf-8")
-               for script in sorted((_SOURCE / "panorama" / "scripts").glob("*.vts"))}
+               for script in sorted((SOURCE_DIR / "panorama" / "scripts").glob("*.vts"))}
     try:
-        files[_SETTINGS_LAYOUT + ".vxml_c"] = resource(hook_settings(game_layout(game_dir, _SETTINGS_LAYOUT)), "xml")
-        slider = ""
+        files[SETTINGS_LAYOUT + ".vxml_c"] = resource(hook_settings(game_layout(game_dir, SETTINGS_LAYOUT)), "xml")
+        no_slider = ""
     except (ValueError, OSError, subprocess.CalledProcessError) as problem:
-        slider = str(problem)
+        no_slider = str(problem)
         del scripts["dlv_settings"]
     for name, text in scripts.items():
         files[f"panorama/scripts/{name}.vts_c"] = resource(text, "vts")
     pack(files, VPK)
-    (ADDON_DIR / "build.json").write_text(json.dumps({
+    record: BuildRecord = {
         "game_build": game_build(game_dir),
         "layout_sha256": hashlib.sha256(layout.encode()).hexdigest(),
-        "port": port, "debug": debug, "volume_slider": not slider, "files": sorted(files),
-    }, indent=1) + "\n", encoding="utf-8")
-    if slider:
-        print(f"Built without the volume slider in the game's settings: {slider}.\n"
+        "port": port, "debug": debug, "volume_slider": not no_slider, "files": sorted(files),
+    }
+    write_json(ADDON_DIR / "build.json", record)
+    if no_slider:
+        print(f"Built without the volume slider in the game's settings: {no_slider}.\n"
               f"Chat is spoken as before; set the loudness with `dlv-install --volume N`.")
     return VPK
 
 
-# What a modded gameinfo.gi has in its search paths that the game's own does
-# not, and the line of the game's that each group goes in front of. The engine
-# takes the first "Game" path as the place for settings and writes unless
-# "Mod" and "Write" say otherwise, so the addons folder cannot simply be put
-# first: the game then looks for its key bindings there and will not start.
-_ADDED = {
-    "citadel": ("Mod\t\t\t\t\tcitadel", "Write\t\t\t\tcitadel", f"Game\t\t\t\t{_SEARCH_PATH}"),
-    "core": ("Mod\t\t\t\t\tcore", "Write\t\t\t\tcore"),
-}
+def uncommented(line: str) -> str:
+    """A line of gameinfo.gi without its `//` comment."""
+    return line.split("//", 1)[0]
 
 
-def _entry(line: str) -> tuple[str, str] | None:
-    """("game", "citadel") for the search-path line `Game citadel`; None for anything else."""
-    parts = line.split("//", 1)[0].replace('"', "").split()
+def search_path_entry(line: str) -> tuple[str, str] | None:
+    """Read a search-path line: ("game", "citadel") for `Game citadel`, and None for anything else."""
+    parts = uncommented(line).replace('"', "").split()
     return (parts[0].lower(), parts[1].lower()) if len(parts) == 2 else None
 
 
-def _search_paths(lines: list[str]) -> range:
-    """The lines of gameinfo.gi inside its SearchPaths block."""
+def search_path_lines(lines: list[str]) -> range:
+    """The lines of gameinfo.gi inside its SearchPaths block.
+
+    Raises
+    ------
+    SystemExit
+        If the file has no such block.
+    """
     for start, line in enumerate(lines):
-        if line.split("//", 1)[0].strip() == "SearchPaths":
-            end = next(n for n in range(start, len(lines)) if lines[n].split("//", 1)[0].strip() == "}")
+        if uncommented(line).strip() == "SearchPaths":
+            end = next(n for n in range(start, len(lines)) if uncommented(lines[n]).strip() == "}")
             return range(start + 1, end)
     raise SystemExit("gameinfo.gi has no SearchPaths block: this is not the file it used to be.")
 
 
 def with_addons_path(gameinfo: str) -> str | None:
-    """gameinfo.gi with the addons folder in its search paths; None if it is there already."""
+    """Add the addons folder to the search paths of gameinfo.gi.
+
+    Returns
+    -------
+    str or None
+        The new text of the file, or None if the folder is there already.
+
+    Raises
+    ------
+    SystemExit
+        If the file does not list the search paths the added lines go in front of.
+    """
     lines = gameinfo.splitlines(keepends=True)
-    block = _search_paths(lines)
-    if any(_entry(lines[n]) == ("game", _SEARCH_PATH) for n in block):
+    block = search_path_lines(lines)
+    if any(search_path_entry(lines[n]) == ("game", ADDONS_PATH) for n in block):
         return None
-    out, done = [], set()
+    out: list[str] = []
+    done: set[str] = set()
     for n, line in enumerate(lines):
-        entry = _entry(line) if n in block else None
-        if entry and entry[0] == "game" and entry[1] in _ADDED and entry[1] not in done:
+        entry = search_path_entry(line) if n in block else None
+        if entry and entry[0] == "game" and entry[1] in ADDED_LINES and entry[1] not in done:
             done.add(entry[1])
             indent = line[: len(line) - len(line.lstrip())]
             ending = "\r\n" if line.endswith("\r\n") else "\n"
-            out += [indent + added + ending for added in _ADDED[entry[1]]]
+            out += [indent + added + ending for added in ADDED_LINES[entry[1]]]
         out.append(line)
-    if done != set(_ADDED):
+    if done != set(ADDED_LINES):
         raise SystemExit("gameinfo.gi does not list the search paths it used to (Game citadel, Game core).\n"
                          "Nothing was changed.")
     return "".join(out)
 
 
 def without_addons_path(gameinfo: str) -> str:
-    """gameinfo.gi without the lines with_addons_path adds."""
+    """Take the lines that `with_addons_path` adds out of gameinfo.gi again."""
     lines = gameinfo.splitlines(keepends=True)
-    block = _search_paths(lines)
-    added = {_entry(line) for group in _ADDED.values() for line in group}
-    return "".join(line for n, line in enumerate(lines) if not (n in block and _entry(line) in added))
+    block = search_path_lines(lines)
+    added = {search_path_entry(line) for group in ADDED_LINES.values() for line in group}
+    return "".join(line for n, line in enumerate(lines) if not (n in block and search_path_entry(line) in added))
+
+
+def read_gameinfo(game_dir: Path) -> str:
+    """The game's gameinfo.gi, with its line endings as they are in the file."""
+    return (game_dir / "gameinfo.gi").read_bytes().decode("utf-8")
+
+
+def write_gameinfo(game_dir: Path, text: str) -> None:
+    """Write gameinfo.gi back, with the line endings `text` has."""
+    (game_dir / "gameinfo.gi").write_bytes(text.encode("utf-8"))
 
 
 def game_is_running() -> bool:
     """True if a program running on this machine is the game."""
-    return not _GAME_PROGRAMS.isdisjoint(running_programs())
+    return not GAME_PROGRAMS.isdisjoint(running_programs())
 
 
-def _record() -> dict:
-    return json.loads(_RECORD.read_text(encoding="utf-8")) if _RECORD.is_file() else {}
+def read_record() -> InstallRecord:
+    """What was written down at the last install, or nothing if the add-on is not installed."""
+    return read_json(RECORD_FILE, {})
 
 
 def is_installed() -> bool:
     """True if the add-on was put into the game before, and so agreed to."""
-    return _RECORD.is_file()
+    return RECORD_FILE.is_file()
 
 
 def install(game_dir: Path) -> None:
-    """Copy the VPK into the game's addons folder and make the game look there."""
+    """Copy the VPK into the game's addons folder and make the game look there.
+
+    Raises
+    ------
+    SystemExit
+        If the game is running, nothing was built, or gameinfo.gi cannot be
+        patched; nothing has been changed in the last case.
+    """
     if game_is_running():
         raise SystemExit("Deadlock is running. Close it first: it reads these files only at start.")
     if not VPK.is_file():
         raise SystemExit("Nothing to install: run `dlv-addon build` first.")
     addons = game_dir / "addons"
     addons.mkdir(exist_ok=True)
-    record = _record()
+    record = read_record()
     # The game loads addons named pak01_dir.vpk to pak99_dir.vpk. Keep our slot
     # if we have one; otherwise take the first that is free.
     target = Path(record["vpk"]) if record.get("vpk") else None
@@ -301,19 +386,18 @@ def install(game_dir: Path) -> None:
         taken = {p.name for p in addons.glob("pak*_dir.vpk")}
         target = next(addons / f"pak{n:02d}_dir.vpk" for n in range(1, 100) if f"pak{n:02d}_dir.vpk" not in taken)
     others = sorted(p.name for p in addons.glob("*.vpk") if p != target)
-    gameinfo = game_dir / "gameinfo.gi"
-    original = gameinfo.read_bytes()
-    patched = with_addons_path(original.decode("utf-8"))  # stops here, with nothing changed, if it cannot be read
+    original = read_gameinfo(game_dir)
+    patched = with_addons_path(original)  # stops here, with nothing changed, if it cannot be read
     shutil.copy2(VPK, target)
     added = record.get("added_search_path", False)
     if patched is not None:
         backup = ADDON_DIR / f"gameinfo.gi.before-{game_build(game_dir)}"
         if not backup.is_file():
-            backup.write_bytes(original)
-        gameinfo.write_bytes(patched.encode("utf-8"))
+            backup.write_bytes(original.encode("utf-8"))
+        write_gameinfo(game_dir, patched)
         added = True
-    _RECORD.write_text(json.dumps({"vpk": str(target), "added_search_path": added,
-                                   "game_build": game_build(game_dir)}, indent=1) + "\n", encoding="utf-8")
+    record = {"vpk": str(target), "added_search_path": added, "game_build": game_build(game_dir)}
+    write_json(RECORD_FILE, record)
     print(f"Installed {target}")
     print("gameinfo.gi: " + ("addons folder added to the search paths (original kept in data/addon/)"
                              if patched is not None else "already looks in the addons folder"))
@@ -323,10 +407,16 @@ def install(game_dir: Path) -> None:
 
 
 def remove(game_dir: Path) -> None:
-    """Take the VPK out, and the search path too if this put it there and nothing else needs it."""
+    """Take the VPK out, and the search path too if this put it there and nothing else needs it.
+
+    Raises
+    ------
+    SystemExit
+        If the game is running.
+    """
     if game_is_running():
         raise SystemExit("Deadlock is running. Close it first.")
-    record = _record()
+    record = read_record()
     if not record.get("vpk"):
         print("Not installed.")
         return
@@ -334,36 +424,34 @@ def remove(game_dir: Path) -> None:
     print(f"Removed {record['vpk']}")
     addons = game_dir / "addons"
     if record.get("added_search_path") and not any(addons.glob("*.vpk")):
-        gameinfo = game_dir / "gameinfo.gi"
-        text = gameinfo.read_bytes().decode("utf-8")
-        gameinfo.write_bytes(without_addons_path(text).encode("utf-8"))
+        write_gameinfo(game_dir, without_addons_path(read_gameinfo(game_dir)))
         print("gameinfo.gi: addons folder taken out of the search paths")
         if addons.is_dir() and not any(addons.iterdir()):
             addons.rmdir()
-    _RECORD.unlink(missing_ok=True)
+    RECORD_FILE.unlink(missing_ok=True)
 
 
 def status(game_dir: Path) -> None:
-    built = ADDON_DIR / "build.json"
+    """Print what is built, what is installed and whether the game still looks in the addons folder."""
     current = game_build(game_dir)
     print(f"Game: build {current} at {game_dir}")
-    if built.is_file():
-        info = json.loads(built.read_text(encoding="utf-8"))
+    info: BuildRecord | None = read_json(ADDON_DIR / "build.json")
+    if info:
         stale = "" if info["game_build"] == current else "  <- the game has updated since: build again"
         print(f"Built: {VPK} for game build {info['game_build']}, port {info['port']}"
               f"{', debug' if info['debug'] else ''}"
               f"{', with the volume slider' if info.get('volume_slider') else ', no volume slider'}{stale}")
     else:
         print("Built: no")
-    record = _record()
+    record = read_record()
     installed = record.get("vpk") and Path(record["vpk"]).is_file()
     print(f"Installed: {record['vpk'] if installed else 'no'}")
-    looks = with_addons_path((game_dir / "gameinfo.gi").read_bytes().decode("utf-8")) is None
+    looks = with_addons_path(read_gameinfo(game_dir)) is None
     print(f"gameinfo.gi looks in the addons folder: {'yes' if looks else 'no'}"
           + ("  <- a game update reset it: install again" if installed and not looks else ""))
 
 
-WARNING = """\
+WARNING: str = """\
 This puts an unofficial interface add-on into your copy of Deadlock:
 
   - one VPK in game/citadel/addons, replacing the chat panel's layout with the
@@ -379,6 +467,7 @@ them, though, and nobody can promise it never will object.
 
 
 def main() -> None:
+    """Run `dlv-addon`: build, install, remove or report on the add-on."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("action", choices=["build", "install", "remove", "status"])
     parser.add_argument("--game-dir", type=Path, help=".../Deadlock/game/citadel (auto-detected)")

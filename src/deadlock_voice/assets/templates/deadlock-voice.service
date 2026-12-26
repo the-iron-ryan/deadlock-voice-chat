@@ -1,0 +1,14 @@
+[Unit]
+Description=Deadlock hero voices: the voice server, kept running while Deadlock is
+Documentation={documentation}
+
+[Service]
+WorkingDirectory={working_directory}
+ExecStart={command}
+Environment=PYTHONUNBUFFERED=1
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=40
+
+[Install]
+WantedBy=default.target

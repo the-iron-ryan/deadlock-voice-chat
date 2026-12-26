@@ -5,6 +5,7 @@ shorthand, slang, numbers and names.
 """
 import unittest
 
+from deadlock_voice import text
 from deadlock_voice.text import ChatNormalizer, add_commas, has_words, number_words, ordinal_words, spell_numbers
 
 GAME_WORDS = {"ult", "vindicta", "holliday", "parry", "haha", "ok", "lash", "haze", "shiv", "urn", "rejuv"}
@@ -167,6 +168,21 @@ class Commas(unittest.TestCase):
             ("got me x)", "got me"),
         ):
             self.assertEqual(spoken(typed), said, typed)
+
+    def test_the_word_lists_are_read_as_words(self):
+        # A bare no, yes or on in a YAML file is read as a boolean; these must stay words.
+        self.assertLessEqual({"no", "yes"}, text.SECOND_OPENER)
+        self.assertIn("on", text.CARRIES_ON)
+        self.assertEqual(text.SHORTHAND["no1"], "no one")
+        for name in ("SLANG", "ALWAYS_SHORTHAND", "CARRIES_ON", "NOT_BEFORE_PHRASE", "OPENERS", "SECOND_OPENER",
+                     "ADDRESSED", "SUBJECT_NEXT", "TAGS", "NOUN_PHRASE", "CLAUSE_STARTS", "NOT_BEFORE_THEN",
+                     "PLACES", "AFTER_NAME", "BEFORE_NAME"):
+            self.assertTrue(all(isinstance(word, str) for word in getattr(text, name)), name)
+        for table in (text.SHORTHAND, text.GLUED_UNITS):
+            self.assertTrue(all(isinstance(k, str) and isinstance(v, str) for k, v in table.items()))
+        # Every phrase the rules pause in front of is one they know as a phrase.
+        self.assertLessEqual(text.SET_OFF_PHRASES, {*text.CLOSED_PHRASES, text.WHAT_THE_HELL})
+        self.assertIn(tuple(text.SPOKEN_LAUGH.split()), text.CLOSED_PHRASES)
 
     def test_a_number_held_down_is_still_spoken(self):
         self.assertIn("place", spoken("10000000000000th place"))

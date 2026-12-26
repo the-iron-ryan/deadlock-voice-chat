@@ -28,7 +28,7 @@ if (TOOLS_DIR / "ffmpeg" / "bin").is_dir():
     os.environ["PATH"] = str(TOOLS_DIR / "ffmpeg" / "bin") + os.pathsep + os.environ.get("PATH", "")
 
 
-def _steam_roots() -> list[Path]:
+def steam_roots() -> list[Path]:
     """Where Steam may be installed, likeliest first."""
     if os.name != "nt":
         return [Path(root).expanduser() for root in (
@@ -54,7 +54,7 @@ def steam_filter_lists(kind: str = "profanity") -> list[Path]:
     it has not yet, the English one it was installed with is given, gzipped.
     `kind` is "profanity" for swears or "banned" for slurs.
     """
-    for root in _steam_roots():
+    for root in steam_roots():
         try:
             lists = sorted({*root.glob(f"resource/filter_{kind}_*_cached.txt"),
                             *root.glob(f"*/resource/filter_{kind}_*_cached.txt")})
@@ -82,7 +82,7 @@ def find_game_dir() -> Path:
     Reads Steam's libraryfolders.vdf and picks the library that lists the
     Deadlock app id, so it works when the game lives on a secondary drive.
     """
-    for root in _steam_roots():
+    for root in steam_roots():
         vdf = root / "steamapps" / "libraryfolders.vdf"
         if vdf.is_file():
             library = library_of(vdf.read_text(encoding="utf-8", errors="replace"))

@@ -1,0 +1,12 @@
+<!--
+	The row added under Audio > Volume, after the game's own last slider there. It is the game's own kind of
+	slider so that it looks like the rest, and it is tied to no console variable: dlv_settings.vts moves it
+	and reports it. {slider_id} is filled in from config/addon.yaml.
+
+	The tooltip is the first argument of an event, so it must stay free of commas (and of brackets and quotes).
+
+	addon.py joins these lines into one, so keep each tag whole on a line of its own.
+-->
+<PopupSettingsSettingsRow onmouseover="UIShowTextTooltipStyled( How loud typed chat is spoken in hero voices. Added by the Deadlock Voice Chat mod, SettingsMenuTooltip )" onmouseout="UIHideTextTooltip()">
+	<CitadelSettingsSlider class="suboption volumeSlider" id="{slider_id}" text="Chat Voices (Mod)" min="0.0" max="1.0" snap="0.01" percentage="true" textentry="true" />
+</PopupSettingsSettingsRow>

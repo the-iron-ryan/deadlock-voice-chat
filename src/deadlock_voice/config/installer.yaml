@@ -1,0 +1,105 @@
+# What the installer goes by and what it says: the figures behind its estimates of
+# time, memory and disk space, the look of its two front ends, and the longer texts
+# that the terminal wizard and the window both show.
+
+training:
+  # Training a voice on this PC (dlv-add-hero: train, pick reference clips, measure).
+  # Forty heroes took 15 to 52 minutes each on an RX 7900 XTX, with 42 in the middle.
+  minutes_per_voice: 45
+  # The longer half of them fills about 12 GiB of video memory, and a job may take
+  # three quarters of the card (vram_fraction in engine.yaml): hence a 16 GB card.
+  card_gib: 16
+
+video_memory:
+  # What the voice server takes while it speaks with one voice loaded (docs/in-game.md).
+  # Each further voice adds what the voice server itself counts for one (voice_gib in engine.yaml).
+  first_voice_gib: 2.3
+
+# The choices of how many voices to keep on the graphics card, as the settings page
+# words them. The numbers of voices, and the card memory from which each one is
+# recommended, are the tiers in hardware.yaml: keep the two in step.
+voice_tiers:
+  - {voices: 1, label: "1 voice", cards: "for cards under 12 GB"}
+  - {voices: 6, label: "6 voices (one team)", cards: "for 12 and 16 GB cards"}
+  - {voices: 12, label: "12 voices (a full match)", cards: "for 20 GB and more"}
+
+# What the review page counts as taken on disk, in GB of a thousand million bytes.
+disk:
+  # The speech engine with PyTorch and its base models, beside the download itself.
+  engine_gb: 10
+  # The engine's part for one more AMD chip (0.62 GB, measured for the RX 7900's).
+  engine_part_gb: 0.65
+  # One hero's lines, once they are out of the game's files.
+  hero_lines_gb: 0.27
+  # A voice trained here, with what training leaves beside it (measured over 45
+  # voices): the two weights (0.33 GB), the clips as the trainers want them (0.8 GB)
+  # and the weights of the epochs on the way (0.8 GB).
+  trained_voice_gb: 2.0
+  # While a voice trains, its checkpoints take up to this much more; they are deleted after.
+  training_spare_gb: 2.8
+
+# What the README asks of a PC. A smaller one is told so, and is not refused.
+minimum:
+  card_gib: 8
+  ram_gib: 16
+
+# The smallest terminal the wizard opens in; a smaller one gets the plain text.
+terminal:
+  min_columns: 80
+  min_lines: 24
+
+# The logo's own colours, and greys to go with its card.
+palette:
+  back: "#1E1E1E"
+  panel: "#2A2A2A"
+  card: "#333333"
+  edge: "#4A4A4A"
+  text: "#E6E0D4"
+  dim: "#A39E93"
+  cream: "#F0DEBF"
+  blue: "#2F6FB5"
+  # A button in blue while the pointer is on it.
+  blue_active: "#3D83CF"
+  pale: "#9BC2EE"
+  good: "#8DBF6A"
+  warn: "#E3B04B"
+  bad: "#E0655A"
+
+# What both front ends say, word for word. {slider} stands for the slider's place in
+# the game's settings, which is the first text below.
+texts:
+  title: "Deadlock Voice Chat"
+  slider: "Settings > Audio > Volume > Chat Voices (Mod)"
+  no_card: >-
+    No supported graphics card was found. The mod needs an NVIDIA card (GTX 16, RTX 20
+    or newer) or an AMD Radeon card, with its maker's own driver installed; a laptop's
+    own graphics card will do. Install or update the driver, and run this again.
+  problems_stop: "The installation cannot go on until this is put right."
+  # The two ways to come by the voices, in the order they are offered.
+  sources:
+    - {key: download, label: "Download the published voices", hint: "recommended"}
+    - {key: train, label: "Train them yourself on this PC", hint: "takes hours and a large graphics card"}
+  voices_lead: >-
+    Tick the heroes whose voices you want. A hero without a voice is not spoken in the
+    game; you can add more later by running this again.
+  tiers_lead: >-
+    How many heroes' voices to keep loaded on your graphics card, and the video memory
+    they take
+  recommended: "recommended for your card"
+  voices_help: >-
+    Every hero still speaks whichever you pick. A hero whose voice is not loaded takes
+    a second or two longer the first time, and more voices kept loaded leave less
+    video memory for the game. The recommended choice follows the graphics card: with
+    another card connected later, that card's number is used.
+  volume_help: "You can also change it in the game at any time, under {slider}."
+  addon_tick: "Put the add-on into the game's folder, so that the game's chat is spoken"
+  disk_short: "That is more than the disk has free: untick some voices, or make room first."
+  start_training: "Start training"
+  play_now: >-
+    Start Deadlock: typed chat is now spoken in the voice of the hero whose player
+    typed it.
+  loudness_help: "How loud is set in the game, under {slider}."
+  run_again: "After a Deadlock update, or to change anything here, run this again."
+  retry_help: >-
+    Run this again when the cause is dealt with: finished steps are skipped and
+    downloads carry on where they stopped.

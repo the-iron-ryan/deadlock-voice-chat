@@ -78,7 +78,7 @@ Number of devices:                               2
 
 class Cards(unittest.TestCase):
     def nvidia(self, *cards):
-        return mock.patch.object(gpu, "_nvml", lambda: FakeNvml(*cards) if cards else None)
+        return mock.patch.object(gpu, "load_nvml", lambda: FakeNvml(*cards) if cards else None)
 
     def test_the_largest_nvidia_card_is_used_and_named_to_pytorch(self):
         with self.nvidia(("Small", 4, 1, (7, 5)), ("Big", 16, 3, (8, 9))), mock.patch.object(gpu, "installed_for", lambda: "nvidia"):
@@ -91,6 +91,12 @@ class Cards(unittest.TestCase):
             self.assertIn(f"=={gpu.TORCH}+", packages[0])
             self.assertIn(f"torchaudio=={gpu.TORCHAUDIO}+", packages[1])
             self.assertTrue(index.startswith("https://"))
+
+    def test_versions_are_read_from_the_settings_as_text_and_not_as_numbers(self):
+        self.assertTrue(all(isinstance(value, str) for value in (gpu.TORCH, gpu.TORCHAUDIO, gpu.NVIDIA_DRIVER)))
+        self.assertIsInstance(gpu.OLDEST_NVIDIA, tuple)  # it is compared with a card's own, which is a tuple
+        self.assertIn(f"/{system.FFMPEG['version']}/ffmpeg-{system.FFMPEG['version']}-", system.FFMPEG_URL)
+        self.assertEqual(len(system.FFMPEG_SHA256), 64)
 
     def test_an_nvidia_card_too_old_for_this_pytorch_is_told_so(self):
         with mock.patch.object(gpu, "amd_cards", lambda: []):
@@ -109,7 +115,7 @@ class Cards(unittest.TestCase):
                 self.assertEqual(engine.choose_gpu()[0], "nvidia")
 
     def test_an_engine_with_an_older_pytorch_is_not_up_to_date(self):
-        with tempfile.TemporaryDirectory() as folder, mock.patch.object(gpu, "_INSTALLED_FOR", Path(folder) / "engine.json"):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(gpu, "ENGINE_RECORD", Path(folder) / "engine.json"):
             self.assertFalse(gpu.torch_is_current())
             (Path(folder) / "engine.json").write_text('{"gpu": "amd"}')  # as written with 2.8
             self.assertFalse(gpu.torch_is_current())
@@ -133,7 +139,7 @@ class Cards(unittest.TestCase):
                          "amd_torch_device_gfx110x-2.15.0+rocm10.2.0.dist-info"):  # the last is shared by a family
                 (packages / name).mkdir(parents=True)
             self.assertEqual(gpu.installed_chips(Path(folder)), {"gfx1100"})
-            with mock.patch.object(gpu, "_INSTALLED_FOR", Path(folder) / "engine.json"), \
+            with mock.patch.object(gpu, "ENGINE_RECORD", Path(folder) / "engine.json"), \
                     mock.patch.object(gpu, "installed_for", lambda: "amd"):
                 with mock.patch.object(gpu, "amd_cards", lambda: [laptop]):
                     self.assertEqual(gpu.missing_chip(), "gfx1102")
@@ -174,12 +180,12 @@ class Cards(unittest.TestCase):
                 self.assertNotIn("ROCR_VISIBLE_DEVICES", gpu.environment())
 
     def test_amd_cards_on_windows_are_read_from_clinfo(self):
-        cards = gpu._read_clinfo(CLINFO)
+        cards = gpu.parse_clinfo(CLINFO)
         self.assertEqual([(c.name, c.chip, c.total, c.used) for c in cards],
                          [("AMD Radeon RX 6700 XT", "gfx1031", 12868124672, None),
                           ("AMD Radeon(TM) Graphics", "gfx1036", 13000000000 // 8, None)])
         self.assertEqual(gpu.largest(cards).chip, "gfx1031")
-        self.assertEqual(gpu._read_clinfo("Number of platforms: 0\n"), [])
+        self.assertEqual(gpu.parse_clinfo("Number of platforms: 0\n"), [])
 
     def test_an_nvidia_card_wins_over_built_in_amd_graphics(self):
         built_in = gpu.Card("amd", "built in", GB // 2, 0)
@@ -230,7 +236,7 @@ class Engine(unittest.TestCase):
         wanted = engine.requirements("--no-binary=opencc\nnumpy<2.0\npyopenjtalk>=0.4.1\njieba_fast\njieba\nToJyutping \n"
                                      "python_mecab_ko; sys_platform != 'win32'\ntorchaudio\ngradio<5\n"
                                      'onnxruntime-gpu; platform_machine == "x86_64"\ntqdm\ntqdm\n')
-        self.assertEqual(wanted, ["numpy<2.0", "jieba", "tqdm", *engine._ADDED])
+        self.assertEqual(wanted, ["numpy<2.0", "jieba", "tqdm", *engine.ADDED_REQUIREMENTS])
 
 
 class Programs(unittest.TestCase):
@@ -337,8 +343,8 @@ class AddHero(unittest.TestCase):
                     (voice / "gpt.ckpt").write_text("new")
                 return name not in outcomes
 
-            with mock.patch.multiple(add_hero, _LOGS=Path(folder), MODELS_DIR=Path(folder) / "models", _step=step,
-                                     _note=lambda text: ran.append(text), dataset_dir=lambda hero: Path(folder)):
+            with mock.patch.multiple(add_hero, LOGS_DIR=Path(folder), MODELS_DIR=Path(folder) / "models", step=step,
+                                     note=lambda text: ran.append(text), dataset_dir=lambda hero: Path(folder)):
                 add_hero.add("x", **options)
             self.assertTrue((Path(folder) / "done_x").exists())
         return ran

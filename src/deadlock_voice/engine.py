@@ -6,7 +6,8 @@
     tools/gsv-venv     its Python 3.11 environment, with the PyTorch build for your card
 
 Finished steps are skipped and downloads resume, so it can be run again at any
-time. Neither conda nor git nor a compiler is needed.
+time. Neither conda nor git nor a compiler is needed. The pins and download
+addresses are in config/engine.yaml.
 
 Only English is spoken here. The packages upstream uses for Chinese, Japanese
 and Korean alone are left out: several have to be compiled, which on Windows
@@ -23,83 +24,84 @@ import subprocess
 import sys
 import zipfile
 from pathlib import Path
+from typing import Any
 
-from . import gpu
-from .gsv import GSV_DIR, GSV_PYTHON, PRISTINE_HOT_DICT, HOT_DICT, gsv_env
-from .paths import PROJECT_ROOT, TOOLS_DIR
+from . import config, gpu
+from .gsv import GSV_DIR, GSV_PYTHON, HOT_DICT, PRETRAINED_DIR, PRISTINE_HOT_DICT, gsv_env
+from .paths import ENGINE_VENV, SCRIPTS_DIR, TOOLS_DIR
 from .system import WINDOWS, download, ensure_ffmpeg, uv
 
-# The project moved here from RVC-Boss/GPT-SoVITS, which is now a fork.
-_COMMIT = "6d51ffceafbf240145619af4c92408a6e54b7924"
-_CODE = f"https://codeload.github.com/bilibili/GPT-SoVITS/zip/{_COMMIT}"
-_CODE_MARK = GSV_DIR / ".dlv-commit"
+SETTINGS: dict[str, Any] = config.load("engine")
+DOWNLOADS: dict[str, Any] = SETTINGS["downloads"]
 
-_VENV = TOOLS_DIR / "gsv-venv"
-_WINDOWS_11 = 22000  # its first build number
-# PyTorch for Windows needs a newer Microsoft C++ runtime than many a PC has.
-# The last release of this package for the engine's Python.
-_WINDOWS_RUNTIME = "msvc-runtime==14.44.35112"
+GSV_COMMIT: str = SETTINGS["code"]["commit"]
+GSV_ARCHIVE_URL: str = SETTINGS["code"]["archive_url"].format(commit=GSV_COMMIT)
+# Holds the commit that was installed, once all of its files are in place.
+COMMIT_MARK: Path = GSV_DIR / ".dlv-commit"
 
-# Upstream requirements that are dropped or replaced by those below.
-_LEFT_OUT = {
-    # Chinese, Japanese and Korean only.
-    "funasr", "g2pk2", "jieba_fast", "ko_pron", "modelscope", "opencc", "pyopenjtalk", "python_mecab_ko", "tojyutping",
-    "gradio", "onnxruntime", "onnxruntime-gpu", "torchaudio",
-}
-# onnxruntime-gpu serves Chinese-only models; the CPU build satisfies the import.
-# resampy is imported by the inference code but missing from requirements.txt.
-# Upstream's bare "gradio<5" lets the resolver fall back to gradio 3 with an
-# incompatible gradio-client, and gradio is imported even by headless scripts.
-# faster-whisper is only used by scripts/gsv_eval.py.
-_ADDED = ("onnxruntime", "soundfile", "resampy", "gradio>=4.44,<5", "faster-whisper")
+PYTHON_VERSION: str = SETTINGS["python"]["version"]
+WINDOWS_RUNTIME: str = SETTINGS["python"]["windows_runtime"]
+WINDOWS_11_BUILD: int = 22000  # its first build number
 
-_MODELS = "https://huggingface.co/lj1995/GPT-SoVITS/resolve/main/"
-_MODEL_FILES = (
-    "chinese-hubert-base/config.json",
-    "chinese-hubert-base/preprocessor_config.json",
-    "chinese-hubert-base/pytorch_model.bin",
-    "chinese-roberta-wwm-ext-large/config.json",
-    "chinese-roberta-wwm-ext-large/tokenizer.json",
-    "chinese-roberta-wwm-ext-large/pytorch_model.bin",
-    "s1v3.ckpt",
-    "v2Pro/s2Gv2ProPlus.pth",
-    "v2Pro/s2Dv2ProPlus.pth",
-    "sv/pretrained_eres2netv2w24s4ep4.ckpt",
-)
-# Finds where in a spoken line a word is, for the bleeps (scripts/gsv_api.py).
-_RECOGNISER = "wav2vec2_fairseq_base_ls960_asr_ls960.pth"
-_RECOGNISER_URL = f"https://download.pytorch.org/torchaudio/models/{_RECOGNISER}"
-_NLTK = "https://huggingface.co/XXXXRT/GPT-SoVITS-Pretrained/resolve/main/nltk_data.zip"
+DROPPED_REQUIREMENTS: frozenset[str] = frozenset(config.words(SETTINGS["requirements"]["dropped"]))
+ADDED_REQUIREMENTS: tuple[str, ...] = config.words(SETTINGS["requirements"]["added"])
+
+BASE_MODELS_URL: str = DOWNLOADS["base_models_url"]
+BASE_MODEL_FILES: tuple[str, ...] = tuple(DOWNLOADS["base_model_files"])
+RECOGNISER_FILE: str = DOWNLOADS["recogniser_file"]
+RECOGNISER_URL: str = DOWNLOADS["recogniser_url"] + RECOGNISER_FILE
+MODEL_FILES: tuple[str, ...] = (*BASE_MODEL_FILES, RECOGNISER_FILE)
+NLTK_URL: str = DOWNLOADS["nltk_url"]
+NLTK_DIR: Path = ENGINE_VENV / "nltk_data"
 
 # Upstream imports jieba_fast, a compiled speed-up of jieba for Chinese, when it
 # starts, whatever the language. jieba itself has the same functions.
-_JIEBA_FAST = {
+JIEBA_FAST_STAND_IN: dict[str, str] = {
     "__init__.py": "from jieba import *  # noqa: F401,F403\nfrom jieba import setLogLevel  # noqa: F401\n",
     "posseg.py": "from jieba.posseg import *  # noqa: F401,F403\n",
 }
 
 
 def requirements(upstream: str) -> list[str]:
-    """Upstream's requirements.txt without what English does not need, and with what it forgets."""
+    """List upstream's requirements.txt without what English does not need, and with what it forgets."""
     kept = []
     for line in upstream.splitlines():
         line = line.split("#", 1)[0].strip()
         name = re.match(r"[A-Za-z0-9_.-]+", line)
-        if line and not line.startswith("-") and name and name.group().lower() not in _LEFT_OUT:
+        if line and not line.startswith("-") and name and name.group().lower() not in DROPPED_REQUIREMENTS:
             kept.append(line)
-    return [*dict.fromkeys(kept), *_ADDED]
+    return [*dict.fromkeys(kept), *ADDED_REQUIREMENTS]
 
 
 def choose_gpu(asked: str | None = None) -> tuple[str, gpu.Card | None]:
-    """The make of card to install for, and the card if one was found."""
+    """Choose the make of card to install for.
+
+    Parameters
+    ----------
+    asked : str, optional
+        The make the person named ("nvidia", "amd" or "cpu"), which comes
+        before what is found.
+
+    Returns
+    -------
+    tuple[str, gpu.Card | None]
+        The make, and the card of that make if one was found.
+
+    Raises
+    ------
+    SystemExit
+        If no supported card was found and none was named, or the card, its
+        driver or this version of Windows is too old for the make.
+    """
     nvidia, amd = gpu.largest(gpu.nvidia_cards()), gpu.largest(gpu.amd_cards())
     found = gpu.largest([card for card in (nvidia, amd) if card])
-    if (asked or (found and found.make)) == "amd" and WINDOWS and sys.getwindowsversion().build < _WINDOWS_11:
+    make = asked or (found.make if found else None)
+    if make == "amd" and WINDOWS and sys.getwindowsversion().build < WINDOWS_11_BUILD:
         raise SystemExit("AMD cards need Windows 11: AMD's ROCm does not support Windows 10.")
-    if (asked or (found and found.make)) == "nvidia" and nvidia and (0, 0) < nvidia.capability < gpu.OLDEST_NVIDIA:
+    if make == "nvidia" and nvidia and (0, 0) < nvidia.capability < gpu.OLDEST_NVIDIA:
         raise SystemExit(f"{nvidia.name} is too old for the PyTorch this uses: "
                          "it needs a GTX 16, an RTX 20 or a newer card.")
-    if (asked or (found and found.make)) == "nvidia" and gpu.nvidia_driver_is_old():
+    if make == "nvidia" and gpu.nvidia_driver_is_old():
         raise SystemExit(f"NVIDIA's driver is too old: this needs version {gpu.NVIDIA_DRIVER} or newer. "
                          "Update the driver, then run this again.")
     if asked:
@@ -115,17 +117,17 @@ def choose_gpu(asked: str | None = None) -> tuple[str, gpu.Card | None]:
 
 
 def install_code() -> None:
-    """Upstream's files at the pinned commit. Models and training runs already in the folder stay."""
-    if _CODE_MARK.is_file() and _CODE_MARK.read_text(encoding="ascii").strip() == _COMMIT:
+    """Put upstream's files at the pinned commit in place; models and training runs in the folder stay."""
+    if COMMIT_MARK.is_file() and COMMIT_MARK.read_text(encoding="ascii").strip() == GSV_COMMIT:
         return
-    if (GSV_DIR / ".git").is_dir():  # put there by this project's earlier setup script
+    if (GSV_DIR / ".git").is_dir():  # an engine from before dlv-setup, which is a git checkout
         def git(*args: str) -> bytes:
             return subprocess.run(["git", "-C", str(GSV_DIR), *args], check=True, capture_output=True).stdout
-        if git("rev-parse", "HEAD").decode().strip() == _COMMIT:
+        if git("rev-parse", "HEAD").decode().strip() == GSV_COMMIT:
             PRISTINE_HOT_DICT.write_bytes(git("show", f"HEAD:{HOT_DICT}"))
-            _CODE_MARK.write_text(_COMMIT + "\n", encoding="ascii")
+            COMMIT_MARK.write_text(GSV_COMMIT + "\n", encoding="ascii")
             return
-    archive = download(_CODE, TOOLS_DIR / "gpt-sovits.zip", "GPT-SoVITS")
+    archive = download(GSV_ARCHIVE_URL, TOOLS_DIR / "gpt-sovits.zip", "GPT-SoVITS")
     with zipfile.ZipFile(archive) as packed:
         for member in packed.infolist():
             inside = member.filename.split("/", 1)[1]  # without the archive's own top folder
@@ -138,61 +140,68 @@ def install_code() -> None:
             target.write_bytes(packed.read(member))
     archive.unlink()
     shutil.copyfile(GSV_DIR / HOT_DICT, PRISTINE_HOT_DICT)
-    _CODE_MARK.write_text(_COMMIT + "\n", encoding="ascii")
+    COMMIT_MARK.write_text(GSV_COMMIT + "\n", encoding="ascii")
 
 
-def _pip(*args: str) -> None:
+def pip_install(*args: str) -> None:
+    """Install packages into the engine's environment; `args` are those of `uv pip install`."""
     subprocess.run([uv(), "pip", "install", "--quiet", "--python", str(GSV_PYTHON), *args], check=True)
 
 
 def install_packages(make: str, card: gpu.Card | None) -> None:
+    """Make the engine's Python environment, with the PyTorch build for the card and upstream's requirements."""
     if not GSV_PYTHON.is_file():
-        subprocess.run([uv(), "venv", "--quiet", "--python", "3.11", str(_VENV)], check=True)
+        subprocess.run([uv(), "venv", "--quiet", "--python", PYTHON_VERSION, str(ENGINE_VENV)], check=True)
     packages, index = gpu.torch_packages(make, card, gpu.installed_chips() if make == "amd" else frozenset())
     print(f"  {packages[0]}; a few GB the first time", flush=True)
-    _pip(*packages, "--index-url", index)
+    pip_install(*packages, "--index-url", index)
     print("  GPT-SoVITS's own requirements", flush=True)
     wanted = TOOLS_DIR / "gsv-requirements.txt"
     wanted.write_text("\n".join(requirements((GSV_DIR / "requirements.txt").read_text(encoding="utf-8"))) + "\n",
                       encoding="utf-8")
-    _pip("-r", str(wanted), *([_WINDOWS_RUNTIME] if WINDOWS else []))
+    pip_install("-r", str(wanted), *([WINDOWS_RUNTIME] if WINDOWS else []))
     where = subprocess.run(
         [str(GSV_PYTHON), "-c", "import importlib.util as u, sysconfig, json;"
          "print(json.dumps([bool(u.find_spec('jieba_fast')), sysconfig.get_paths()['purelib']]))"],
         check=True, capture_output=True, encoding="utf-8").stdout
-    present, packages = json.loads(where)
+    present, site_packages = json.loads(where)
     if not present:
-        stand_in = Path(packages) / "jieba_fast"
+        stand_in = Path(site_packages) / "jieba_fast"
         stand_in.mkdir()
-        for name, text in _JIEBA_FAST.items():
+        for name, text in JIEBA_FAST_STAND_IN.items():
             (stand_in / name).write_text(text, encoding="utf-8")
     gpu.remember(make)
 
 
+def download_mark(name: str) -> Path:
+    """Give the empty file that says the download of a base model file finished."""
+    return GSV_DIR / PRETRAINED_DIR / (name + ".done")
+
+
 def install_models() -> None:
-    folder = GSV_DIR / "GPT_SoVITS" / "pretrained_models"
-    for name in (*_MODEL_FILES, _RECOGNISER):
-        target, done = folder / name, folder / (name + ".done")
-        if not done.is_file():
-            download(_RECOGNISER_URL if name == _RECOGNISER else _MODELS + name, target, name)
-            done.touch()
-    if not (_VENV / "nltk_data").is_dir():
-        archive = download(_NLTK, TOOLS_DIR / "nltk_data.zip", "English word lists")
+    """Download the base models and the English word lists that are not here yet."""
+    for name in MODEL_FILES:
+        if not download_mark(name).is_file():
+            download(RECOGNISER_URL if name == RECOGNISER_FILE else BASE_MODELS_URL + name,
+                     GSV_DIR / PRETRAINED_DIR / name, name)
+            download_mark(name).touch()
+    if not NLTK_DIR.is_dir():
+        archive = download(NLTK_URL, TOOLS_DIR / "nltk_data.zip", "English word lists")
         with zipfile.ZipFile(archive) as packed:
-            packed.extractall(_VENV)
+            packed.extractall(ENGINE_VENV)
         archive.unlink()
 
 
 def is_installed() -> bool:
-    """True if every step here has been finished for the pinned versions, and for the card that is here."""
-    models = GSV_DIR / "GPT_SoVITS" / "pretrained_models"
+    """Tell whether every step here has been finished for the pinned versions, and for the card that is here."""
     return (GSV_PYTHON.is_file() and gpu.torch_is_current() and not gpu.missing_chip()
-            and (_VENV / "nltk_data").is_dir()
-            and all((models / (name + ".done")).is_file() for name in (*_MODEL_FILES, _RECOGNISER))
-            and (_CODE_MARK.is_file() or (GSV_DIR / ".git").is_dir()))
+            and NLTK_DIR.is_dir()
+            and all(download_mark(name).is_file() for name in MODEL_FILES)
+            and (COMMIT_MARK.is_file() or (GSV_DIR / ".git").is_dir()))
 
 
 def setup(asked: str | None = None) -> None:
+    """Install the engine, skipping the steps that are finished; `asked` is the make of card, if one was named."""
     ensure_ffmpeg()
     make, card = choose_gpu(asked)
     print(f"Graphics card: {card.name}, {card.total / 2**30:.0f} GB" if card else f"Installing for {make}, as asked")
@@ -204,10 +213,11 @@ def setup(asked: str | None = None) -> None:
     print("== 3/4 Base models (about 1.8 GB)")
     install_models()
     print("== 4/4 Check")
-    subprocess.run([str(GSV_PYTHON), "-s", str(PROJECT_ROOT / "scripts" / "gpu_smoke.py")], check=True, env=gsv_env())
+    subprocess.run([str(GSV_PYTHON), "-s", str(SCRIPTS_DIR / "gpu_smoke.py")], check=True, env=gsv_env())
 
 
 def main() -> None:
+    """Run the `dlv-setup` command."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--gpu", choices=["nvidia", "amd", "cpu"],
                         help="the make of graphics card to install for (default: what is found)")

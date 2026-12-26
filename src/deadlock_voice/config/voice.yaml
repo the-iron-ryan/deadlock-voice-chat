@@ -2,3 +2,40 @@
 
 # The port the voice server listens on. The add-on in the game calls it here.
 chat_port: 8765
+
+# The local server (server.py).
+server:
+  # The longest message that is spoken; anything typed beyond it is cut off.
+  # The test page's text box has the same limit (maxlength in web/index.html).
+  max_message_chars: 300
+  # Spoken once at start-up, unheard. It holds sentences of different lengths
+  # because the first sentence of each rough size is slow to make.
+  warm_up_text: >-
+    Ready. Warming up the voice, give me a second. This one is a little longer
+    than the others, so that long sentences are quick too.
+  # What is said at the new loudness when the game's volume slider is moved.
+  volume_sample_text: "Voice check."
+  # The slider reports as it is dragged; the sample waits until it has rested this long.
+  volume_sample_delay_seconds: 0.5
+
+# Which of the game's chat messages are spoken, and how many may wait (game.py).
+chat_queue:
+  # A message that has waited this long is dropped: the moment has passed.
+  stale_seconds: 12.0
+  # No more than this many wait their turn; the oldest gives way to a newer one.
+  max_waiting: 4
+  # The chat panel can be on screen twice, and each copy reports: the same
+  # words from the same player within this long count as one saying.
+  repeat_seconds: 3.0
+  # How many of the latest chat rows GET /game/recent lists.
+  recent_rows: 50
+
+# Playing the speech on this machine (game.py).
+playback:
+  # The sample rate the voices are synthesised at. Recordings are converted to it.
+  play_rate_hz: 32000
+  # Silence between one message and the next when they come back to back.
+  between_messages_seconds: 0.25
+  # Silence between the sentences of one message, for a caller that does not
+  # give each hero's own pause (the server does).
+  sentence_pause_seconds: 0.3

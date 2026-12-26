@@ -1,0 +1,5 @@
+<!-- Added to the settings menu's layout, in front of its <snippets>: the script that moves and reports the slider. -->
+<scripts>
+	<include src="s2r://panorama/scripts/dlv_boot.vts" />
+	<include src="s2r://panorama/scripts/dlv_settings.vts" />
+</scripts>

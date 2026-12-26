@@ -1,4 +1,4 @@
-"""Reading an extracted hero dataset (see extract.py) and splitting it."""
+"""Reading an extracted hero dataset (see extract.py), splitting it, and the text rules it shares with chat."""
 
 from __future__ import annotations
 
@@ -6,30 +6,88 @@ import functools
 import hashlib
 import importlib.resources
 import itertools
-import json
 import re
 from pathlib import Path
+from typing import TypedDict
 
+from . import config
+from .files import read_json, read_jsonl
 from .paths import DATA_DIR, MODELS_DIR
 
-# Initialisms the game says letter by letter. Written in capitals they are not
-# shouting, and the TTS front end spells capitalised words out, which is right.
-# The short ones are listed because they are also ordinary words ("us", "id").
-INITIALISMS = {"OSIC", "US", "ID", "PC", "LA"}
+SETTINGS = config.load("release")["dataset"]
+INITIALISMS: set[str] = set(config.words(SETTINGS["initialisms"]))
+COMMON_WORD_FREQUENCY: int = SETTINGS["common_word_frequency"]
+HOLDOUT_ONE_IN: int = SETTINGS["holdout_one_in"]
+SHARED_WORD_MIN_HEROES: int = SETTINGS["shared_word_min_heroes"]
 
-# A short word in capitals is taken for an ordinary word stressed ("NO",
-# "morality IS subjective") when it is at least this common in English;
-# rarer ones ("EPA", "PO", "ETS") are initialisms and stay.
-_COMMON_WORD = 40_000_000
-_CAPITAL_WORD = re.compile(r"[A-Z][A-Z']*")
+GAME_TERMS_FILE: Path = DATA_DIR / "game_terms.json"
+
+WORD: re.Pattern[str] = re.compile(r"[a-z]+(?:'[a-z]+)*")
+CAPITAL_WORD: re.Pattern[str] = re.compile(r"[A-Z][A-Z']*")
+STRETCHED_LETTER: re.Pattern[str] = re.compile(r"([A-Za-z])\1{2,}")
+SPOKEN_WORD: re.Pattern[str] = re.compile(r"[A-Za-z']+")
+
+# What a delivery mark puts between two words; "=" leaves what is written.
+MARK_SEPARATORS: dict[str, str] = {" ": " ", ",": ", ", ".": ". "}
+
+
+class ManifestRow(TypedDict, total=False):
+    """A clip as extract.py writes it to manifest.jsonl or sounds.jsonl.
+
+    A wordless clip has `sound` and no `text`; a spoken one has `text`, and
+    `sound` as well only when a sound is made within the line.
+    """
+
+    id: str
+    wav: str
+    text: str
+    raw_text: str
+    category: str
+    duration_s: float
+    sound: str
+
+
+class Clip(TypedDict, total=False):
+    """A clip as it is loaded: a manifest row with its wav as an absolute path.
+
+    `tts_text` and `arousal` are added to spoken clips by `load_manifest`.
+    """
+
+    id: str
+    wav: Path
+    text: str
+    raw_text: str
+    category: str
+    duration_s: float
+    sound: str
+    tts_text: str
+    arousal: float | None
+
+
+class GameTerms(TypedDict):
+    """The contents of data/game_terms.json (see extract.write_game_terms)."""
+
+    heroes: dict[str, str]
+    items: list[str]
+    spoken: dict[str, int]
 
 
 def dataset_dir(hero: str) -> Path:
+    """The folder a hero's extracted clips and their measurements are kept in."""
     return DATA_DIR / "dataset" / hero
 
 
-def load_manifest(hero: str) -> list[dict]:
-    """Return the hero's clips: id, wav (absolute Path), text, category, duration_s.
+def load_clips(root: Path, name: str) -> list[Clip]:
+    """Read one of a dataset's clip lists, with each wav made an absolute path."""
+    clips: list[Clip] = []
+    for row in read_jsonl(root / name):
+        row["wav"] = root / row["wav"]
+        clips.append(row)
+    return clips
+
+
+def load_manifest(hero: str) -> list[Clip]:
+    """Return the hero's spoken clips: id, wav (absolute Path), text, category, duration_s.
 
     Each clip also gets `tts_text`, the transcript as the TTS model should see
     it, and `arousal`, how forcefully it is delivered (z-score, or None). Both
@@ -37,83 +95,72 @@ def load_manifest(hero: str) -> list[dict]:
     was trained here, or else the delivery.json that comes with a downloaded
     voice (the same measurements, as made where it was trained). With
     neither, `tts_text` is just the subtitle with its punctuation cleaned up.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the hero's lines have not been extracted yet.
     """
     root = dataset_dir(hero)
-    manifest = root / "manifest.jsonl"
-    if not manifest.is_file():
-        raise FileNotFoundError(f"{manifest} missing - run `dlv-extract --hero {hero}` first")
+    if not (root / "manifest.jsonl").is_file():
+        raise FileNotFoundError(f"{root / 'manifest.jsonl'} missing - run `dlv-extract --hero {hero}` first")
     labels_path = root / "labels.json"
-    delivery_path = MODELS_DIR / hero / "delivery.json"
-    labels, delivery = {}, {}
-    if labels_path.is_file():
-        labels = json.loads(labels_path.read_text(encoding="utf-8"))
-    elif delivery_path.is_file():
-        delivery = json.loads(delivery_path.read_text(encoding="utf-8"))
-    clips = []
-    with manifest.open(encoding="utf-8") as f:
-        for line in f:
-            clip = json.loads(line)
-            clip["wav"] = root / clip["wav"]
-            label = labels.get(clip["id"], {})
-            measured = delivery.get(clip["id"])
-            if measured:
-                clip["tts_text"] = punctuate(speakable(clip["text"]), measured["marks"])
-                clip["arousal"] = measured["arousal"]
-            else:
-                clip["tts_text"] = label.get("text") or speakable(clip["text"])
-                clip["arousal"] = label.get("arousal")
-            clips.append(clip)
+    labels: dict[str, dict] = {}
+    delivery: dict[str, dict] = {}
+    if labels_path.is_file():  # measured here, which wins over what came with a download
+        labels = read_json(labels_path, {})
+    else:
+        delivery = read_json(MODELS_DIR / hero / "delivery.json", {})
+    clips = load_clips(root, "manifest.jsonl")
+    for clip in clips:
+        label = labels.get(clip["id"], {})
+        measured = delivery.get(clip["id"])
+        if measured:
+            clip["tts_text"] = punctuate(speakable(clip["text"]), measured["marks"])
+            clip["arousal"] = measured["arousal"]
+        else:
+            clip["tts_text"] = label.get("text") or speakable(clip["text"])
+            clip["arousal"] = label.get("arousal")
     return clips
 
 
-def load_sounds(hero: str) -> dict[str, dict]:
+def load_sounds(hero: str) -> dict[str, Clip]:
     """The hero's wordless clips ("<laughs>", "*sigh*") by id: wav (absolute Path), sound, ..."""
-    root = dataset_dir(hero)
-    path = root / "sounds.jsonl"
-    if not path.is_file():
-        return {}
-    sounds = {}
-    with path.open(encoding="utf-8") as f:
-        for line in f:
-            clip = json.loads(line)
-            clip["wav"] = root / clip["wav"]
-            sounds[clip["id"]] = clip
-    return sounds
+    return {clip["id"]: clip for clip in load_clips(dataset_dir(hero), "sounds.jsonl")}
 
 
-def load_game_terms(min_heroes: int = 3) -> set[str]:
+def read_game_terms() -> GameTerms | None:
+    """The vocabulary of the whole game, or None if `dlv-extract` has not written it."""
+    return read_json(GAME_TERMS_FILE)
+
+
+def load_game_terms(min_heroes: int = SHARED_WORD_MIN_HEROES) -> set[str]:
     """Lower-case words the game as a whole uses (see extract.write_game_terms).
 
     Hero names, item names, and anything at least `min_heroes` different
     heroes say: the common vocabulary, as opposed to one hero's own.
     """
-    path = DATA_DIR / "game_terms.json"
-    if not path.is_file():
+    terms = read_game_terms()
+    if not terms:
         return set()
-    terms = json.loads(path.read_text(encoding="utf-8"))
     names = " ".join([*terms["heroes"].values(), *terms["items"]]).lower()
-    return set(re.findall(r"[a-z]+(?:'[a-z]+)*", names)) | {
+    return set(WORD.findall(names)) | {
         word for word, heroes in terms["spoken"].items() if heroes >= min_heroes
     }
 
 
 def load_cast_counts() -> dict[str, int]:
     """Word -> how many different heroes say it (empty if dlv-extract has not written it)."""
-    path = DATA_DIR / "game_terms.json"
-    if not path.is_file():
-        return {}
-    return json.loads(path.read_text(encoding="utf-8"))["spoken"]
+    terms = read_game_terms()
+    return terms["spoken"] if terms else {}
 
 
 @functools.cache
-def _word_frequency() -> dict[str, int]:
+def word_frequency() -> dict[str, int]:
     """English words and how common they are (the spell checker's dictionary)."""
     path = importlib.resources.files("symspellpy") / "frequency_dictionary_en_82_765.txt"
     with path.open(encoding="utf-8") as f:
         return {word: int(count) for word, count in (line.split() for line in f)}
-
-
-_STRETCH = re.compile(r"([A-Za-z])\1{2,}")
 
 
 def unstretch(word: str) -> str:
@@ -123,7 +170,7 @@ def unstretch(word: str) -> str:
     run of three or more of a letter becomes one or two of it, whichever
     spells the commonest real word; failing that, one.
     """
-    runs = list(_STRETCH.finditer(word))
+    runs = list(STRETCHED_LETTER.finditer(word))
     if not runs or len(runs) > 4:
         return word
 
@@ -134,19 +181,19 @@ def unstretch(word: str) -> str:
             end = run.end()
         return "".join(out) + word[end:]
 
-    frequency = _word_frequency()
+    frequency = word_frequency()
     options = [rebuilt(lengths) for lengths in itertools.product((1, 2), repeat=len(runs))]
     return max(options, key=lambda option: frequency.get(option.lower(), 0))
 
 
-def _is_initialism(word: str) -> bool:
-    """("OSIC's" arrives as "OSIC'": the possessive s is lower case.)"""
+def is_initialism(word: str) -> bool:
+    """Whether a capital word is one of INITIALISMS ("OSIC's" arrives as "OSIC'": its s is lower case)."""
     return word.strip("'") in INITIALISMS
 
 
-def _is_common(word: str) -> bool:
-    """A real word of two or three letters; one letter is "I" or "A" starting a sentence."""
-    return len(word) > 1 and _word_frequency().get(word.lower(), 0) >= _COMMON_WORD
+def is_common_word(word: str) -> bool:
+    """Whether a short capital word is a common English one; a single letter is "I" or "A" and is not."""
+    return len(word) > 1 and word_frequency().get(word.lower(), 0) >= COMMON_WORD_FREQUENCY
 
 
 def is_holdout(clip_id: str) -> bool:
@@ -155,7 +202,7 @@ def is_holdout(clip_id: str) -> bool:
     Decided by a hash of the id, so the split is stable across re-extractions
     and game updates that add lines.
     """
-    return int(hashlib.sha1(clip_id.encode()).hexdigest(), 16) % 40 == 0
+    return int(hashlib.sha1(clip_id.encode()).hexdigest(), 16) % HOLDOUT_ONE_IN == 0
 
 
 def speakable(text: str) -> str:
@@ -178,7 +225,7 @@ def speakable(text: str) -> str:
     shouted = False
     letters = [c for c in text if c.isalpha()]
     if len(letters) > 1 and all(c.isupper() for c in letters):
-        text = re.sub(_CAPITAL_WORD, lambda w: w.group() if _is_initialism(w.group()) else w.group().lower(), text)
+        text = CAPITAL_WORD.sub(lambda w: w.group() if is_initialism(w.group()) else w.group().lower(), text)
         text, shouted = text[:1].upper() + text[1:], True
     else:
         # Capitals inside an ordinary sentence. A long capital word or a run
@@ -187,11 +234,11 @@ def speakable(text: str) -> str:
         # ("EPA", "TJ"), which stays and is spelled out.
         def lower(match: re.Match[str]) -> str:
             nonlocal shouted
-            words = [w.strip("'") for w in _CAPITAL_WORD.findall(match.group())]
-            sayable = [w for w in words if not _is_initialism(w) and (len(w) >= 4 or _is_common(w))]
+            words = [w.strip("'") for w in CAPITAL_WORD.findall(match.group())]
+            sayable = [w for w in words if not is_initialism(w) and (len(w) >= 4 or is_common_word(w))]
             if sum(len(w) for w in sayable) >= 4:
                 shouted = True
-            return _CAPITAL_WORD.sub(
+            return CAPITAL_WORD.sub(
                 lambda w: w.group().lower() if w.group().strip("'") in sayable else w.group(),
                 match.group(),
             )
@@ -206,15 +253,9 @@ def speakable(text: str) -> str:
     return text
 
 
-_SPOKEN_WORD = re.compile(r"[A-Za-z']+")
-
-# What a delivery mark puts between two words; "=" leaves what is written.
-_BETWEEN = {" ": " ", ",": ", ", ".": ". "}
-
-
 def word_spans(text: str) -> list[tuple[int, int]]:
     """Where each spoken word of `text` starts and ends."""
-    return [m.span() for m in _SPOKEN_WORD.finditer(text) if m.group().strip("'")]
+    return [m.span() for m in SPOKEN_WORD.finditer(text) if m.group().strip("'")]
 
 
 def punctuate(text: str, marks: str | None) -> str:
@@ -235,6 +276,6 @@ def punctuate(text: str, marks: str | None) -> str:
     out = [text[: spans[0][1]]]
     for k in range(1, len(spans)):
         written = text[spans[k - 1][1] : spans[k][0]]
-        out.append(_BETWEEN.get(marks[k - 1], written) + text[spans[k][0] : spans[k][1]])
+        out.append(MARK_SEPARATORS.get(marks[k - 1], written) + text[spans[k][0] : spans[k][1]])
     ending = text[spans[-1][1] :].strip() if marks[-1] == "=" else marks[-1]
     return "".join(out) + (ending or ".")

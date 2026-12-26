@@ -1,5 +1,4 @@
 """What both installers show and do, before either draws it:  uv run python -m unittest discover -s tests"""
-import subprocess
 import sys
 import tempfile
 import threading
@@ -13,7 +12,7 @@ import psutil
 import fakes
 from deadlock_voice import gpu, logo, paths, wizard
 from deadlock_voice.heroes import HEROES
-from deadlock_voice.install import STEPS
+from deadlock_voice.install import STEPS, recommended_voices
 
 GB = 2**30
 
@@ -98,6 +97,26 @@ class Menu(unittest.TestCase):
 
     def test_the_volume_is_said_to_be_in_the_game_too(self):
         self.assertIn(wizard.SLIDER, wizard.VOLUME_HELP)
+        self.assertIn(wizard.SLIDER, wizard.LOUDNESS_HELP)
+
+    def test_the_menu_has_a_line_for_every_number_a_card_is_recommended(self):
+        # The lines' wording is in installer.yaml and the cards' limits are the graphics module's own.
+        recommended = {recommended_voices(gib * GB) for gib in range(0, 64)}
+        self.assertEqual(recommended, set(wizard.TIER_LABELS))
+        self.assertEqual(set(wizard.TIER_CARDS), set(wizard.TIER_LABELS))
+
+    def test_a_player_whose_hero_is_unknown_is_not_spoken_or_speaks_as_any_hero(self):
+        choices = wizard.unknown_hero_choices()
+        self.assertEqual(choices[0], ("is not spoken", ""))
+        self.assertEqual(sorted(hero for _, hero in choices[1:]), sorted(HEROES))
+        self.assertEqual([label for label, _ in choices[1:]], sorted(label for label, _ in choices[1:]))
+        self.assertIn(("speaks as Haze", "haze"), choices)
+
+    def test_the_colours_are_colours(self):
+        for name, colour in vars(wizard.PALETTE).items():
+            self.assertRegex(colour, r"^#[0-9A-F]{6}$", name)
+        for state, (_, colour) in wizard.STEP_MARKS.items():
+            self.assertTrue(hasattr(wizard.PALETTE, colour), state)
 
 
 class Review(unittest.TestCase):
@@ -366,6 +385,165 @@ class Running(unittest.TestCase):
         runner.stop()
         self.assertEqual(list(runner.events()), [wizard.Done(1)])
         self.assertEqual(runner.code, 1)
+
+
+class Pages(unittest.TestCase):
+    """wizard.Session: what the two front ends hold and draw, with the installation only replayed."""
+
+    def session(self, found=None, args=None, started=(True, "Training 2 voices has started.\nProgress: status.txt"),
+                **runner):
+        self.start = mock.Mock(return_value=started)
+        return wizard.Session(found or fakes.facts(), args,
+                              lambda arguments, voices: fakes.FakeRunner(arguments, voices, **runner), self.start)
+
+    def arguments(self, **given):
+        return mock.Mock(**{"hero": None, "voices": None, "game_hero": None, "volume": None, "no_autostart": False,
+                            "no_addon": False, "gpu": None, "train": False, **given})
+
+    def install(self, session):
+        """Run the replayed installation to its end, as a front end does, and give the last page."""
+        session.page = "progress"
+        for event in session.begin().events():
+            if isinstance(event, wizard.Step):
+                session.step_began(event)
+            elif isinstance(event, wizard.Done):
+                outcome = session.ended(event.code)
+        session.page = "done"
+        return outcome
+
+    def test_the_pages_come_in_order_and_each_has_a_name(self):
+        self.assertEqual(wizard.PAGES, ("welcome", "voices", "settings", "review", "progress", "done"))
+        self.assertEqual(set(wizard.PAGE_NAMES), set(wizard.PAGES))
+        session = self.session()
+        walked = [session.page]
+        while session.page != "done":
+            session.page = session.next_page
+            walked.append(session.page)
+        self.assertEqual(tuple(walked), wizard.PAGES)
+        self.assertEqual(session.next_page, "done")
+        session.page = "voices"
+        self.assertEqual(session.previous_page, "welcome")
+
+    def test_each_page_has_the_buttons_it_needs_and_no_others(self):
+        session = self.session()
+        seen = {}
+        for page in wizard.PAGES:
+            session.page = page
+            seen[page] = (session.can_go_back, session.can_go_on, session.can_leave, session.next_label,
+                          session.leave_label, session.offers_training)
+        self.assertEqual(seen, {
+            "welcome": (False, True, True, "Continue", "Quit", False),
+            "voices": (True, True, True, "Continue", "Quit", False),
+            "settings": (True, True, True, "Continue", "Quit", False),
+            "review": (True, True, True, "Install", "Quit", False),
+            "progress": (False, False, True, "Continue", "Stop", False),  # no way back, only to stop it
+            "done": (False, True, False, "Close", "Quit", False)})
+
+    def test_a_problem_stops_it_on_the_first_page(self):
+        session = self.session(fakes.facts(problems=["Deadlock was not found."]))
+        self.assertFalse(session.can_go_on)
+        self.assertEqual(session.exit_code, 1)  # closed before anything was installed
+
+    def test_it_starts_from_last_time_and_the_command_line(self):
+        session = self.session()
+        self.assertEqual(len(session.ticked), len(session.rows))
+        session = self.session(args=self.arguments(hero=["haze", "magician_savannah"], voices=4, volume=40))
+        self.assertEqual(session.ticked, {"haze", "magician"})  # either of Sinclair's voices ticks his row
+        self.assertEqual([line.voices for line in session.menu], [1, 6, 12, 4])  # off the menu: a line of its own
+        self.assertEqual((session.choices.voices, session.shown_volume), (4, 40))
+        self.assertEqual(len(self.session(args=self.arguments(hero=["all"])).ticked), len(HEROES) - 1)
+
+    def test_a_volume_that_changes_nothing_is_not_set(self):
+        session = self.session(fakes.facts(volume=80))
+        self.assertEqual(session.shown_volume, 80)
+        session.choose_volume(80)
+        self.assertIsNone(session.choices.volume)
+        session.choose_volume(250)
+        self.assertEqual((session.choices.volume, session.shown_volume), (100, 100))
+
+    def test_the_voices_page_follows_the_ticks_and_the_source(self):
+        session = self.session()
+        session.ticked = {"haze", "atlas"}
+        row = next(row for row in session.rows if row.key == "haze")
+        self.assertEqual(session.voices_lead, wizard.VOICES_LEAD)
+        self.assertEqual((session.row_note(row), session.to_fetch), ("328 MB", 2))
+        self.assertIn("656 MB to download", session.voices_totals()[0])
+        session.choices.train = True
+        self.assertIn("about 2 hours for the 2 ticked here", session.voices_lead)
+        self.assertEqual((session.row_note(row), session.to_fetch), ("to train", 0))
+        self.assertIn("2 to train", session.voices_totals()[0])
+        self.assertEqual(sorted(session.to_train), ["atlas", "haze"])
+
+    def test_the_card_the_recommendation_is_for_is_named(self):
+        self.assertEqual(self.session().recommended_note,
+                         "Recommended for your card: NVIDIA GeForce RTX 4070, 12 GB")
+        self.assertEqual(self.session(fakes.facts(card=None)).recommended_note, "")
+
+    def test_the_review_is_of_what_is_ticked(self):
+        session = self.session()
+        session.ticked = {"haze"}
+        self.assertEqual(dict(session.plan().lines)["Voices"], "download 1, 328 MB")
+        self.assertEqual(session.choices.heroes, ["haze"])
+
+    def test_an_installation_that_finishes(self):
+        session = self.session()
+        session.ticked = {"haze", "atlas"}
+        outcome = self.install(session)
+        self.assertTrue(session.began)
+        self.assertEqual(session.runner.arguments, wizard.command(session.choices))
+        self.assertEqual(session.runner.progress.voices, 2)  # what the voices step is measured by
+        self.assertEqual(set(session.step_states.values()), {"done"})
+        self.assertEqual((outcome.ok, outcome.headline, session.exit_code), (True, "Installed", 0))
+        self.assertEqual([text for text, _ in outcome.paragraphs],
+                         ["Add-on: installed for game build 6913\nVoices: 2 (Abrams, Haze)", wizard.PLAY_NOW,
+                          wizard.LOUDNESS_HELP, wizard.RUN_AGAIN])
+        self.assertFalse(session.offers_training)
+
+    def test_one_that_fails_or_is_stopped_names_the_step_and_shows_the_end_of_the_output(self):
+        session = self.session(fail=True)
+        outcome = self.install(session)
+        self.assertEqual((outcome.ok, outcome.headline, session.exit_code), (False, '"Voices" did not finish', 1))
+        self.assertEqual(session.step_states["Speech engine"], "done")
+        self.assertEqual(session.step_states["Voices"], "running")  # where it stopped
+        self.assertIn("Haze           downloaded (328 MB)", outcome.paragraphs[0][0])
+        self.assertLessEqual(len(outcome.paragraphs[0][0].split("\n")), wizard.TAIL_LINES)
+        self.assertEqual([text for text, _ in outcome.paragraphs[1:]], [wizard.LOG_HELP, wizard.RETRY_HELP])
+        session = self.session()
+        session.begin().stop()
+        session.page = "progress"
+        self.assertEqual(session.leave_label, "Stop")
+        self.assertEqual(session.ended(1).headline, 'Stopped during "Getting started"')
+
+    def test_voices_left_to_train_are_offered_at_the_end_and_started_once(self):
+        session = self.session()
+        session.ticked, session.choices.train = {"haze", "atlas"}, True
+        outcome = self.install(session)
+        self.assertEqual(session.runner.progress.voices, 1)  # none is downloaded: nothing to count
+        self.assertIn("--train", session.runner.arguments)
+        self.assertEqual(outcome.paragraphs[1], (wizard.training_offer(2), "warn"))
+        self.assertTrue(session.offers_training)
+        outcome = session.start_training()
+        self.start.assert_called_once_with(session.training)
+        self.assertEqual(sorted(session.training), ["atlas", "haze"])
+        self.assertEqual((outcome.ok, outcome.headline), (True, "Installed, and training"))
+        self.assertEqual(outcome.paragraphs, [("Training 2 voices has started.", "bold"), ("Progress: status.txt", "")])
+        self.assertFalse(session.offers_training)  # a second click must not start it again
+
+    def test_a_training_that_cannot_start_leaves_its_button(self):
+        session = self.session(started=(False, "Deadlock is running."))
+        session.ticked, session.choices.train = {"haze"}, True
+        self.install(session)
+        outcome = session.start_training()
+        self.assertEqual((outcome.ok, outcome.headline), (False, "The training was not started"))
+        self.assertEqual(outcome.paragraphs, [("Deadlock is running.", ""), (wizard.training_offer(1), "dim")])
+        self.assertTrue(session.offers_training)  # for when that is put right
+
+    def test_nothing_is_left_to_train_after_an_installation_that_failed(self):
+        session = self.session(fail=True)
+        session.ticked, session.choices.train = {"haze"}, True
+        self.install(session)
+        self.assertEqual(session.training, [])
+        self.assertFalse(session.offers_training)
 
 
 class Logo(unittest.TestCase):

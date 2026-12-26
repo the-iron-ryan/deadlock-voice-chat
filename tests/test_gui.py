@@ -18,7 +18,7 @@ except ImportError:  # a Python without the window toolkit
     tkinter = gui = None
 
 
-def texts(widget) -> str:
+def texts(widget: "tkinter.Misc") -> str:
     """Everything a page says, as one text."""
     said = []
     for child in widget.winfo_children():
@@ -61,17 +61,17 @@ class Window(unittest.TestCase):
 
     def finished(self, window):
         deadline = time.time() + 10
-        while window.page != "done" and time.time() < deadline:
+        while window.session.page != "done" and time.time() < deadline:
             window.root.update()
             time.sleep(0.01)
-        self.assertEqual(window.page, "done")
+        self.assertEqual(window.session.page, "done")
 
     def test_as_it_opens_everything_is_chosen(self):
         window = self.window()
-        self.assertEqual(window.page, "welcome")
+        self.assertEqual(window.session.page, "welcome")
         self.assertIn("NVIDIA GeForce RTX 4070, 12 GB", texts(window.frames["welcome"]))
         window.go_next()
-        self.assertEqual(len(window.ticked), len(HEROES) - 1)  # Sinclair's two voices are one box
+        self.assertEqual(len(window.session.ticked), len(HEROES) - 1)  # Sinclair's two voices are one box
         self.assertIn("14.8 GB to download", window.totals.cget("text"))
         window.go_next()
         self.assertEqual(window.voices.get(), 6)  # a 12 GB card
@@ -81,7 +81,8 @@ class Window(unittest.TestCase):
 
     def test_the_same_pages_as_the_terminal_wizard(self):
         from deadlock_voice import tui
-        self.assertEqual(gui.PAGES, tui.PAGES)
+        self.assertIs(gui.PAGES, tui.PAGES)
+        self.assertEqual(tuple(self.window().frames), tui.PAGES)
 
     def test_two_heroes_one_voice_and_no_addon_reach_the_installer(self):
         window = self.window()
@@ -90,19 +91,19 @@ class Window(unittest.TestCase):
         self.assertIn("nothing to download", window.totals.cget("text"))
         window.ticks["haze"].set(True)
         window.ticks["atlas"].set(True)
-        window._count()
+        window.count_voices()
         self.assertIn("2 of 44 ticked", window.totals.cget("text"))
         window.go_next()
         window.voices.set(1)
         window.volume.set(70)
         window.go_next()
-        self.assertEqual(window.page, "review")
+        self.assertEqual(window.session.page, "review")
         plan = texts(window.plan)
         for expected in ("download 2, 656 MB", "1, about 2.3 GB", "70%"):
             self.assertIn(expected, plan)
         self.assertEqual(window.next.cget("text"), "Install")
         window.addon.set(False)
-        window._plan()
+        window.draw_plan()
         self.assertIn("not installed", texts(window.plan))
         window.go_next()
         self.finished(window)
@@ -112,7 +113,7 @@ class Window(unittest.TestCase):
                          ["atlas", "haze"])
         self.assertEqual(arguments[arguments.index("--volume") + 1], "70")
         self.assertIn("--no-addon", arguments)
-        self.assertEqual((window.code, window.began), (0, True))
+        self.assertEqual((window.session.code, window.session.began), (0, True))
         self.assertIn("Installed", window.headline.cget("text"))
         self.assertIn("Voices: 2 (Abrams, Haze)", window.result.get("1.0", "end"))
         self.assertEqual(window.bar.cget("value"), 100)
@@ -127,7 +128,7 @@ class Window(unittest.TestCase):
             self.assertIn(label, said)
             self.assertIn(hint, said)
         window.source.set("train")
-        window._count()
+        window.count_voices()
         warning = window.lead.cget("text")
         for expected in ("takes a long time", "about 34 hours for the 45 ticked", "large graphics card",
                          "16 GB of video memory or more", "This card has 12 GB"):
@@ -137,7 +138,7 @@ class Window(unittest.TestCase):
         window.pick("none")
         window.ticks["haze"].set(True)
         window.ticks["magician"].set(True)  # Sinclair: two voices
-        window._count()
+        window.count_voices()
         self.assertIn("3 to train, about 2 hours", window.totals.cget("text"))
         window.go_next()
         window.go_next()
@@ -207,9 +208,9 @@ class Window(unittest.TestCase):
         window.ticks["haze"].set(True)
         window.go_next()
         window.go_back()
-        self.assertEqual((window.page, window.ticked), ("voices", {"haze"}))
+        self.assertEqual((window.session.page, window.session.ticked), ("voices", {"haze"}))
         window.pick("invert")
-        self.assertEqual(len(window.ticked), len(HEROES) - 2)
+        self.assertEqual(len(window.session.ticked), len(HEROES) - 2)
 
     def test_a_problem_leaves_only_quit(self):
         window = self.window(fakes.facts(game_dir=None, problems=["Deadlock was not found. Install it through Steam."]))
@@ -226,17 +227,18 @@ class Window(unittest.TestCase):
         self.finished(window)
         self.assertIn('"Voices" did not finish', window.headline.cget("text"))
         self.assertIn("Run this again", window.result.get("1.0", "end"))
-        self.assertEqual(window.code, 1)
+        self.assertEqual(window.session.code, 1)
 
     def test_stopping_in_the_middle(self):
         window = self.window(hold=True)
         for _ in range(4):
             window.go_next()
         deadline = time.time() + 5
-        while window.state["Voices"] != "running" and time.time() < deadline:
+        while window.session.step_states["Voices"] != "running" and time.time() < deadline:
             window.root.update()
             time.sleep(0.01)
-        self.assertEqual((window.page, window.state["Speech engine"], window.state["Voices"]),
+        states = window.session.step_states
+        self.assertEqual((window.session.page, states["Speech engine"], states["Voices"]),
                          ("progress", "done", "running"))
         self.assertEqual(window.leave.cget("text"), "Stop")
         with mock.patch.object(gui.messagebox, "askyesno", lambda *a, **k: True):
@@ -255,8 +257,8 @@ class Window(unittest.TestCase):
     def test_heroes_and_voices_named_on_the_command_line_are_set(self):
         asked = mock.Mock(hero=["haze"], voices=4, game_hero=None, volume=None, no_autostart=False, no_addon=False, gpu=None)
         window = self.window(args=asked)
-        self.assertEqual(window.ticked, {"haze"})
-        self.assertEqual([line.voices for line in window.menu], [1, 6, 12, 4])
+        self.assertEqual(window.session.ticked, {"haze"})
+        self.assertEqual([line.voices for line in window.session.menu], [1, 6, 12, 4])
         self.assertEqual(window.read().voices, 4)
 
     def test_signs_are_spelt_out_where_the_font_has_none(self):

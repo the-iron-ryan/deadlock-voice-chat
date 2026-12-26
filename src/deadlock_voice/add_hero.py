@@ -32,30 +32,36 @@ import re
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import psutil
 
+from . import config
 from .dataset import dataset_dir
-from .paths import DATA_DIR, MODELS_DIR, PROJECT_ROOT
+from .paths import LOGS_DIR, MODELS_DIR, PROJECT_ROOT
 from .system import background, command_lines, file_name, stay_awake, stop_tree
 
-_LOGS = DATA_DIR / "logs"
-STATUS = _LOGS / "status.txt"  # a line when each step starts and ends: how a run is followed
-_TRAIN, _EVAL = "deadlock_voice.gsv", "deadlock_voice.evaluate"
-_SELF = {"dlv-add-hero", "deadlock_voice.add_hero"}
-_started: list[subprocess.Popen] = []
+RETRY_BATCH_SIZE: int = config.load("release")["training"]["retry_batch_size"]
+
+STATUS: Path = LOGS_DIR / "status.txt"  # a line when each step starts and ends: how a run is followed
+TRAIN_MODULE: str = "deadlock_voice.gsv"
+EVAL_MODULE: str = "deadlock_voice.evaluate"
+PROGRAM_NAMES: set[str] = {"dlv-add-hero", "deadlock_voice.add_hero"}  # what a run of this program is started as
+started: list[subprocess.Popen[bytes]] = []
 
 
-def _note(text: str) -> None:
+def note(text: str) -> None:
+    """Print a dated line and add it to status.txt."""
     line = f"{time.strftime('%m-%d %H:%M')} {text}"
     print(line, flush=True)
     with STATUS.open("a", encoding="utf-8") as f:
         f.write(line + "\n")
 
 
-def _step(name: str, module: str, *args: str) -> bool:
-    _note(f"start {name}")
-    with (_LOGS / f"{name}.log").open("w", encoding="utf-8") as log:
+def step(name: str, module: str, *args: str) -> bool:
+    """Run one module of the project to its end, logging to <name>.log; whether it succeeded."""
+    note(f"start {name}")
+    with (LOGS_DIR / f"{name}.log").open("w", encoding="utf-8") as log:
         process = subprocess.Popen([sys.executable, "-u", "-m", module, *args], cwd=PROJECT_ROOT,
                                    stdout=log, stderr=subprocess.STDOUT)
         try:
@@ -63,7 +69,7 @@ def _step(name: str, module: str, *args: str) -> bool:
         except BaseException:
             stop_tree(process)
             raise
-    _note(f"end   {name} exit={code}")
+    note(f"end   {name} exit={code}")
     return code == 0
 
 
@@ -77,35 +83,52 @@ def also(hero: str) -> str:
 
 
 def add(hero: str, gpt_only: bool = False, check_only: bool = False) -> None:
-    (_LOGS / f"done_{hero}").unlink(missing_ok=True)
+    """Train one hero, pick its reference clips and measure it, leaving done_<hero> at the end."""
+    done = LOGS_DIR / f"done_{hero}"
+    done.unlink(missing_ok=True)
+    retry_batch = str(RETRY_BATCH_SIZE)
     sovits = MODELS_DIR / hero / "sovits.pth"
     if gpt_only:
-        _step(f"gpt_{hero}", _TRAIN, "--hero", hero, "--gpt-only")
+        step(f"gpt_{hero}", TRAIN_MODULE, "--hero", hero, "--gpt-only")
     elif not check_only:
         before = sovits.stat().st_mtime_ns if sovits.is_file() else None
-        if not _step(f"train_{hero}", _TRAIN, "--hero", hero):
+        if not step(f"train_{hero}", TRAIN_MODULE, "--hero", hero):
             if sovits.is_file() and sovits.stat().st_mtime_ns != before:
                 # The long half finished; only the prosody half is missing.
-                _step(f"gpt_{hero}", _TRAIN, "--hero", hero, "--gpt-only", "--gpt-batch-size", "6")
+                step(f"gpt_{hero}", TRAIN_MODULE, "--hero", hero, "--gpt-only", "--gpt-batch-size", retry_batch)
             else:
-                _step(f"train_{hero}_retry", _TRAIN, "--hero", hero, "--batch-size", "6")
+                step(f"train_{hero}_retry", TRAIN_MODULE, "--hero", hero, "--batch-size", retry_batch)
     if sovits.is_file() and (MODELS_DIR / hero / "gpt.ckpt").is_file():
         extra = also(hero)
-        _step(f"audition_{hero}", _EVAL, "--hero", hero, "--audition", "--apply", *(["--also", extra] if extra else []))
-        _step(f"eval_{hero}", _EVAL, "--hero", hero, "--name", "auto")
+        step(f"audition_{hero}", EVAL_MODULE, "--hero", hero, "--audition", "--apply",
+             *(["--also", extra] if extra else []))
+        step(f"eval_{hero}", EVAL_MODULE, "--hero", hero, "--name", "auto")
     else:
-        _note(f"SKIP  {hero}: no trained weights")
-    (_LOGS / f"done_{hero}").touch()
+        note(f"SKIP  {hero}: no trained weights")
+    done.touch()
 
 
 def start(heroes: list[str], *options: str) -> int:
-    """Begin a run that carries on by itself, after the terminal or the installer is closed; its process id."""
-    _LOGS.mkdir(parents=True, exist_ok=True)
-    with (_LOGS / "add_hero.log").open("w", encoding="utf-8") as log:
+    """Begin a run that carries on by itself, after the terminal or the installer is closed.
+
+    Parameters
+    ----------
+    heroes : list[str]
+        The codenames to train, in order.
+    *options : str
+        `--gpt-only` or `--check-only`, passed on to the run.
+
+    Returns
+    -------
+    int
+        The run's process id.
+    """
+    LOGS_DIR.mkdir(parents=True, exist_ok=True)
+    with (LOGS_DIR / "add_hero.log").open("w", encoding="utf-8") as log:
         process = subprocess.Popen([sys.executable, "-u", "-m", "deadlock_voice.add_hero", *options, *heroes],
                                    cwd=PROJECT_ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
                                    **background())
-    _started.append(process)  # kept, so that Python does not complain of a program it no longer watches
+    started.append(process)  # kept, so that Python does not complain of a program it no longer watches
     return process.pid
 
 
@@ -114,21 +137,23 @@ def runs() -> list[psutil.Process]:
     me = psutil.Process()
     mine = {me.pid, *(parent.pid for parent in me.parents())}  # `uv run dlv-add-hero --stop` is one too
     return [process for process, command in command_lines()
-            if process.pid not in mine and any(file_name(word).removesuffix(".exe") in _SELF for word in command[:5])]
+            if process.pid not in mine
+            and any(file_name(word).removesuffix(".exe") in PROGRAM_NAMES for word in command[:5])]
 
 
 def stop() -> int:
-    """End every run and the training it is in the middle of; how many there were."""
+    """End every run and the training it is in the middle of, and return how many there were."""
     found = runs()
     outer = [run for run in found if not any(parent in found for parent in run.parents())]
     for run in outer:
         stop_tree(run, grace=5.0)
     if outer:
-        _note("STOP  ended by --stop; the hero it was on is left half done and is trained again next time")
+        note("STOP  ended by --stop; the hero it was on is left half done and is trained again next time")
     return len(outer)
 
 
 def main() -> None:
+    """Run `dlv-add-hero`."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("heroes", nargs="*", metavar="codename")
     only = parser.add_mutually_exclusive_group()
@@ -137,7 +162,7 @@ def main() -> None:
     parser.add_argument("--background", action="store_true", help="carry on after the terminal is closed")
     parser.add_argument("--stop", action="store_true", help="end a run that was started with --background")
     args = parser.parse_args()
-    _LOGS.mkdir(parents=True, exist_ok=True)
+    LOGS_DIR.mkdir(parents=True, exist_ok=True)
     if args.stop:
         ended = stop()
         print(f"Stopped {ended} run{'s' if ended != 1 else ''}." if ended else "Nothing was running.")
