@@ -7,28 +7,17 @@ subtitled recordings (87 minutes, the most of any hero here).
 
 ## Who she is
 
-A sandman: an agent of the OSIC who walks into her targets' dreams.
-"Dreamwalker", "Dreamstalker". She was trained by the OSIC, has dedicated
-her life to it "because she loves her country", knows it is flawed and
-holds that the ends justify the means. She has read the file on every other
-hero, has orders to kill two of them, and warns the rest not to draw the
-OSIC's attention. Off duty she plays chess and the cello, and is looking
-after Rem, who calls her his mom. Nobody wants to fight her, because nobody
-wants the OSIC angry.
+A sandman: an agent of the OSIC who walks into her targets' dreams. She is
+loyal to it "because she loves her country" and holds that the ends justify
+the means. She softens only for Rem, whom she looks after.
 
 ## How she talks
 
-- **Tone**: a professional giving a briefing. Level, controlled, exact;
-  threats are statements of procedure ("Seven has been dealt with"). Dry
-  humour, rarely. She softens only for Rem.
+- **Tone**: a professional giving a briefing: level, controlled, exact, with threats stated as procedure ("Seven has been dealt with").
 - **Accent**: none noted by the wiki.
-- **Voice**: every recording has a smoky after-ring, part of how she sounds
-  in the game: her longer lines take most of a second to die away. The
-  model reproduces it (0.8 s against 0.9 s).
-- **Pace**: measured, 12.5 letters per second, among the slowest. Her
-  commas are real pauses (0.12 s) and a full stop is 0.58 s.
-- **Range**: wider than the briefing manner suggests. Her exclamations
-  average +1.04 and her loudest line is at +2.85; in combat she barks.
+- **Voice**: every recording has a smoky after-ring that takes most of a second to die away on longer lines; the model reproduces it (0.8 s against 0.9 s).
+- **Pace**: 12.5 letters per second, among the slowest, with 0.12 s at a comma and 0.58 s at a full stop.
+- **Range**: her exclamations average +1.04 and her loudest line is at +2.85; in combat she barks.
 
 ## Catch phrases and signature words
 
@@ -39,23 +28,22 @@ Counted against the rest of the cast: **"the OSIC"** (25 lines),
 see me until it's too late." and "I dedicated my life to the OSIC, I won't
 fail them."
 
-Typing one of her recorded lines plays the recording.
-
 Pronunciations fixed for her lines: `Sephren` (a character in Paige's
 books, "SEF-rin"), `cretins`, `protegee`, `oughtta`, `martyring`, and
-`fortu-` (a word she is cut off in). "OSIC" is said letter by letter and "ETS" likewise.
+`fortu-` (a word she is cut off in). "OSIC" is said letter by letter and
+"ETS" likewise.
 
 ## What that became in the mod
 
+The audition's picks stood for all three levels.
+
 | Setting | Clip | Why |
 |---|---|---|
-| Ordinary sentences | `haze_happy_09`: "This mission will be over soon." | The level voice of someone reporting. Best of the calm clips auditioned: her pace (12.1 letters per second against 12.5), a clear comma pause, no glitches. |
+| Ordinary sentences | `haze_happy_09`: "This mission will be over soon." | Best of the calm clips auditioned: her pace (12.1 letters per second against 12.5), a clear comma pause, no glitches. |
 | `!` | `haze_kill_ghost_02`: "Geist and her shackled specter will be back." | Lands on her real exclamations (+1.07 against +1.04). |
 | `!!` / ALL CAPS | `haze_killstreak_mid_02`: "I'll show you what power really looks like." | The best of twelve: a real shout (+1.85) that kept her voice better than the louder ones. |
 | Pause between sentences | 0.24 s inserted | Gives 0.58 s between sentences, her own full stop. |
-| Comma retries | 2 | A sentence with a comma is made three times over, all at once, and the first take with the most pauses is kept. Missed commas went from 4 of 28 to none. Three takes made together take about 40% longer than one. |
-
-The audition's picks stood for all three levels.
+| Comma retries | 2 | Missed commas went from 4 of 28 to none. |
 
 ## Measured result
 
@@ -76,16 +64,13 @@ measurements on her real recordings:
 | Speaker similarity | 0.760 | 0.862 (Rat King scores 0.479 against her) |
 | Words a speech recogniser got wrong | 6% | |
 
-The only hero so far with every typed comma kept, the name list included.
+She was the only hero at the time of measuring with every typed comma kept,
+the name list included.
 
 ## Not verified
 
-Nobody has listened to this voice yet. Two things in the numbers to listen
-for. Her plain lines come out livelier than her real ones (-0.04 against
--0.21), and in 2 of 24 pairs the "!" version was not the more forceful one:
-her calm and raised settings are closer together at the bottom than they
-should be. And similarity is 0.10 under her real clips at every level
-(0.77, 0.76, 0.73 against 0.85, 0.87, 0.87), the same shortfall as the two
-other heroes whose recordings carry an effect, Rem and Vindicta. One
-training line of hers had "OSIC" labelled as a word instead of letters
-(fixed for any retrain; not retrained for).
+Nobody has listened to this voice yet. Things to listen for:
+
+- Her plain lines come out livelier than her real ones, and in 2 of 24 pairs the "!" version was not the more forceful one: her calm and raised settings are too close together at the bottom.
+- Similarity is 0.10 under her real clips at every level (0.77, 0.76, 0.73 against 0.85, 0.87, 0.87), the same shortfall as Rem and Vindicta, the other two heroes whose recordings carry an effect.
+- One training line of hers had "OSIC" labelled as a word instead of letters. It is fixed for any retrain, and she was not retrained for it.

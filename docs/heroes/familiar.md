@@ -7,25 +7,14 @@ Voice actor: not credited on the wiki. Sources: deadlock.wiki pages *Rem*,
 ## Who he is
 
 "A sleepy, helpful Hero": a child from a world of dreams, stranded in New
-York with his Lil Helpers and his lucky pillow, who wants to go home, partly
-so he can sleep some more. Nobody is sure what he is (a familiar, a figment,
-a night terror). He is curious, blunt, can't read, doesn't know what
-"sarcastic" means, tells people what they smell like, and hopes his team
-will be his friends for life. Enemies feel bad about hurting him. His name
-is from REM sleep.
+York, who wants to go home and sleep some more. He is curious and blunt and
+says exactly what he thinks.
 
 ## How he talks
 
-- **Tone**: small, soft, drowsy and matter-of-fact. A child saying what he
-  thinks. The wiki's pick is the whole character: "I don't know, you guys do
-  it."
-- **Voice**: a high child's voice; his "asleep" lines exist in the game
-  files without subtitles and are not part of the training set. Every one
-  of his recordings carries an echo that takes about a second to die away,
-  as if he were speaking in a large empty room. It is part of how he sounds
-  in the game, so it was left in.
-- **Pace**: slow and even, 12.2 letters per second. Commas are not pauses
-  (0.08 s) and a full stop is short, 0.44 s.
+- **Tone**: small, soft, drowsy and matter-of-fact. The wiki's pick is the whole character: "I don't know, you guys do it."
+- **Voice**: a high child's voice. Every recording carries an echo that takes about a second to die away; it is part of how he sounds in the game, so it was left in. His "asleep" lines have no subtitles and are not in the training set.
+- **Pace**: slow and even, 12.2 letters per second. Commas are not pauses (0.08 s) and a full stop is short, 0.44 s.
 
 ## Catch phrases and signature words
 
@@ -33,8 +22,6 @@ Counted against the rest of the cast: **"nap"** / **"naps"**, **"sleep"**,
 **"pillow"**, **"bed"**, **"dreams"**, **"smells like"** ("He smells
 like..."), **"I wanna play"**, **"buddies"**, **"friends"**, **"silly"**,
 **"neat"**, **"scary"**, **"bye"**, **"I bet"**, **"I don't know"**.
-
-Typing one of his recorded lines plays the recording.
 
 Pronunciations fixed for his lines: `whoopsie`, `s'mores`, `quinceanera`,
 `mmhmm`, `shh`, and the names he gets wrong on purpose (`McGiniginis`,
@@ -52,19 +39,20 @@ way he says it.
 
 ### Joining sentences over an echo
 
-Sentences are synthesised one at a time and joined. For every other hero
-that means: trim the quiet off each, put a fixed silence between. Rem's
-sentences do not end in quiet; they end in up to a second of echo, and how
-much of it there is varies from 0.2 to 0.7 s. Joined the usual way, his
-sentences stood 0.81 s apart where he leaves 0.44 s, because in his
-recordings the next sentence starts while the last one is still ringing.
+Other heroes' sentences are synthesised one at a time, trimmed of quiet and
+joined with a fixed silence. Rem's sentences end in up to a second of echo (0.2 to 0.7 s of it, varying), not
+quiet, and in his recordings the next sentence starts while the last is still
+ringing.
 
-A fixed overlap fixed the average and broke the spread: 8 of 20 full stops
-came out under 0.2 s. What works is to count the pause from where the
-speech itself stops (the last moment within 20 dB of the sentence's peak)
-and mix the next sentence in over the tail (`echo` in `config/heroes.yaml`,
-`join_wavs` in `voice.py`). The synthesised voice has the echo too: it
-dies away in 1.1 s, against 1.2 s in his recordings.
+| Way of joining | Result |
+|---|---|
+| The usual way | Sentences 0.81 s apart, where he leaves 0.44 s |
+| A fixed overlap | Right on average, but 8 of 20 full stops under 0.2 s |
+| In use: count the pause from where the speech itself stops (the last moment within 20 dB of the sentence's peak) and mix the next sentence in over the tail | 0.44 s, and 0 of 20 full stops under 0.2 s |
+
+The setting is `echo` in `config/heroes.yaml`; the code is `join_wavs` in
+`voice.py`. The synthesised voice has the echo too: it dies away in 1.1 s,
+against 1.2 s in his recordings.
 
 ## Measured result
 
@@ -88,12 +76,7 @@ same measurements on his real recordings:
 
 ## Not verified
 
-Nobody has listened to this voice yet, and of the heroes so far this is the
-one whose numbers are least reassuring. Similarity is 0.10 under his real
-clips (the others are 0.02 to 0.06 under), at every level: 0.73 plain, 0.68
-on "!", 0.72 on "!!", where his real clips score 0.81, 0.81 and 0.78. The
-recogniser gets one word in ten wrong ("urn" as "burn", "lane" as "lame",
-"Stop" as "Stump"); a child's voice under an echo is hard for it, and may be
-hard for the model too. He is still far closer to Rem than to anyone else
-(another hero scores 0.42). Whether the echo sounds right where sentences
-are joined needs an ear.
+- Nobody has listened to this voice yet, and of the heroes trained up to him his numbers are the least reassuring.
+- Similarity is 0.10 under his real clips (the others are 0.02 to 0.06 under) at every level: 0.73 plain, 0.68 on "!", 0.72 on "!!", where his real clips score 0.81, 0.81 and 0.78. He is still far closer to Rem than to anyone else (another hero scores 0.42).
+- The recogniser gets one word in ten wrong ("urn" as "burn", "lane" as "lame", "Stop" as "Stump"). A child's voice under an echo is hard for it, and may be hard for the model too.
+- Whether the echo sounds right where sentences are joined needs an ear.

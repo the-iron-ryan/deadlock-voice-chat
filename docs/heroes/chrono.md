@@ -7,19 +7,14 @@ subtitled recordings (56 minutes).
 
 ## Who she is
 
-A member of Paradox, "a notorious thieves' guild... one that prides themselves
-on constructing elaborate heists that target the most untouchable of
-individuals and institutions" and shows what it steals in pop-up museums (the
-game's biography). Each member wears a mask and takes the organisation's name.
-The wiki describes this one as a bored rich woman turned master thief:
-playful, jokey, clever, someone who likes to win with style and who turns
-serious only when Paradox is disrespected ("Paradox, will remember this
-insult.").
+A masked member of Paradox, a thieves' guild known for elaborate heists, who
+takes the organisation's name. The wiki describes her as a bored rich woman
+turned master thief: playful, jokey, clever, someone who likes to win with
+style and who turns serious only when Paradox is disrespected.
 
 ## How she talks
 
-- **Tone**: playful and smug, in no hurry: "Sometimes you need time tricks.
-  other times. you just need explosives.", "Yes Silver. you are a very scary
+- **Tone**: playful and smug, in no hurry: "Yes Silver. you are a very scary
   bounty hunter."
 - **Accent**: Scottish, per the wiki.
 - **Pace**: 15.7 letters per second, with 0.06 s at a comma and 0.68 s at a
@@ -34,12 +29,9 @@ insult.").
 Words that are mostly hers, counted against the whole cast (number of her
 lines in brackets): **"museum"** (7), **"stealing"** (6), **"secrets"** (5),
 **"interest"** (5), **"wall's"** (3), **"swapping"** (3), **"pulse"** (3),
-**"blackmail"** (3), **"explosives"** (3), **"pace"** (3). Time, theft and
-other people's failings: "Time's wasting. Heh. That was a little time joke.",
-"I'm not gonna let you steal a whole island before I do.", "That gun has
-history Holliday. I want it.", "High risk. high reward!"
-
-Typing one of the recorded lines plays the recording.
+**"blackmail"** (3), **"explosives"** (3), **"pace"** (3). Her subjects are
+time, theft and other people's failings: "I'm not gonna let you steal a whole
+island before I do.", "High risk. high reward!"
 
 ## What that became in the mod
 
@@ -71,16 +63,16 @@ the same measurements on her real recordings:
 | Speaker similarity | 0.775 | 0.776 (another hero scores 0.569) |
 | Words a speech recogniser got wrong | 7% | 8% (of 278 words in 50 recordings) |
 
-The voice match is at its ceiling (0.775 against 0.776), and a recogniser gets
-no more of her words wrong than it does on her real recordings. Plain chat is
-at the pace of her slower lines and exclaimed chat at her median. Plain lines
-come out flatter than her recordings (-0.65 against -0.49), and "!" a little
-under her usual exclamation, so that "!!" has somewhere to go.
+Plain chat is at the pace of her slower lines. Plain lines come out flatter
+than her recordings, and "!" a little under her usual exclamation, so that
+"!!" has somewhere to go.
 
 ## Not verified
 
-Nobody has listened to this voice. Two things to check. The speed-up: this is
-the first voice here that is run faster than the model made it, and although
-nothing measured went wrong (no glitched takes, commas kept), a stretch like
-that can sound hurried. And whether flat plain lines still sound playful. The
-Scottish accent is not measured by anything here.
+Nobody has listened to this voice. Two things to check:
+
+- The speed-up: nothing measured went wrong (no glitched takes, commas kept),
+  but a stretch of the model's own speech can sound hurried.
+- Whether flat plain lines still sound playful.
+
+The Scottish accent is not measured by anything here.

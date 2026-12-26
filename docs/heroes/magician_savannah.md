@@ -2,44 +2,33 @@
 
 Voice actor: Andia Winslow, per the wiki. Sinclair is two people in one body;
 this page is Savannah. Henry, the voice the hero starts every match with, has
-his own page (`magician`). Sources: deadlock.wiki pages *Sinclair*,
-*Sinclair/Lore* and *Sinclair/Quotes*, the game's subtitle file and hero
-biography, and measurement of her 517 subtitled recordings (9 minutes).
+his own page ([`magician`](magician.md)). Sources: deadlock.wiki pages
+*Sinclair*, *Sinclair/Lore* and *Sinclair/Quotes*, the game's subtitle file
+and hero biography, and measurement of her 517 subtitled recordings (9
+minutes).
 
 ## Who she is
 
-"The Spectacular Savannah", a stage magician, married to Henry since just
-after high school and bound to him by a blood mystic "for eternity" (the
-game's biography). An accident on stage killed them both: "Henry claims
-Savannah was out of position. Savannah says Henry didn't wait for his cue."
-They share one body as "a bickering pair of ghosts", and in the game the voice
-swaps between them each time the body dies. The wiki calls her the gentler and
-more straightforward of the two.
+"The Spectacular Savannah", a stage magician killed with her husband Henry by
+an on-stage accident and bound to him: they share one body as "a bickering
+pair of ghosts" (the game's biography), and in the game the voice swaps
+between them each time the body dies. The wiki calls her the gentler and more
+straightforward of the two.
 
 ## How she talks
 
-- **Tone**: the same patter as Henry's, cooler and more level: "Can we please
-  pretend to like each other for sixty minutes?", "You don't want Henry
-  driving the body he makes, horrible decisions.", "The Spectacular Savannah,
-  is here to make things right."
+- **Tone**: the same patter as Henry's, cooler and more level ("Can we please pretend to like each other for sixty minutes?").
 - **Accent**: none noted by the wiki.
-- **Pace**: 17.8 letters per second, with 0.06 s at a comma and 0.60 s at a
-  full stop. She never says two sentences in one recording, so no full stop of
-  hers could be measured; the cast's typical 0.6 s stands in.
-- **Range**: her usual exclamation is +0.85, the top tenth are at +1.77 and
-  the most forceful line is +2.16. She has under ten minutes of recordings,
-  nine tenths of them pings, and five lines outside the pings longer than
-  three seconds.
+- **Pace**: 17.8 letters per second, with 0.06 s at a comma and 0.60 s at a full stop. She never says two sentences in one recording, so no full stop of hers could be measured; the cast's typical 0.6 s stands in.
+- **Range**: her usual exclamation is +0.85, the top tenth are at +1.77 and the most forceful line is +2.16.
+- **Material**: under ten minutes of recordings, nine tenths of them pings, and five lines outside the pings longer than three seconds.
 
 ## Catch phrases and signature words
 
 Words that are mostly hers, counted against the whole cast (number of her
 lines in brackets): **"henry"** (15), **"bolt"** (3). The act and the
-marriage: "I am the spectacular savannah!", "Introducing the magnificent
-Henry!", "I'll go fix Henry's mistakes!", "Yeah the feeling's mutual buddy.",
-"Magic changes people!"
-
-Typing one of the recorded lines plays the recording.
+marriage: "I'll go fix Henry's mistakes!" and "Yeah the feeling's mutual
+buddy."
 
 ## What that became in the mod
 
@@ -70,20 +59,16 @@ final`), against the same measurements on her real recordings:
 | Speaker similarity | 0.738 | 0.810 (another hero scores 0.553) |
 | Words a speech recogniser got wrong | 5% | 2% (of 271 words in 47 recordings) |
 
-With the 3% slow-down plain chat is at her pace (18.0 letters a second against
-a median of 17.9) and close to her level (-0.29 against -0.39). "!" is near
-her usual exclamation (+0.78 against +0.85) and "!!" is clearly above it
-(+1.23). There are no glitched takes in 84. In a match, a chat message from
+These figures are with the 3% slow-down. In a match, a chat message from
 Sinclair is spoken whole by Henry or by her, picked at random for each
 message; choosing "Sinclair (Savannah)" in the chat page always gives her.
 
 ## Not verified
 
-Nobody has listened to this voice. It was trained on under ten minutes of
-recordings, where most heroes have about fifty. A recogniser gets 5% of the
-words wrong against 2% on her real recordings (one take of each of 21 lines,
-so about three words more). Commas are held much longer than hers (0.27 s
-against 0.06 s). Her full stop could not be measured, so the pause between
-sentences is set to give the cast's typical one. Voice match is 0.74 against
-0.81 overall and 0.65 on shouted lines; the real clips it is compared with
-were also trained on, because none of her held-out clips is long enough.
+Nobody has listened to this voice.
+
+- It was trained on under ten minutes of recordings, where most heroes have about fifty.
+- The recogniser's 5% against 2% is about three words more: it heard one take of each of 21 lines.
+- Commas are held much longer than hers.
+- Her full stop could not be measured, so the pause between sentences is set to give the cast's typical one.
+- Voice match is 0.65 on shouted lines. The real clips it is compared with were also trained on, because none of her held-out clips is long enough.

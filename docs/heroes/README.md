@@ -55,45 +55,44 @@ was set up in the mod because of it.
 
 - **The Deadlock wiki** (<https://deadlock.wiki>): each hero's main page, its
   `/Lore` page (biography, personality, relationships) and its `/Quotes` page.
-  Read on 2026-12-09 (the first fifteen heroes) and 2026-12-11 (the rest).
 - **The game's own files**: every subtitled voice line (`dlv-extract`), and
   the hero biographies in `resource/localization/citadel_heroes/`.
 - **Measurement of the recordings** (`prosody.py`): how long the hero pauses
   at commas and full stops, how fast they talk, and how forceful each line is.
 
-"Signature words" in each page are counted, not guessed: words and phrases
-the hero says several times that the rest of the cast rarely or never says
-(pings left out, since every hero shares those).
+"Signature words" in each page are counted: words and phrases the hero says
+several times that the rest of the cast rarely or never says. Pings are left
+out, since every hero shares those.
 
 ## What a hero's character turns into
 
 The model is trained on all of a hero's lines, so accent and vocabulary come
-from the recordings themselves. What is chosen by hand, per hero:
+from the recordings. What is chosen by hand, per hero:
 
-- **Three reference clips** (`config/heroes.yaml`): the synthesiser imitates the
-  delivery of a real clip, one for ordinary sentences, one for "!" and one
-  for "!!" or ALL CAPS. The ordinary one is picked to sound like the hero's
-  usual self as the wiki describes it, not merely to be average. Candidates
-  are tried with `dlv-eval --audition` and the choice checked with `dlv-eval`.
+- **Three reference clips** (`config/heroes.yaml`), whose delivery the
+  synthesiser imitates: one for ordinary sentences, one for "!" and one for
+  "!!" or ALL CAPS. The ordinary one is picked to sound like the hero's usual
+  self as the wiki describes it, not merely to be average. Candidates are
+  tried with `dlv-eval --audition` and the choice checked with `dlv-eval`.
 - **The pause between sentences**, set to the hero's own measured pause at a
-  full stop. A fast talker gets a short one.
+  full stop: a fast talker gets a short one.
 - **Pronunciations** of names and invented words in their lines
   (`pronunciations.rep`), checked against the recordings.
 - **Catch phrases**: a message that matches one of the hero's recorded lines
-  plays the original recording, so these are heard exactly as in the game.
+  plays the original recording.
 
 ## Reading the numbers
 
-Each page ends with a table from `dlv-eval`. "Arousal" is how forcefully a
-line is delivered, relative to that hero: 0 is their average line, +1 is one
-standard deviation more forceful (higher pitch, brighter voice). The target
-for each row is the same figure measured on the hero's real recordings.
+Each page ends with a table from `dlv-eval`.
 
-"Words a speech recogniser got wrong" has a second column for the pages
-written from 2026-12-12 on: the same recogniser on fifty of the hero's real
-recordings. It gets a fifth of Bebop's own words wrong (he is Cockney) and a
-fiftieth of Pocket's, so the synthesised figure only means something beside
-it.
+- **Arousal** is how forcefully a line is delivered, relative to that hero: 0
+  is their average line, +1 is one standard deviation more forceful (higher
+  pitch, brighter voice). The target for each row is the same figure measured
+  on the hero's real recordings.
+- **Words a speech recogniser got wrong** has a second column in the later
+  pages: the same recogniser on fifty of the hero's real recordings. It gets
+  a fifth of Bebop's own words wrong (he is Cockney) and a fiftieth of
+  Pocket's, so the synthesised figure only means something beside it.
 
 No number here says the voice sounds right. They say the model pauses where
 asked, raises its voice when asked, stays intelligible to a speech

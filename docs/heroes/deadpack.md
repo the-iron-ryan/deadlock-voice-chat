@@ -9,21 +9,17 @@ file and hero biography, and measurement of his 1,776 subtitled recordings
 ## Who he is
 
 A living skeleton who works for Fairfax Industries as product tester, safety
-specialist and salesman. He is in the ritual to demonstrate the Chimera Mark
-1, a prototype jetpack built by McGinnis ("Maggie") that runs on refined soul
-extract and tends to overheat. He has been "shot, stabbed, impaled,
-defenestrated, blown up, atomized, and decapitated" for the company and
-regards all of it as research. A company man: Maximilian Fairfax "made him
-the man he is today", and there is no such thing as bad publicity.
+specialist and salesman, and is in the ritual to demonstrate the Chimera Mark
+1, a prototype jetpack built by McGinnis ("Maggie"). A company man who regards
+every death on the job as research.
 
 ## How he talks
 
 - **Tone**: a showman giving a product demonstration. Bright, loud,
   relentless; he stays upbeat while dying, and is the only hero whose death
-  lines are full sentences. Other heroes find him long-winded.
+  lines are full sentences.
 - **Pace**: patter. The fastest talker of the cast so far at 16.9 letters
-  per second, with the shortest full stop: 0.22 s (Rat King 0.59 s). He
-  barely breathes between sentences.
+  per second, with the shortest full stop: 0.22 s (Rat King 0.59 s).
 - **Accent**: none noted by the wiki; a mid-century American announcer's
   delivery.
 
@@ -38,8 +34,6 @@ the Chimera"**, **"demonstration"**, **"products"**, **"helluva"**,
 The wiki's pick: "I will soar like an angel before crashing down like the
 Morningstar!"
 
-Typing one of his recorded lines plays the recording.
-
 Pronunciations fixed for his lines: the subtitles write "Chimera **Mk** 1",
 which he says as "Mark" (checked in the recordings); `Maximillan` (a
 misspelling of Maximilian in one subtitle), `Valkyries`, `flamethrower`,
@@ -48,9 +42,10 @@ misspelling of Maximilian in one subtitle), `Valkyries`, `flamethrower`,
 "Strix", "Fairfax" and "jetpack" were already read correctly.
 
 ## What that became in the mod
+
 | Setting | Clip | Why |
 |---|---|---|
-| Ordinary sentences | `deadpack_kill_artist_02`: "Combat isn't for you Violet, consider an internship at Fairfax Industries" | The pitch at conversational level: he has just killed someone and is recruiting her. The best overall of the eleven calm clips auditioned: his real pace (16.8 letters per second against 16.9), no glitches in ten takes, and as high as any for sounding like him (0.84; his real clips score 0.86). |
+| Ordinary sentences | `deadpack_kill_artist_02`: "Combat isn't for you Violet, consider an internship at Fairfax Industries" | The pitch at conversational level. The best overall of the eleven calm clips auditioned: his real pace (16.8 letters per second against 16.9), no glitches in ten takes, and as high as any for sounding like him (0.84; his real clips score 0.86). |
 | `!` | `deadpack_upgrade_power5_06`: "At Fairfax Industries we redefine what's safe every day!" | His slogan opener, at the level of his usual exclamation. The audition's own pick for this slot, "Satisfying, and effective! Don't wait buy yours today!", came out as loud as the shout (+0.89 against +1.06), so "!!" added almost nothing. |
 | `!!` / ALL CAPS | `deadpack_use_power6_05`: "You can hold the future of warfare in your very hands!" | The most forceful result of the twelve loud clips and pairs tried. |
 | Pause between sentences | 0.05 s inserted | The minimum. The sentences' own edges already give 0.24 s; his real full stop is 0.22 s. |
@@ -74,19 +69,15 @@ measurements on his real recordings:
 | Speaker similarity | 0.804 | 0.863 (Rat King scores 0.545 against him) |
 | Words a speech recogniser got wrong | 1% | |
 
-A comma and a full stop come out the same length. In his recordings a comma
-is no pause at all (0.06 s), so a typed comma is the stronger of the two
-controls here: it makes him stop where the real Danny would not. All four
-swallowed commas are in the list "Billy, Haze, Abrams,".
-
-His plain lines sit a little above his real ones (-0.16 against -0.33). A
-recogniser transcribing them writes most with an exclamation mark, which is
-fair to the character: he has no flat register.
+A comma and a full stop come out the same length, although in his recordings a
+comma is no pause at all, so a typed comma makes him stop where the real Danny
+would not. All four swallowed commas are in the list "Billy, Haze, Abrams,".
+A recogniser transcribing his plain lines writes most with an exclamation
+mark, which is fair to the character: he has no flat register.
 
 ## Not verified
 
-Nobody has listened to this voice yet. The shout stops well short of his
-loudest real lines (+1.06 against +2.37, and against +1.34 for the top tenth
-of his exclamations): "!!" is a step up from "!", not a scream. Three of
-twenty full stops came out under 0.2 s, which at his pace may read as no
-pause.
+Nobody has listened to this voice. The shout stops well short of his loudest
+real lines (the top tenth of his exclamations are at +1.34): "!!" is a step up
+from "!", not a scream. Three of twenty full stops came out under 0.2 s, which
+at his pace may read as no pause.

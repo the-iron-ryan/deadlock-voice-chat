@@ -6,23 +6,16 @@ and measurement of her 1,755 subtitled recordings (46 minutes).
 
 ## Who she is
 
-The Central Park Pigeon Lady. The game's biography lists what every New Yorker
-hopes to do once: "See a Broadway show. Ice Skate at Rockefeller Center during
-Christmas season. Get yelled at by the Central Park Pigeon Lady. Because Baba
-is more than just an old woman that feeds spirit pigeons in the park... she's
-an institution." She may have sat on the same bench for fifty years and may
-lead the Soho Coven; "One thing's for sure though... she's a New Yorker", and
-she will not watch "a bunch of tourists tear apart Manhattan". The wiki
-describes her as cranky, rude and ill-tempered, tender now and then. The
-game's files mark her as still in development; she has a full set of voice
-lines and a wiki page, so she is included.
+The Central Park Pigeon Lady, an old New Yorker who feeds spirit pigeons and
+may lead the Soho Coven. The wiki describes her as cranky, rude and
+ill-tempered, tender now and then. The game's files mark her as still in
+development; she is included because she has a full set of voice lines and a
+wiki page.
 
 ## How she talks
 
 - **Tone**: a crotchety old New Yorker who has seen it all: "End of the world.
-  people are so damn dramatic these days.", "Every werewolf I've ever met has
-  been a pain in my ass.", "Sorry dearie, I have obligations to the Soho
-  Coven." Raised, she is scolding.
+  people are so damn dramatic these days." Raised, she is scolding.
 - **Accent**: none noted by the wiki; New York in every line ("dearie",
   "Bubbe", "I'm tellin' ya").
 - **Pace**: 15.8 letters per second, with 0.08 s at a comma and 0.43 s at a
@@ -35,13 +28,9 @@ lines and a wiki page, so she is included.
 Words that are mostly hers, counted against the whole cast (number of her
 lines in brackets): **"bench"** (16), **"mildred"** (10), **"dearie"** (6),
 **"soho"** (8), **"coven"** (9), **"tea"** (7), **"birds"** (8), **"brewing"**
-(4), **"yahoos"** (3), **"bunko"** (3), **"kiss"** (4), **"cup"** (3).
-Tourists, the city and her age: "Psh. Tourists!", "Long Island isn't yours and
-it's, never gonna be yours.", "Arthritis is a bitch, sorry!", "Kiss my ass
-mildred!", "Viscous. you are coming to Bunko night and I'm not taking no for
-an answer."
-
-Typing one of the recorded lines plays the recording.
+(4), **"yahoos"** (3), **"bunko"** (3), **"kiss"** (4), **"cup"** (3). Her
+subjects are tourists, the city and her age: "Psh. Tourists!", "Arthritis is a
+bitch, sorry!"
 
 ## What that became in the mod
 
@@ -73,18 +62,11 @@ the same measurements on her real recordings:
 | Speaker similarity | 0.724 | 0.775 (another hero scores 0.546) |
 | Words a speech recogniser got wrong | 9% | 10% (of 342 words in 50 recordings) |
 
-Every level is close to her own: plain chat is at -0.33 against -0.42, "!" is
-at her usual exclamation (+0.85 against +0.89), and "!!" is well above it
-(+1.80; her most forceful line is +2.29). Plain chat is at her pace (16.0
-letters a second against a median of 15.8), sentences are spaced as hers are
-(0.42 s against 0.43 s), there are no glitched takes in 84, and a recogniser
-gets 9% of the words wrong against 10% on her real recordings. A message that
-is only a laugh (`lol`, `LMAO`, `hahaha`) returns the recorded cackle without
-any synthesis.
+A message that is only a laugh (`lol`, `LMAO`, `hahaha`) returns the recorded
+cackle without any synthesis.
 
 ## Not verified
 
 Nobody has listened to this voice, nor to how the recorded cackle sits beside
-synthesised speech. Commas are held longer than hers (0.16 s against 0.08 s).
-Voice match is 0.72 against a ceiling of 0.78. The game's files mark her as
-still in development, so her lines may change.
+synthesised speech. Commas are held longer than hers. Because the game's files
+mark her as still in development, her lines may change.

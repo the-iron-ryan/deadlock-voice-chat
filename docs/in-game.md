@@ -1,20 +1,29 @@
 # In the game
 
-Status: working in the game for your own messages (2026-12-11, game build
-6911). Not yet seen with other players. A message is heard a quarter of a
-second to a second after it appears, sentences with commas up to two; see
+Status: working in the game for your own messages (game build 6911). Not yet
+seen with other players. A message is heard a quarter of a second to a second
+after it appears, sentences with commas up to two; see
 [How soon it is heard](#how-soon-it-is-heard).
 
-What the first runs in the game showed:
+Seen in the sandbox and in the hideout:
 
-| Tried | Result |
-|---|---|
-| A typed message in the sandbox | Reported with sender, hero ("RAT KING", from the top bar), channel and text, and spoken |
-| The same in the hideout | The same; the hero is known there too |
-| Two messages in a row | The second is drawn without a name. It is now given the first one's (it was spoken in the fallback voice before the fix) |
-| Chat-wheel lines ("Thanks", "Going In", "Headed to Broadway") | Arrive as ping rows, as the layout says, and are left alone |
-| "thanks" typed by hand | Spoken: it is a typed message, and the game does not voice those |
-| A plain ping (middle click) | Makes no chat row at all |
+- A typed message is reported with sender, hero ("RAT KING", from the top
+  bar), channel and text, and spoken. "thanks" typed by hand is spoken too.
+- The second of two messages in a row is drawn without a name, and is given
+  the first one's.
+- Chat-wheel lines ("Thanks", "Going In", "Headed to Broadway") arrive as
+  ping rows and are left alone. A plain ping (middle click) makes no chat row.
+
+## What it has to do
+
+- Watch the game's chat in a match, in the hideout (the lobby) and in the
+  sandbox.
+- Speak each message in the voice of the hero whose player typed it, for every
+  player.
+- Never speak what the game already speaks: a ping-menu message ("Headed to
+  York", "Need Help!") comes with its recorded line.
+- Bleep the words the chat has starred out, with the first and last sounds of
+  the swear left standing ([how](development.md#starred-out-words)).
 
 ## Installing and updating
 
@@ -24,15 +33,13 @@ With Deadlock closed:
 ./install.sh            # Linux; on Windows: install.bat, or DeadlockVoiceChatSetup.exe
 ```
 
-In a terminal this opens the installer's pages: what it found on the PC, the
-heroes whose voices to download (or to train here, see
-[below](#training-the-voices-in-place-of-downloading-them)), how many voices
-to keep loaded (1, 6 or 12, by the graphics card's memory), and a review
-before anything is changed.
-`--gui` opens the same pages as a window, which is what
-`DeadlockVoiceChatSetup.exe` does on Windows. Both only collect the choices:
-the installing is done by the plain installer, `uv run dlv-install --yes`,
-which they run and follow. It can be run by itself too:
+The installer's pages show what was found on the PC and ask which heroes'
+voices to download (or to
+[train here](#training-the-voices-in-place-of-downloading-them)) and how many
+voices to keep loaded, then show a review before anything is changed. `--gui`
+opens the same pages as a window, which is what `DeadlockVoiceChatSetup.exe`
+does. Both only collect the choices and then run the plain installer, which
+can be run by itself:
 
 ```sh
 uv run dlv-install --yes --game-hero viper      # everything, asking nothing
@@ -41,18 +48,15 @@ uv run dlv-install --yes --train --start-training   # train the voices here, dow
 scripts/update.sh                               # again, with the choices made before
 ```
 
-That is the whole installation, and also the update: run `scripts/update.sh`
-(`scripts\update.bat` on Windows) after a Deadlock update, after `git pull`,
-after training a voice or changing `heroes.yaml`. It skips what is done already.
-The heroes chosen, whether the add-on and the autostart were wanted, and
-whether the voices are downloaded or trained here, are remembered in
-`data/addon/install.json`; "all heroes" is remembered as such, so a hero
-added later comes along. Unticking a hero whose voice is installed
-deletes nothing. `scripts/update.sh` refuses where nothing was installed yet,
-so it is never the first to download the voices or to touch the game's folder
-unasked.
+Run `scripts/update.sh` (`scripts\update.bat` on Windows) after a Deadlock
+update, after `git pull`, after training a voice or changing `heroes.yaml`.
+It skips what is done already, and refuses where nothing was installed yet,
+so it is never the first to download voices or touch the game's folder.
 
-At the end it reports what is installed and which heroes have a voice:
+`data/addon/install.json` remembers the heroes chosen, whether the add-on and
+the autostart were wanted, and whether voices are downloaded or trained here.
+"All heroes" is remembered as such, so a hero added later comes along.
+Unticking a hero whose voice is installed deletes nothing.
 
 | Step | What | By hand |
 |---|---|---|
@@ -60,74 +64,69 @@ At the end it reports what is installed and which heroes have a voice:
 | The voices | Downloaded if any are missing or from an older release, after asking. Voices you trained yourself are left alone | `uv run dlv-download` |
 | The heroes' lines | Extracted from your own copy of the game | `uv run dlv-extract --hero <codename>` |
 | The add-on | Built from your game's own chat layout and copied into `game/citadel/addons`. The first time it says what it changes and asks. Skipped while the game is running, which reads these files only at start | `uv run dlv-addon build`, `uv run dlv-addon install` |
-| Starting with the game | A watcher that starts when you log in (a systemd service of your user account on Linux, a start-up program on Windows) and looks for the Deadlock process: it starts the voices when the game starts and stops them, freeing the video card, about 20 seconds after the game has closed. Restarted by every run of `dlv-install`, which is how new code and new voices come into use | `uv run dlv-autostart install`, `status`, `remove` |
+| Starting with the game | A watcher that starts when you log in (a systemd service of your user account on Linux, a start-up program on Windows). It starts the voices when the Deadlock process appears and stops them, freeing the video card, about 20 seconds after the game has closed. Every run of `dlv-install` restarts it, which is how new code and new voices come into use | `uv run dlv-autostart install`, `status`, `remove` |
+
+- Once installed there is nothing to start: the voices are ready about 20
+  seconds after Deadlock launches.
+- A game update resets `gameinfo.gi`, which switches the add-on off;
+  `uv run dlv-install` puts it back.
+- The voices are not started while a voice is being trained or measured on
+  the same machine (`dlv-train`, `dlv-eval`): both need the video card, and
+  the training job is the one that would fail. `uv run dlv-autostart status`
+  says when that is the case.
+- On Windows the watcher keeps some of the project's files open. If an update
+  stops with "Access is denied", run `uv run --no-sync dlv-autostart remove`,
+  then `uv run dlv-install` again.
+- Logs: the watcher's are in `journalctl --user -u deadlock-voice` on Linux
+  and `data/logs/watcher.log` on Windows; what the voice server heard and
+  said is in `data/logs/game_server.log`.
 
 ### Training the voices in place of downloading them
 
-The Voices page has a second choice beside "Download the published voices":
-"Train them yourself on this PC" (`--train`; `--download` goes back). It
-warns first, because it is the slow way:
+The Voices page offers "Train them yourself on this PC" (`--train`;
+`--download` goes back). It warns first:
 
-- about 45 minutes a voice, so about 34 hours for all 45 (40 heroes took 15
-  to 52 minutes each on an RX 7900 XTX, 42 in the middle);
-- a large graphics card: the long half of training fills about 12 GiB of
+- About 45 minutes a voice, so about 34 hours for all 45 (40 heroes took 15
+  to 52 minutes each on an RX 7900 XTX, 42 in the middle).
+- A large graphics card: the long half of training fills about 12 GiB of
   video memory and a job may take three quarters of the card, which makes
-  16 GB. On a smaller card the page says that it is likely to stop;
-- about 2 GB of disk space a voice beside the hero's lines, so about 115 GB
-  for a first install with all 45 against 37 GB when they are downloaded.
+  16 GB. On a smaller card the page says that it is likely to stop.
+- About 2 GB of disk space a voice beside the hero's lines, so about 115 GB
+  for a first install with all 45, against 37 GB when they are downloaded.
 
 With it chosen the installer downloads no voice, extracts the lines of the
-heroes that are to be trained (a voice is trained from them), and installs
-everything else as usual. Only the chosen heroes that have no voice are left
-to train: a voice that is here already, downloaded or trained, is never
-trained over.
+heroes to be trained, and installs everything else as usual. Only chosen
+heroes that have no voice are trained: a voice that is here already,
+downloaded or trained, is never trained over.
 
-The training itself is `uv run dlv-add-hero <codenames> --background`
-([development.md](development.md#adding-a-hero)), and it starts only when it
-is asked for: the **Start training** button on the wizard's last page, a yes
-to the plain installer's question, or `--start-training`. `--yes` alone does
-not start it. It carries on after the installer is closed, with the machine
-kept awake, and is refused while Deadlock is running or another voice is
-being trained.
+The training is `uv run dlv-add-hero <codenames> --background`
+([development.md](development.md#adding-a-hero)). It starts only when asked
+for: the **Start training** button on the wizard's last page, a yes to the
+plain installer's question, or `--start-training`. `--yes` alone does not
+start it. It carries on after the installer is closed, with the machine kept
+awake, and is refused while Deadlock is running or another voice is being
+trained.
 
-- How far it is: `data/logs/status.txt`, a line when each step of each hero
-  starts and ends.
-- To stop it: `uv run dlv-add-hero --stop`, or restart the PC. The hero it
-  was on is trained again from the start next time.
-- To carry on after a stop: run the installer again. The heroes that are done
-  are skipped, and the last page offers the rest.
-- While it runs the game's chat is not spoken (see below). When it is done,
-  the trained heroes are spoken the next time the game is played: nothing
-  has to be installed again.
+- Progress: `data/logs/status.txt`, a line when each step of each hero starts
+  and ends.
+- To stop: `uv run dlv-add-hero --stop`, or restart the PC. The hero it was
+  on is trained again from the start next time.
+- To carry on: run the installer again. Finished heroes are skipped, and the
+  last page offers the rest.
+- While it runs the game's chat is not spoken. Afterwards the trained heroes
+  are spoken the next time the game is played, with nothing to install again.
 
-So once installed there is nothing to start: launch Deadlock, and by the time
-you are in the hideout the voices are ready (about 20 seconds). The add-on
-itself is loaded by the game at every start, until a game update resets
-`gameinfo.gi`; `uv run dlv-install` puts it back.
+### Running the server by hand
 
-On Windows the watcher keeps some of the project's files open. If an update
-stops with "Access is denied", run `uv run --no-sync dlv-autostart remove`
-first, then `uv run dlv-install` again.
-
-The voices are not started while a voice is being trained or measured on the
-same machine (`dlv-train`, `dlv-eval`): both need the video card, and the
-training job is the one that would fail. `uv run dlv-autostart status` says
-when that is the case.
-
-What the watcher did is in `journalctl --user -u deadlock-voice` on Linux and in
-`data/logs/watcher.log` on Windows. What the voice server heard and said is in
-`data/logs/game_server.log`.
-
-On Linux without systemd, or with `--no-autostart`, start the server yourself before
+On Linux without systemd, or with `--no-autostart`, start the server before
 the game:
 
 ```sh
 uv run dlv-chat --game-hero viper
 ```
 
-Wait for `Ready.`, start Deadlock, and type in chat (the hideout or the
-sandbox will do). The server prints a line for every chat row the game
-reports and what was done with it:
+Wait for `Ready.`, start Deadlock, and type in chat. The server prints a line
+for every chat row the game reports and what was done with it:
 
 ```
 [game] Ryan (VYPER) [ALL] 'well, that could have gone better': queued for Vyper
@@ -136,22 +135,22 @@ reports and what was done with it:
 
 - `--game-hero` is the voice used when the sender's hero is not known. Without
   it such messages are not spoken.
-- `--volume 0` to `100` sets the loudness. It is the same setting as the slider in
-  the game's settings ([How loud](#how-loud)) and is remembered.
+- `--volume 0` to `100` sets the loudness. It is the same setting as the
+  in-game slider ([How loud](#how-loud)) and is remembered.
 - `--voices N` sets how many heroes' voices are kept on the graphics card at
   once (default 12, a full match; about 0.8 GiB each). Fewer are kept when
-  the card is short of room, whatever this says. The installer's pages offer
-  1 (cards under 12 GB), 6 (12 and 16 GB) and 12 (20 GB and more).
-  `--voices 0` means "what suits the card in use": the voice server asks each
-  time it starts, so a PC used with two cards in turn gets each card's number.
-  The installer saves this when its recommended line is kept.
-- Sinclair is two people, Henry and Savannah, and each has a voice. Each of
-  Sinclair's messages is spoken whole in one of the two, picked at random. The
-  chat page lists them separately so that each can be heard on its own.
+  the card is short of room. The installer offers 1 (cards under 12 GB), 6
+  (12 and 16 GB) and 12 (20 GB and more). `--voices 0` means "what suits the
+  card in use": the server asks each time it starts, so a PC used with two
+  cards in turn gets each card's number. The installer saves 0 when its
+  recommended line is kept.
+- Sinclair is two people, Henry and Savannah, each with a voice. Each of
+  Sinclair's messages is spoken whole in one of the two, picked at random.
+  The chat page lists them separately.
 - `http://127.0.0.1:8765/game/recent` lists the last fifty rows and decisions.
-- The first dozen rows of a debug build (the default for now) also record
-  which panels each row is made of, never its text, in `data/addon/rows.log`.
-  That is what to look at if rows arrive wrongly sorted.
+- A debug build of the add-on (the default for now) records which panels each
+  of the first dozen rows is made of, never its text, in
+  `data/addon/rows.log`. Look there if rows arrive wrongly sorted.
 - `uv run dlv-addon status` says what is built and installed, and whether a
   game update has reset `gameinfo.gi`. `uv run dlv-addon remove` takes the
   add-on out.
@@ -160,64 +159,51 @@ reports and what was done with it:
 
 In the game: **Settings → Audio → Volume → Chat Voices (Mod)**, the last of the
 volume sliders. Moving it changes the loudness at once, and when it comes to
-rest a hero says "Voice check" at the new level, so it can be set by ear.
+rest a hero says "Voice check" at the new level.
 
 The level is kept by the voice server (`data/addon/volume`), not by the game,
 so it outlasts game updates and a rebuilt add-on. `uv run dlv-install
---volume 60` and `dlv-chat --volume 60` set the same value, and the slider shows it the
-next time the menu is opened (within a few seconds if it is open already).
+--volume 60` and `dlv-chat --volume 60` set the same value, and the slider
+shows it the next time the menu is opened (within a few seconds if it is open
+already).
 
 How it is done:
 
 - The slider is the game's own slider control, added to the settings menu's
-  layout when the add-on is built, in the same way as the chat script is
-  added to the chat panel. It is tied to none of the game's settings.
+  layout when the add-on is built. It is tied to none of the game's settings;
+  the control works without a console variable behind it.
 - A script in the menu (`dlv_settings.vts`) watches it. A change counts only
   while the pointer is on the row, it is being dragged, or a number is being
   typed beside it; anything else that moves it is put back.
 - A change is reported to the local server with an image request, as chat is.
-  The server answers with a picture whose width says what the level now is
-  (16 pixels for 0, 4 more for each step), and the script reads the level off
-  the width of the panel the picture is shown in. That is how the slider
-  learns where the level stands when the menu opens, and that a change has
-  arrived; a change that was not heard back is sent again.
+  The server answers with a picture whose width is the level (16 pixels for
+  0, 4 more for each step), which the script reads off the panel showing it.
+  The slider learns the level that way when the menu opens; a change not
+  heard back is sent again.
+- A fully transparent panel is not laid out at all, so its size reads 0. The
+  reply picture is clear pixels in a panel left faintly opaque.
 - If the settings menu is not laid out as expected (a game update), the
   add-on is built without the slider and says so; chat is spoken as before.
 
-Seen in the game on 2026-12-13 (build 6913, 3840x2160, interface scale 2): the
-row is drawn like the game's own; a click and a drag reach the server; the
-menu opens with the slider at the level the server holds, not the one the
-add-on was built with; and it follows a change made outside the game while
-the menu is open. Two things learned on the way: a panel made fully
-transparent is not laid out at all, so its size reads 0 (the reply picture is
-clear pixels in a panel left faintly opaque); and the game's slider control
-works without a console variable behind it. `$.AsyncWebRequest` is in the
-game's script interface and might make all this simpler; it was not tried.
+Seen in the game (build 6913, 3840x2160, interface scale 2): the row is drawn
+like the game's own; a click and a drag reach the server; the menu opens with
+the slider at the level the server holds, not the one the add-on was built
+with; and it follows a change made outside the game while the menu is open.
 
 Not checked: typing a number in the box beside the slider (covered only by
 the script's tests against fake panels), other screen sizes, and whether the
-"Voice check" is at the right level to judge by: I cannot hear it.
-
-## What it has to do
-
-- Watch the game's chat everywhere it appears: in a match, in the hideout (the
-  lobby) and in the sandbox.
-- Speak each message in the voice of the hero whose player typed it, for every
-  player, not only you.
-- Never speak what the game already speaks. A message from the ping menu
-  ("Headed to York", "Need Help!", "Careful") comes with its recorded line;
-  saying it again would double it.
-- Bleep the words the chat has starred out, with the first and last sounds of
-  the swear left standing ([how](development.md#starred-out-words)).
+"Voice check" is at the right level to judge by (it has been measured, not heard).
+Not tried: `$.AsyncWebRequest`, which is in the game's script interface and
+might make all this simpler.
 
 ## How chat can be read
 
-No chat feed for outside programs is documented for Deadlock. (Whether the
-console log written with `-condebug` carries chat was not checked; even if it
-does, it would not say which messages are pings.) What the game does have is
-the addons folder: a VPK placed in
-`game/citadel/addons` can replace one of the game's own interface files, and
-the interface is written in Panorama (XML layouts, CSS, JavaScript).
+No chat feed for outside programs is documented for Deadlock. Whether the
+`-condebug` console log carries chat was not checked; even if it does, it
+would not say which messages are pings. What the game does have is the addons
+folder: a VPK placed in `game/citadel/addons` can replace one of the game's
+own interface files, which are written in Panorama (XML layouts, CSS,
+JavaScript).
 
 The chat panel is `panorama/layout/chat.xml`. Each chat row it builds has:
 
@@ -227,53 +213,50 @@ The chat panel is `panorama/layout/chat.xml`. Each chat row it builds has:
 | contents of class `Text` or of class `Ping` | typed text, or a ping-menu message. They are built from different templates, so pings are told apart by structure, not by their wording |
 | classes `IsSelf`, `IsEnemy`, `Expired` on the row; `SenderLocalClient` for system lines | whose message it is, and which rows are not a player at all |
 
-A script added to that layout can read the rows as they arrive. Scripts in
-the game cannot open files or sockets (`$.AsyncWebRequest` exists and does
-nothing), but an `Image` panel will fetch a URL from `127.0.0.1`. That is the
-way out: each new message is sent as the query string of an image request to
-a small server on this machine, which synthesises it and plays it.
+- A script added to that layout can read the rows as they arrive. Scripts in
+  the game cannot open files or sockets (`$.AsyncWebRequest` exists and does
+  nothing), but an `Image` panel will fetch a URL from `127.0.0.1`. Each new
+  message is therefore sent as the query string of an image request to a
+  small server on this machine, which synthesises and plays it.
+- The hero behind a name comes from the top bar, which pairs a `PlayerName`
+  label with a `HeroName` label for each player.
+- The ping menu's own wording is in the game's text files
+  (`citadel_chatwheel_message_*` in
+  `resource/localization/citadel_main/citadel_main_english.txt`), a second
+  check should a ping ever arrive as ordinary text.
 
-The hero behind a name comes from the top bar, which pairs a `PlayerName`
-label with a `HeroName` label for each player.
-
-All of this is taken from an existing open-source chat mod, which documents
-the layout, the limits of the script interface and the image-request trick,
-and reports its panel working in the hideout and in the sandbox:
+All of this is taken from an open-source chat mod,
 [zerogenkei-max/DeadLock-Chat-Mod](https://github.com/zerogenkei-max/DeadLock-Chat-Mod)
-(MIT), `research/RESEARCH.md`. It also carries its own packer for compiled
+(MIT), `research/RESEARCH.md`, which documents the layout, the limits of the
+script interface and the image-request trick, and reports its panel working
+in the hideout and the sandbox. It also carries its own packer for compiled
 Panorama files and single-file VPKs, which matters because Valve ships no
 build tools for Deadlock.
-
-The ping menu's own wording is in the game's text files
-(`citadel_chatwheel_message_*` in
-`resource/localization/citadel_main/citadel_main_english.txt`), a second check
-should a ping ever arrive as ordinary text.
 
 ## The pieces
 
 1. **The add-on** (`addon/`, built by `addon.py`): `chat.xml` as your game
-   ships it, plus one script (and the settings menu plus one slider: see
-   [How loud](#how-loud)). Every tenth of a second the script looks for
-   rows it has not seen and reports each one to the local server: what kind
-   of row it is (typed, ping, the game's own), the sender, the sender's hero
-   from the top bar, the channel and the text. What is already in the chat
-   when the panel loads is not reported. It also reports which heroes the
-   top bar shows, once that has stopped changing. It is built on your
-   machine from your game's layout, so no game file ships with this project,
-   and a changed layout stops the build.
-2. **The listener** (`game.py`, `GET /game/chat.png` in `server.py`): sorts
-   the reports. Typed messages from a hero with a voice are queued; ping-menu
-   lines and the game's own lines are left alone; a row reported twice (the
-   chat panel can exist twice) counts once. The add-on carries a token made
-   at build time, so a web page open in your browser cannot make it speak.
+   ships it plus one script, and the settings menu plus one slider
+   ([How loud](#how-loud)). Every tenth of a second the script reports each
+   row it has not seen to the local server: its kind (typed, ping, the game's
+   own), the sender, the sender's hero from the top bar, the channel and the
+   text. What is already in the chat when the panel loads is not reported.
+   It also reports which heroes the top bar shows, once that has stopped
+   changing. It is built on your machine from your game's layout, so no game
+   file ships with this project, and a changed layout stops the build.
+2. **The listener** (`game.py`, `GET /game/chat.png` in `server.py`): typed
+   messages from a hero with a voice are queued; ping-menu lines and the
+   game's own lines are left alone; a row reported twice (the chat panel can
+   exist twice) counts once. The add-on carries a token made at build time,
+   so a web page open in your browser cannot make it speak.
 3. **Voices** (`gsv.py`, `scripts/gsv_api.py`): the heroes the add-on reports
-   in the match have their voices loaded onto the graphics card before
-   anyone types, and kept there, so that a change of speaker costs nothing.
+   in the match have their voices loaded onto the graphics card before anyone
+   types, and kept there.
 4. **Playback** (`game.py`): one message at a time, through an `ffplay` that
-   is kept running. A message is played a sentence at a time, each as soon
-   as it is made, and the next message is made while this one plays. At most
-   four messages wait; a fifth pushes out the oldest, and one that has
-   waited twelve seconds is dropped.
+   is kept running. A message is played a sentence at a time, each as soon as
+   it is made, and the next message is made while this one plays. At most
+   four messages wait; a fifth pushes out the oldest, and one that has waited
+   twelve seconds is dropped.
 5. **Install and removal** (`dlv-addon`): the VPK goes into the addons folder
    under the first free `pakNN_dir.vpk` name, and `gameinfo.gi` gets the five
    search-path lines mods need (the original is kept in `data/addon/`).
@@ -282,16 +265,17 @@ should a ping ever arrive as ordinary text.
    and `Write` say otherwise, and then fails at start with "Unable to read
    default keybinding configuration".
 
-Tests: `node --test "tests/*.test.js"` runs both scripts against fake game panels, and
-`uv run python -m unittest discover tests` covers the listener's decisions,
-the order and spacing of what is played, and which voices are kept on the
-card. The packer's output is byte for byte what the reference mod's packer
-writes for the same input, and Source 2 Viewer reads the built VPK back.
+Tests: `node --test "tests/*.test.js"` runs both scripts against fake game
+panels, and `uv run python -m unittest discover tests` covers the listener's
+decisions, the order and spacing of what is played, and which voices are kept
+on the card. The packer's output is byte for byte what the reference mod's
+packer writes for the same input, and Source 2 Viewer reads the built VPK
+back.
 
 ## How soon it is heard
 
-Measured on 2026-12-11 on one machine (RX 7900 XTX, Ryzen 9 7940HS), from a
-chat row reaching the server to the first sound.
+Measured on one machine (RX 7900 XTX, Ryzen 9 7940HS), from a chat row
+reaching the server to the first sound.
 
 | A message that is | Before | Now, card otherwise idle | Now, with the game running |
 |---|---|---|---|
@@ -302,22 +286,21 @@ chat row reaching the server to the first sound.
 | a sentence with commas (ten of the heroes make three takes of it) | about twice a plain one | 0.7 to 1.0 s | 0.7 to 2.0 s |
 | a line the hero says in the game, replayed | 0.1 s | 0.1 s | 0.1 s |
 
-"Before" is with the card otherwise idle, and includes a tenth of a second
-for the player that was started for each message (60 to 100 ms, measured
-on a player started the same way). With the game running, a message used
-to take 1.3 to 3.8 s.
-
-The idle column is sound measured as it left the machine, for twelve
-messages from nine heroes after the server had been told of a twelve-hero
-match. The last column is the server's own reckoning for eighteen messages
-in the hideout, six typed in the game and twelve reported in the add-on's
-place, with the game drawing about 300 frames a second at 3840x2160 and
-using 86% of the card. A capped frame rate should bring that column
-towards the idle one; that has not been measured. Nor has a real match.
-
-A hero who is not in the match the add-on reported (or anyone, in a version
-of the game where that report fails) takes 1.1 to 1.4 s for a first
-sentence, most of it reading the weights from disk.
+- "Before" is with the card otherwise idle, and includes a tenth of a second
+  for the player that was started for each message (60 to 100 ms, measured on
+  a player started the same way). With the game running, a message used to
+  take 1.3 to 3.8 s.
+- The idle column is sound measured as it left the machine, for twelve
+  messages from nine heroes after the server had been told of a twelve-hero
+  match.
+- The last column is the server's own reckoning for eighteen messages in the
+  hideout, six typed in the game and twelve reported in the add-on's place,
+  with the game drawing about 300 frames a second at 3840x2160 and using 86%
+  of the card. A capped frame rate should bring it towards the idle column;
+  that has not been measured. Nor has a real match.
+- A hero who is not in the match the add-on reported (or anyone, in a version
+  of the game where that report fails) takes 1.1 to 1.4 s for a first
+  sentence, most of it reading the weights from disk.
 
 What makes the difference:
 
@@ -329,17 +312,17 @@ What makes the difference:
   last one.
 - **The match is made ready ahead.** When the add-on says who is in the
   match, each hero's weights are loaded and their three mood clips worked
-  out: 1.8 s a hero with the card idle, 2.9 s with the game running, in the
-  background. A message that arrives meanwhile waits for one step of that
-  at most.
+  out in the background: 1.8 s a hero with the card idle, 2.9 s with the game
+  running. A message that arrives meanwhile waits for one step of that at
+  most.
 - **Sentences are played as they are made.** The first sentence of a message
   starts while the second is being synthesised, with the hero's own pause
   between them. Rem is the exception: his sentences are laid over each
   other's echo, so a stretch of his is made whole.
 - **Takes of a comma sentence are made together.** The extra takes that pick
-  out a pause at each comma used to be made one after another, as needed:
-  twice the time on average, three times at worst. Now they are one batch,
-  and three takes cost 1.09 s where one costs 0.77 s.
+  out a pause at each comma were made one after another, as needed: twice the
+  time on average, three times at worst. As one batch, three takes cost
+  1.09 s where one costs 0.77 s.
 - **Tidying up waits.** GPT-SoVITS ends every request with a full garbage
   collection and returns its spare video memory before it answers: 0.27 s on
   every sentence. That now happens after four seconds without a request.
@@ -347,19 +330,19 @@ What makes the difference:
   60 to 100 ms before the first sound; one that is kept running takes about
   15 ms.
 - **Smaller things.** The spelling pass loaded its English dictionary once
-  per hero (1.2 s on each hero's first message; now once at start), and
-  the add-on looks at the chat ten times a second, not five.
+  per hero (1.2 s on each hero's first message; now once at start), and the
+  add-on looks at the chat ten times a second, not five.
 
-The speech itself is unchanged. The same request with the same seed gives
-the same samples as GPT-SoVITS's own server, to within one step of 16-bit
-audio, and Vyper measures as she did (`dlv-eval`: similarity 0.758 against
-0.757, comma pause 0.24 s both times, pace 14.9 letters a second both
-times, 5 of 28 commas missed against 6).
+The speech itself is unchanged. The same request with the same seed gives the
+same samples as GPT-SoVITS's own server, to within one step of 16-bit audio,
+and Vyper measures as she did (`dlv-eval`: similarity 0.758 against 0.757,
+comma pause 0.24 s both times, pace 14.9 letters a second both times, 5 of 28
+commas missed against 6).
 
-Two more faults are caught on the way. A take that stops after a word or
-two (4 of 800 takes of long sentences with two commas; 2 of 5,900 stored
-one-sentence test takes) is thrown out like one that runs away, and a
-runaway take is now cut off instead of being synthesised to its end.
+Two more faults are caught. A take that stops after a word or two (4 of 800
+takes of long sentences with two commas; 2 of 5,900 stored one-sentence test
+takes) is thrown out like one that runs away, and a runaway take is cut off
+instead of being synthesised to its end.
 
 ### What is left
 
@@ -374,9 +357,9 @@ runaway take is now cut off instead of being synthesised to its end.
 - **The game shares the card.** Uncapped, it roughly doubles some times
   above.
 - **Not tried:** GPT-SoVITS's streaming mode, which hands over sound while a
-  sentence is still being made (the checks on a take's pauses and length
-  need the whole take); and keeping what has been said before, so that a
-  repeated "nice" or "ty" is played at once.
+  sentence is still being made (the checks on a take's pauses and length need
+  the whole take); and keeping what has been said before, so that a repeated
+  "nice" or "ty" is played at once.
 
 ### Video memory
 
@@ -392,27 +375,25 @@ Measured on the same machine, a 24 GiB card:
 | The desktop and other programs | 1.8 |
 | Twelve voices, the game and the desktop together, as measured | 19.1 |
 
-A match will take the game more than the hideout does; that was not
-measured. Every hero has a voice now, so a full match loads twelve, or
-thirteen when Sinclair is in it (two voices).
-
-Before these changes the server took 3.9 GiB with one voice and 0.93 GiB for
-each further one, which would have been 14 GiB for twelve. The difference is
-a model that is only needed for Chinese text (1.2 GiB, now kept off the
-card) and the parts of each voice that only training uses.
-
-The card is never filled on purpose. A voice is loaded only while that
-leaves 1.5 GiB free; past that, or past `--voices`, the voice used longest
-ago gives way to the new one. If the game later grows to within 0.75 GiB
-of the card's limit, voices are let go, oldest first, as messages arrive. A
-voice that has been let go costs its second of loading the next time its
-hero speaks. (How full the card is comes from the driver, AMD's or NVIDIA's.)
-
-That is also what makes a small card possible. With `--voices 1` the server
-peaks at 2.3 GiB, or 2.6 GiB while one voice takes over from another, and every
-hero still speaks: loading a voice took 1.2 to 1.7 s without the game running.
-On an 8 GB card that leaves about 5.5 GiB for the game and the desktop. Not
-tried yet, and players report that the game's own use climbs during a match.
+- A match will take the game more than the hideout does; that was not
+  measured. Every hero has a voice, so a full match loads twelve, or thirteen
+  when Sinclair is in it (two voices).
+- Before these changes the server took 3.9 GiB with one voice and 0.93 GiB
+  for each further one, which would have been 14 GiB for twelve. The
+  difference is a model that is only needed for Chinese text (1.2 GiB, now
+  kept off the card) and the parts of each voice that only training uses.
+- The card is never filled on purpose. A voice is loaded only while that
+  leaves 1.5 GiB free; past that, or past `--voices`, the voice used longest
+  ago gives way to the new one. If the game later grows to within 0.75 GiB of
+  the card's limit, voices are let go, oldest first, as messages arrive. A
+  voice that has been let go costs its second of loading the next time its
+  hero speaks. How full the card is comes from the driver, AMD's or NVIDIA's.
+- That is what makes a small card possible. With `--voices 1` the server
+  peaks at 2.3 GiB, or 2.6 GiB while one voice takes over from another, and
+  every hero still speaks: loading a voice took 1.2 to 1.7 s without the game
+  running. On an 8 GB card that leaves about 5.5 GiB for the game and the
+  desktop. Not tried yet, and players report that the game's own use climbs
+  during a match.
 
 ## Risks and unknowns
 
@@ -424,14 +405,14 @@ tried yet, and players report that the game's own use climbs during a match.
   conflicts with this one.
 - **The settings menu is replaced by a copy of itself plus one row.** The copy
   is taken from your game when the add-on is built, and a game update switches
-  the add-on off until `dlv-install` is run again, so a stale copy
-  should not hide a setting Valve adds. That has not been seen happen yet.
+  the add-on off until `dlv-install` is run again, so a stale copy should not
+  hide a setting Valve adds. That has not been seen happen yet.
 - **A game update can change the chat layout.** The add-on should record which
   version of the file it was built from and refuse to install over a
   different one.
 - **Not yet checked in the game:** other players' messages, and so whether
-  their heroes are read correctly, whether enemies' and allies' rows look
-  the same, and all-chat (only you, in the hideout and the sandbox, so far);
-  a message near the 300-character limit; a real match from start to end.
+  their heroes are read correctly, whether enemies' and allies' rows look the
+  same, and all-chat (only you, in the hideout and the sandbox, so far); a
+  message near the 300-character limit; a real match from start to end.
 - **Only you hear it.** Playback is local. Feeding it into voice chat so that
   other players hear it is a separate question and is not planned here.

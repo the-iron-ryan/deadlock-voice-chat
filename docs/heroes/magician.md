@@ -2,45 +2,32 @@
 
 Voice actor: not confirmed on the wiki. Sinclair is two people in one body;
 this page is Henry, the voice the hero starts every match with. Savannah has
-her own page (`magician_savannah`). Sources: deadlock.wiki pages *Sinclair*,
-*Sinclair/Lore* and *Sinclair/Quotes*, the game's subtitle file and hero
-biography, and measurement of his 517 subtitled recordings (10 minutes).
+her own page ([`magician_savannah`](magician_savannah.md)). Sources:
+deadlock.wiki pages *Sinclair*, *Sinclair/Lore* and *Sinclair/Quotes*, the
+game's subtitle file and hero biography, and measurement of his 517 subtitled
+recordings (10 minutes).
 
 ## Who he is
 
-Two stage magicians, married and dead. The game's biography: Henry's parents
-thought him "too young and impulsive to mess with real magic, and so they gave
-him a deck of cards"; he met Savannah in high school, proposed at prom, and
-they had "a blood mystic bind their souls for eternity". Then an on-stage
-accident killed them both. "Henry claims Savannah was out of position.
-Savannah says Henry didn't wait for his cue." Bound together, neither can move
-on: "Now a bickering pair of ghosts", sharing one body and taking turns to
-drive it. In the game the body speaks as one of them and swaps to the other
-each time it dies. The wiki calls Henry ("Henry the Magnificent") the livelier
-of the two.
+Two married stage magicians killed by an on-stage accident and bound
+together: "Now a bickering pair of ghosts" (the game's biography) sharing one
+body, which in the game swaps to the other speaker each time it dies. The
+wiki calls Henry ("Henry the Magnificent") the livelier of the two.
 
 ## How he talks
 
-- **Tone**: a showman's patter with a husband's grievances: "I'd say we'll do
-  our best but Savannah consistently gives it thirty-five percent.", "Misery
-  doesn't love company, company is misery.", "Please hold your applause!"
+- **Tone**: a showman's patter with a husband's grievances ("Misery doesn't love company, company is misery.").
 - **Accent**: none noted by the wiki.
-- **Pace**: 18.9 letters per second, with 0.10 s at a comma and 0.52 s at a
-  full stop. The fastest talker in the cast.
-- **Range**: his usual exclamation is +0.72, the top tenth are at +1.32 and
-  the most forceful line is +2.15. He has under ten minutes of recordings,
-  nine tenths of them pings, and only two lines outside the pings longer than
-  three seconds.
+- **Pace**: the fastest talker in the cast at 18.9 letters per second, with 0.10 s at a comma and 0.52 s at a full stop.
+- **Range**: his usual exclamation is +0.72, the top tenth are at +1.32 and the most forceful line is +2.15.
+- **Material**: under ten minutes of recordings, nine tenths of them pings, and only two lines outside the pings longer than three seconds.
 
 ## Catch phrases and signature words
 
 Words that are mostly his, counted against the whole cast (number of his lines
 in brackets): **"savannah"** (15), **"magnificent"** (3), **"bolt"** (3). The
-act and the marriage: "I am henry the magnificent!", "Introducing the
-spectacular Savannah!", "Now for the grand finale.", "Us? I'll be doing ninety
-percent of the work.", "Obviously. I married you."
-
-Typing one of the recorded lines plays the recording.
+act and the marriage: "Now for the grand finale." and "Us? I'll be doing
+ninety percent of the work."
 
 ## What that became in the mod
 
@@ -71,24 +58,16 @@ against the same measurements on his real recordings:
 | Speaker similarity | 0.743 | 0.807 (another hero scores 0.602) |
 | Words a speech recogniser got wrong | 7% | 3% (of 288 words in 49 recordings) |
 
-With the 3% slow-down plain chat is at his pace and at his level (18.8 letters
-a second against a median of 18.9; -0.53 against -0.54). "!" is at his usual
-exclamation (+0.69 against +0.72) and "!!" is well above it (+1.56). Sentences
-are spaced as his are (0.53 s against 0.52 s), and there are no glitched takes
-in 84. In a match, a chat message from Sinclair is spoken whole by Henry or by
-Savannah, picked at random for each message; choosing "Sinclair (Henry)" in
-the chat page always gives Henry.
+These figures are with the 3% slow-down. In a match, a chat message from
+Sinclair is spoken whole by Henry or by Savannah, picked at random for each
+message; choosing "Sinclair (Henry)" in the chat page always gives Henry.
 
 ## Not verified
 
-Nobody has listened to this voice. It was trained on under ten minutes of
-recordings, where most heroes have about fifty; nothing measured shows the
-lack, which is not the same as it sounding right. A recogniser gets 7% of the
-words wrong against 3% on his real recordings (one take of each of 21 lines,
-so about four words more). Exclaimed lines are slower than his own (16.5
-letters a second against 18.9), and commas are held longer (0.26 s against
-0.10 s). The shout is built from pings and may not sound like the same man
-raising his voice: shouted lines match his voice at 0.66 where plain lines
-score 0.77. Voice match overall is 0.74 against 0.81; the real clips it is
-compared with were also trained on, because none of his held-out clips is long
-enough.
+Nobody has listened to this voice.
+
+- It was trained on under ten minutes of recordings, where most heroes have about fifty. Nothing measured shows the lack, which is not the same as it sounding right.
+- The recogniser's 7% against 3% is about four words more: it heard one take of each of 21 lines.
+- Exclaimed lines are slower than his own, and commas are held longer.
+- The shout is built from pings and may not sound like the same man raising his voice: shouted lines match his voice at 0.66 where plain lines score 0.77.
+- The real clips that voice match is compared with were also trained on, because none of his held-out clips is long enough.

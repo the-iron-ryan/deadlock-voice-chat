@@ -7,21 +7,15 @@ minutes).
 
 ## Who she is
 
-A small-town sheriff from Macomb, Illinois, and Doc Holliday's granddaughter.
-The game's biography: "There are people who spent their whole lives dreaming
-about moving to New York. Holliday isn't one of those people." She was content
-in a job where she only used her gun for trick shooting at the county fair,
-until the murders; she tracked the killer, a travelling folk musician the
-papers called the Troubadour, and he "exploded into a murder of crows and flew
-away". She has followed him to New York. The wiki describes her as emotionally
-closed off: she dislikes small talk and big cities, has not slept properly
-since, and takes the job seriously.
+A small-town sheriff from Macomb, Illinois, and Doc Holliday's granddaughter,
+who has followed a killer called the Troubadour to New York. The wiki
+describes her as emotionally closed off: she dislikes small talk and big
+cities, has not slept properly since the murders, and takes the job seriously.
 
 ## How she talks
 
-- **Tone**: dry and tired, a lawwoman who has stopped being surprised: "Great,
-  now there's blood on my boots. Those were a gift.", "Wraith. I hate you as a
-  person. but, love you as a teammate."
+- **Tone**: dry and tired, a lawwoman who has stopped being surprised: "Wraith.
+  I hate you as a person. but, love you as a teammate."
 - **Accent**: none noted by the wiki; Midwestern by birth, with a sheriff's
   dropped g's ("Wranglin' 'em!").
 - **Pace**: 15.6 letters per second, with 0.08 s at a comma and 0.64 s at a
@@ -33,18 +27,15 @@ since, and takes the job seriously.
 
 Words that are mostly hers, counted against the whole cast (number of her
 lines in brackets): **"law"** (14), **"barrel"** (6), **"illinois"** (3),
-**"drag"** (3), **"backup"** (3). The law and the Troubadour: "I'm not leaving
-New York until I stop the Troubadour.", "Sheriff's not just a fancy title. I
-know how to back it up.", "You're not above the law Shiv. You're just a shitty
-biker.", "I got something for ya!"
-
-Typing one of the recorded lines plays the recording.
+**"drag"** (3), **"backup"** (3). Her subjects are the law and the Troubadour:
+"I'm not leaving New York until I stop the Troubadour.", "You're not above the
+law Shiv. You're just a shitty biker."
 
 ## What that became in the mod
 
 | Setting | Clip | Why |
 |---|---|---|
-| Ordinary sentences | `astro_melee_kill_04`: "Great, now there's blood on my boots. Those were a gift." | Dry and tired, the sheriff the wiki describes. Picked from her lines for that, and then the audition's clear first of thirteen (0.10; the next scored 0.27), with the best voice match (0.80). |
+| Ordinary sentences | `astro_melee_kill_04`: "Great, now there's blood on my boots. Those were a gift." | Dry and tired, the sheriff the wiki describes. Picked for that, and the audition's clear first of thirteen (0.10; the next scored 0.27), with the best voice match (0.80). |
 | `!` | `astro_use_power4_08` + `astro_use_power2_01`, joined: "Take 'em out before they escape! Setting up a bounce pad!" | Two calls from a gunfight. The audition's first choice of sixteen (0.24); the pairs chosen for the character scored next (0.31 to 0.52) and one of them is the shout. |
 | `!!` / ALL CAPS | `astro_angry_08` + `astro_use_power1_09` + `astro_use_power4_10`, joined: "That's it! I got something for ya! Shoot 'em before they escape!" | Her angriest line ("That's it!") and two gunfight calls. Chosen for the character and level first in the audition (0.93). Her loud lines are all under two seconds, so three are joined. |
 | Pause between sentences | 0.39 s inserted | Gives 0.64 s between sentences; her own full stop is 0.64 s. |
@@ -69,15 +60,13 @@ the same measurements on her real recordings:
 | Speaker similarity | 0.772 | 0.800 (another hero scores 0.574) |
 | Words a speech recogniser got wrong | 5% | 5% (of 319 words in 50 recordings) |
 
-Close to her on everything: pace, pauses and all three levels. Exclaimed lines
-are a little quicker than her median (16.7 against 15.6 letters a second),
-inside her usual range. The table was measured with 0.34 s between sentences;
-0.39 s is the value that measurement asked for, and the full-stop row allows
-for it.
+The exclaimed pace is inside her usual range. The table was measured with
+0.34 s between sentences; 0.39 s is the value that measurement asked for, and
+the full-stop row allows for it.
 
 ## Not verified
 
 Nobody has listened to this voice. The shout is the part to check: it is
-modest (+1.19; she never gets very loud) and made from three clips of about a
-second and a half. Whether a Midwestern sheriff comes through is for an ear to
-say; no accent is measured here.
+modest (she never gets very loud) and made from three clips of about a second
+and a half. No accent is measured here, so whether a Midwestern sheriff comes
+through is for an ear to say.

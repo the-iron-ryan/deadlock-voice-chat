@@ -6,27 +6,15 @@ measurement of his 1,461 subtitled recordings (52 minutes).
 
 ## Who he is
 
-An ancient, nameless vampire who still calls the city New Amsterdam. He has
-no use for vampire society or its titles and is in the ritual for the
-carnage; the Patrons' wish is "just a bonus". He plays with his victims,
-kills the people they love first, and steals their coats. He can be
-perfectly civil when it lowers someone's guard, and is better read than he
-lets on. Most of the cast hate or fear him. Fire is the one thing that
-worries him.
+An ancient, nameless vampire who is in the ritual for the carnage. He plays
+with his victims and can be perfectly civil when it lowers someone's guard.
 
 ## How he talks
 
-- **Accent**: Cajun, from Louisiana (wiki). Dropped g's are written into his
-  subtitles: lookin', huntin', killin', complainin'.
-- **Tone**: a low, unhurried drawl; amused menace; relish. He threatens
-  politely and enjoys the sentence while he says it.
-- **Pace**: deliberate. He runs words together inside a phrase (0.06 s
-  between words, commas mostly not pauses) and then stops for a long time:
-  0.78 s at a full stop, the longest pause of any hero so far (Rat King
-  0.59 s, Vyper 0.32 s).
-- **Range**: narrow. He never raises his voice for longer than a bark: none
-  of his lines over three seconds is as much as one standard deviation
-  above his average, and his 21 loudest last about a second and a half.
+- **Accent**: Cajun, from Louisiana (wiki). Dropped g's are written into his subtitles: lookin', huntin', killin', complainin'.
+- **Tone**: a low, unhurried drawl with amused menace; he threatens politely and enjoys the sentence while he says it.
+- **Pace**: deliberate. He runs words together inside a phrase (0.06 s between words, commas mostly not pauses) and then stops for 0.78 s at a full stop, the longest of the heroes trained before him (Rat King 0.59 s, Vyper 0.32 s).
+- **Range**: narrow. None of his lines over three seconds is as much as one standard deviation above his average, and his 21 loudest last about a second and a half.
 
 ## Catch phrases and signature words
 
@@ -34,16 +22,14 @@ Counted against the rest of the cast: **"can't wait"** ("I can't wait to..."),
 **"never had a chance"**, **"gonna be fun"**, **"I love it when..."**,
 **"darkness"**, **"victim"**, **"rip ... apart"**, **"scared"**, **"ain't"**.
 The wiki's pick: "If I find someone on their own, God himself couldn't save
-'em."
-
-Typing one of his recorded lines plays the recording, for example
-`First comes the darkness. Then comes the terror.` or
+'em." Another example:
 `They're gonna cry. They're gonna beg. They're gonna scream.`
 
 Words that needed a pronunciation fixed for his lines: `slicin`, `puttin`,
 `woulda`, `wife'll`, `falderal`, `unimitable`, `Pachelbel`.
 
 ## What that became in the mod
+
 | Setting | Clip | Why |
 |---|---|---|
 | Ordinary sentences | `drifter_match_start_werewolf_drifter_convo02_02`: "The satisfaction of a job well done." | The amused, unhurried drawl he uses most. Best of twelve calm clips auditioned: his level and pace, a comma that is a real pause, no glitches, and among the closest to his real voice (0.82; his real clips score 0.80 against each other). The first choice, "First comes the darkness. Then comes the terror.", sounded less like him (0.76). |
@@ -70,23 +56,13 @@ measurements on his real recordings:
 | Speaker similarity | 0.744 | 0.802 (Rat King scores 0.612 against him) |
 | Words a speech recogniser got wrong | 10% | |
 
-His commas are the weakest of any hero so far: a typed comma is either a
-clear pause or nothing, and more than a third are nothing (seven of the ten
-in the list "Billy, Haze, Abrams,", three in "Listen, crumbum,"). That is
-his own habit showing through; in the recordings he runs through commas and
-saves the pause for the full stop. A lower sampling temperature was tried
-and made it worse (13 and 14 of 28).
-
-The louder he gets, the less the similarity score recognises him: 0.78 on
-plain lines, 0.71 on "!", 0.65 on "!!". Part of that is real, his own
-shouts score 0.73 where his calm lines score 0.82, because a snarl is a
-different sound from a drawl. The rest is the model. A reference that
-produced a much louder shout (+2.3) was rejected because it scored 0.54,
-below what a different hero scores.
+- **Commas**: the weakest of the heroes trained before him. A typed comma is either a clear pause or nothing: seven of the ten missed are in the list "Billy, Haze, Abrams," and three in "Listen, crumbum,". It is his own habit, since in the recordings he runs through commas and saves the pause for the full stop.
+- **Ruled out**: a lower sampling temperature made the commas worse (13 and 14 of 28 missed).
+- **Similarity by level**: 0.78 on plain lines, 0.71 on "!", 0.65 on "!!". Part of the fall is real, because his own shouts score 0.73 where his calm lines score 0.82; the rest is the model.
+- **Ruled out**: a reference that produced a much louder shout (+2.3) scored 0.54, below what a different hero scores.
 
 ## Not verified
 
-Nobody has listened to this voice yet. Whether the Cajun accent came through
-is not something these figures can say. "!!" is a modest step above "!"
-(+1.03 against +0.82) and far from his real loudest, and it is the setting
-most likely to sound unlike him.
+- Nobody has listened to this voice yet.
+- These figures cannot say whether the Cajun accent came through.
+- "!!" is a modest step above "!" (+1.03 against +0.82), far from his real loudest, and it is the setting most likely to sound unlike him.

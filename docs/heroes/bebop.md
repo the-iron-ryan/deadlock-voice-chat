@@ -6,20 +6,16 @@ and measurement of his 1,511 subtitled recordings (46 minutes).
 
 ## Who he is
 
-A scrap golem. The game's biography: "Forged by the hands of a widowed junk
-yard attendant; Bebop was more than just some scrap golem laborer... he was
-the son she couldn't have." They worked the iron yard by day and listened to
-jazz at night. Now Miss Shelly is ill, and he pays for her medicine by pit
-fighting, which she would not approve of. The wiki describes him as polite and
-proper, as she raised him, with a big heart; he enjoys the fighting, most of
-all hurting Lash, and calls humans "organics".
+A scrap golem raised as a son by a junk yard attendant, Miss Shelly, whose
+medicine he now pays for by pit fighting. The wiki describes him as polite and
+proper, with a big heart; he enjoys the fighting, most of all hurting Lash,
+and calls humans "organics".
 
 ## How he talks
 
 - **Tone**: courteous and cheerful, a working man's good manners, with real
   relish for a fight: "Nothing like a good ol' fist fight to get the
-  proverbial blood pumping.", "After the ritual come over to say hi. I'll make
-  biscuits."
+  proverbial blood pumping."
 - **Accent**: Cockney, per the wiki's trivia ("mate", "bloody", "Cheerio!").
 - **Pace**: 16.4 letters per second, with 0.06 s at a comma and 0.62 s at a
   full stop.
@@ -31,12 +27,9 @@ all hurting Lash, and calls humans "organics".
 Words that are mostly his, counted against the whole cast (number of his lines
 in brackets): **"mate"** (18), **"shelly"** (24), **"shelly's"** (7),
 **"organics"** (4), **"organic"** (3), **"hyperbeam"** (3), **"laser"** (6),
-**"bloody"** (4), **"yard"** (5), **"mates"** (3), **"hooks"** (3). Miss
-Shelly, his mates and Lash: "Good. More time for me to work out new ways to
-hurt Lash.", "Lash wishes he could be this good!", "Come on, meet my mates!",
-"Hello hello hello!"
-
-Typing one of the recorded lines plays the recording.
+**"bloody"** (4), **"yard"** (5), **"mates"** (3), **"hooks"** (3). His
+subjects are Miss Shelly, his mates and Lash: "Lash wishes he could be this
+good!", "Come on, meet my mates!"
 
 ## What that became in the mod
 
@@ -69,16 +62,18 @@ the same measurements on his real recordings:
 | Speaker similarity | 0.770 | 0.815 (another hero scores 0.622) |
 | Words a speech recogniser got wrong | 12% | 22% (of 314 words in 50 recordings) |
 
-A recogniser gets 12% of his synthesised words wrong and 22% of his real ones:
-it cannot follow his accent in either, so that row says little about him.
-Plain chat is at the pace of his slower lines and exclaimed chat just over his
-median. Plain lines come out calmer than his recordings (-0.51 against -0.26).
+The recogniser cannot follow his accent in either column, so that row says
+little about him. Plain chat is at the pace of his slower lines and comes out
+calmer than his recordings.
 
 ## Not verified
 
-Nobody has listened to this voice. Three things to check. "!!" is no louder
-than "!": the one clear shortfall, and no clip fixed it. The speed-up: nothing
-measured went wrong with it, but it is a stretch of the model's own speech.
-And whether plain chat still sounds cheerful, since it measures calmer than he
-is. The Cockney accent comes from training on his lines; nothing here measures
-it.
+Nobody has listened to this voice. Three things to check:
+
+- "!!" is no louder than "!": the one clear shortfall, and no clip fixed it.
+- The speed-up: nothing measured went wrong with it, but it is a stretch of
+  the model's own speech.
+- Whether plain chat still sounds cheerful, since it measures calmer than he
+  is.
+
+The Cockney accent comes from training on his lines; nothing here measures it.
