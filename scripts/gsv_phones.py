@@ -4,7 +4,7 @@
 
 Finds clips whose subtitle contains the word (shortest first, so the word is
 easy to spot), runs a phoneme recogniser over them and prints what it heard in
-IPA. Use it before adding a line to src/deadlock_voice/pronunciations.rep:
+IPA. Use it before adding a line to src/deadlock_voice/config/pronunciations.rep:
 the subtitle says how a name is spelled, this says how the actor says it.
 
 The recogniser is facebook/wav2vec2-lv-60-espeak-cv-ft (about 1.2 GB),

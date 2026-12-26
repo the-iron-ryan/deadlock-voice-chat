@@ -244,10 +244,10 @@ toward the repository's storage.
 | `launcher/` | `DeadlockVoiceChatSetup.exe`, the one file Windows users download. See [The installers](#the-installers) |
 | `tests/` | The add-on's script against fake game panels (Node); the listener's decisions, the order and spacing of what is played, which voices are kept on the card, and the installer's pages walked through with a stand-in installation (Python) |
 | `src/deadlock_voice/weights.py` | `dlv-download` and `dlv-upload`: published voices as tagged releases on Hugging Face |
-| `src/deadlock_voice/pronunciations.rep` | Phoneme overrides for words the TTS front end gets wrong |
+| `src/deadlock_voice/config/pronunciations.rep` | Phoneme overrides for words the TTS front end gets wrong |
 | `scripts/gsv_g2p.py`, `scripts/gsv_phones.py` | What the front end makes of a word, and what the actors actually say |
 | `scripts/gsv_eval.py`, `scripts/gsv_similarity.py`, `scripts/gsv_prosody.py` | The measurements behind `dlv-eval`: speaker similarity, word errors, timing and pitch |
-| `eval/chat_lines.txt`, `scripts/gsv_synth.py` | Fixed test sentences and a batch synthesiser for comparing models |
+| `eval/chat_lines.txt` | Fixed test sentences for comparing models |
 | `src/deadlock_voice/add_hero.py` | `dlv-add-hero`: train, audition and evaluate heroes one after another, with the machine kept awake; `--background` and `--stop` for a run that carries on by itself, which is what the installer's **Start training** begins |
 | `scripts/gsv_site/` | Caps the video memory of every GPT-SoVITS subprocess |
 | `data/`, `models/`, `tools/` | Git-ignored: extracted audio, trained weights, GPT-SoVITS itself |
@@ -275,7 +275,7 @@ Training the voices in place of downloading them is `--train` in `install.py`
 (`TRAIN_MINUTES` and `TRAIN_CARD` are what its warning states, `TRAINED_BYTES`
 in `wizard.py` the disk space); the last page's button calls
 `install.start_training`, which the tests replace so that none of them trains.
-The logo's files (`src/deadlock_voice/logo*`, `icon.png`, `launcher/setup.ico`)
+The logo's files (`src/deadlock_voice/assets/images/`, `launcher/setup.ico`)
 are made from `docs/images/` by `uv run --with pillow python scripts/render_logo.py`.
 
 **The Windows program** (`launcher/setup.c`, with its own ZIP reader in
@@ -301,7 +301,7 @@ uv run --with ziglang python launcher/build.py --version v1.2.0   # as a release
 
 ## Adding a word the voice mispronounces
 
-Add a line to `src/deadlock_voice/pronunciations.rep` (ARPAbet, same notation
+Add a line to `src/deadlock_voice/config/pronunciations.rep` (ARPAbet, same notation
 as CMUdict) and restart `dlv-chat`. If the word appears in the hero's own
 lines, retrain as well so the model learns it against the right phonemes.
 

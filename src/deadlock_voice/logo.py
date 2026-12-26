@@ -11,12 +11,13 @@ from __future__ import annotations
 import functools
 import struct
 import zlib
-from pathlib import Path
 
 from rich.style import Style
 from rich.text import Text
 
-_FILE = Path(__file__).with_name("logo.rgba")
+from .paths import IMAGES_DIR
+
+_FILE = IMAGES_DIR / "logo.rgba"
 _SOLID = 128  # a pixel less solid than this is left clear
 
 

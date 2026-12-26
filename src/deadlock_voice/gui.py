@@ -25,7 +25,7 @@ from typing import Callable
 from . import addon
 from .heroes import HEROES
 from .install import STEPS
-from .paths import DATA_DIR
+from .paths import DATA_DIR, IMAGES_DIR
 from .system import WINDOWS
 from .wizard import (LOG, RECOMMENDED, SLIDER, SOURCES, START_TRAINING, TITLE, VOICES_HELP, VOICES_LEAD, VOLUME_HELP,
                      Choices, Done, Facts, Line, Now, Runner, Step, command, found, hero_rows, heroes_of, row_note,
@@ -35,7 +35,7 @@ from .wizard import (LOG, RECOMMENDED, SLIDER, SOURCES, START_TRAINING, TITLE, V
 PAGES = ("welcome", "voices", "settings", "review", "progress", "done")
 _NAMES = {"welcome": "Welcome", "voices": "Voices", "settings": "Settings", "review": "Review",
           "progress": "Installing", "done": "Done"}
-_HERE = Path(__file__).parent
+_HERE = IMAGES_DIR
 
 # The logo's own colours, and greys to go with its card.
 BACK, PANEL, CARD, EDGE = "#1E1E1E", "#2A2A2A", "#333333", "#4A4A4A"

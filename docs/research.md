@@ -213,7 +213,7 @@ fewer, and otherwise guesses. On Rat King's vocabulary:
 
 77 of his 1299 words are outside the dictionary and about 25 came out wrong.
 Training on those would have taught the model the wrong sound for each
-phoneme sequence, so `src/deadlock_voice/pronunciations.rep` overrides them
+phoneme sequence, so `src/deadlock_voice/config/pronunciations.rep` overrides them
 and is installed before both training and synthesis. Each new hero needs the
 same check of their out-of-dictionary words.
 
@@ -307,10 +307,9 @@ nobody listening. Treat the numbers as "does it respond to punctuation", not
 | Arousal, `!!` / CAPS | — | +2.05 |
 | `!` more forceful than the same words with `.` | 3 of 4 | 19 of 19 |
 
-A measurement mistake worth remembering: `scripts/gsv_synth.py` was first
-given relative weight paths, and GPT-SoVITS silently substituted its base
-model, so one whole comparison measured the wrong model. The script now
-refuses weights it cannot find.
+A measurement mistake worth remembering: a batch synthesis script (since
+removed) was first given relative weight paths, and GPT-SoVITS silently
+substituted its base model, so one whole comparison measured the wrong model.
 
 ### Not done
 

@@ -11,7 +11,7 @@ from unittest import mock
 import psutil
 
 import fakes
-from deadlock_voice import gpu, logo, wizard
+from deadlock_voice import gpu, logo, paths, wizard
 from deadlock_voice.heroes import HEROES
 from deadlock_voice.install import STEPS
 
@@ -382,7 +382,7 @@ class Logo(unittest.TestCase):
         self.assertIsNone(logo.drawn(wide, short - 1))
 
     def test_the_windows_pictures_are_there(self):
-        folder = Path(logo.__file__).parent
+        folder = paths.IMAGES_DIR
         for name in ("logo.png", "logo@2x.png", "logo-small.png", "logo-small@2x.png", "icon.png"):
             self.assertEqual((folder / name).read_bytes()[:8], b"\x89PNG\r\n\x1a\n", name)
 

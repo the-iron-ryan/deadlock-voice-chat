@@ -12,6 +12,15 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = PROJECT_ROOT / "data"
 MODELS_DIR = PROJECT_ROOT / "models"
 TOOLS_DIR = PROJECT_ROOT / "tools"
+LOGS_DIR = DATA_DIR / "logs"
+SCRIPTS_DIR = PROJECT_ROOT / "scripts"
+ENGINE_DIR = TOOLS_DIR / "GPT-SoVITS"
+ENGINE_VENV = TOOLS_DIR / "gsv-venv"
+
+PACKAGE_DIR = Path(__file__).resolve().parent
+CONFIG_DIR = PACKAGE_DIR / "config"
+IMAGES_DIR = PACKAGE_DIR / "assets" / "images"
+TEMPLATES_DIR = PACKAGE_DIR / "assets" / "templates"
 
 # Programs fetched for a system that lacks them (system.ensure_ffmpeg) are found
 # by everything here, and by what it starts, as if they were installed.

@@ -23,7 +23,7 @@ import yaml
 from . import gpu
 from .dataset import dataset_dir, is_holdout, load_manifest
 from .heroes import HEROES, gpt_share
-from .paths import MODELS_DIR, PROJECT_ROOT, TOOLS_DIR
+from .paths import CONFIG_DIR, MODELS_DIR, PROJECT_ROOT, TOOLS_DIR
 from .system import own_group, stop_tree, venv_python
 
 GSV_DIR = TOOLS_DIR / "GPT-SoVITS"
@@ -141,7 +141,7 @@ def install_pronunciations() -> None:
                                   check=True, capture_output=True, encoding="utf-8").stdout.splitlines()
     ours = [
         line.strip()
-        for line in (Path(__file__).parent / "pronunciations.rep").read_text(encoding="utf-8").splitlines()
+        for line in (CONFIG_DIR / "pronunciations.rep").read_text(encoding="utf-8").splitlines()
         if line.strip() and not line.startswith("#")
     ]
     (GSV_DIR / HOT_DICT).write_text("\n".join(upstream + ours) + "\n", encoding="utf-8")

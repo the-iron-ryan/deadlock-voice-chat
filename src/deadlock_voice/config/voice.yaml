@@ -1,0 +1,4 @@
+# Settings for speaking chat: the local server, the queue in the game and the synthesis itself.
+
+# The port the voice server listens on. The add-on in the game calls it here.
+chat_port: 8765

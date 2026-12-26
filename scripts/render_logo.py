@@ -4,11 +4,11 @@
 
 Run it again when the logo or the icon changes, and commit what it writes:
 
-    src/deadlock_voice/logo.rgba       the logo small enough for a terminal, in two sizes (logo.py)
-    src/deadlock_voice/logo.png        the logo for the installer's window, logo-small.png for the
+    src/deadlock_voice/assets/images/logo.rgba       the logo small enough for a terminal, in two sizes (logo.py)
+    src/deadlock_voice/assets/images/logo.png        the logo for the installer's window, logo-small.png for the
                                        top of its other pages, and an @2x of each for screens
                                        that are scaled up
-    src/deadlock_voice/icon.png        the window's icon
+    src/deadlock_voice/assets/images/icon.png        the window's icon
     launcher/setup.ico                 the icon of DeadlockVoiceChatSetup.exe
 
 The installer itself then needs no imaging library.
@@ -23,7 +23,7 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGE = ROOT / "src" / "deadlock_voice"
+PACKAGE = ROOT / "src" / "deadlock_voice" / "assets" / "images"
 LOGO = ROOT / "docs" / "images" / "logo.png"  # the dark card: its cream lettering needs the dark behind it
 ICON = ROOT / "docs" / "images" / "icon-speaker.png"
 
