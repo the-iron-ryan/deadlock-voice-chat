@@ -43,7 +43,7 @@ scripts/update.sh                               # again, with the choices made b
 
 That is the whole installation, and also the update: run `scripts/update.sh`
 (`scripts\update.bat` on Windows) after a Deadlock update, after `git pull`,
-after training a voice or changing `heroes.py`. It skips what is done already.
+after training a voice or changing `heroes.yaml`. It skips what is done already.
 The heroes chosen, whether the add-on and the autostart were wanted, and
 whether the voices are downloaded or trained here, are remembered in
 `data/addon/install.json`; "all heroes" is remembered as such, so a hero

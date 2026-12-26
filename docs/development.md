@@ -6,7 +6,7 @@ add a hero. The short introduction for players is the
 
 It runs outside the game for now: a local web page where you pick a hero and
 type. The heroes it can speak as are listed in
-[src/deadlock_voice/heroes.py](../src/deadlock_voice/heroes.py); who each one
+[src/deadlock_voice/config/heroes.yaml](../src/deadlock_voice/config/heroes.yaml); who each one
 is and how their voice was set up is in [docs/heroes/](heroes/). Hooking it to
 in-game chat is a later step. Background, model choice and open questions are
 in [docs/research.md](research.md).
@@ -116,7 +116,7 @@ overrides it (`cpu` is far too slow for a game, but enough to see that things
 work). What was chosen is kept in `tools/gsv-venv/engine.json`.
 
 Extracted audio is not in the repository, so on a fresh clone the extract step
-is repeated for every hero in `heroes.py`. Trained weights are not in it
+is repeated for every hero in `heroes.yaml`. Trained weights are not in it
 either: download them (`dlv-download` without `--hero` fetches every hero, see
 [Published voices](#published-voices)) or train your own. `--hero` takes the
 codename the game files use (`viper` for Vyper, `priest` for Venator, ...).
@@ -137,7 +137,7 @@ accent.
    (`dlv-eval --audition --apply`), then measures pauses, intensity, speaker
    similarity and intelligibility (`dlv-eval --name auto`). About 45 minutes.
    The three steps can also be run by hand.
-4. Add the hero to `heroes.py`. A name is enough: the saved audition picks are
+4. Add the hero to `heroes.yaml`. A name is enough: the saved audition picks are
    used for anything left unset. Replace them with clips of your own choosing
    if the automatic ones are out of character, and set `sentence_pause` to
    the value the evaluation printed.
@@ -182,10 +182,10 @@ one folder per hero:
 No audio and no line text is published. Reference clips come out of your own
 copy of the game, and `delivery.json` is applied to your own subtitles so that
 they are labelled the way they were where the voice was tuned (43 of the 63
-reference clips in `heroes.py` are labelled differently from their subtitle).
+reference clips in `heroes.yaml` are labelled differently from their subtitle).
 94 of the 25,631 lines cannot be rebuilt that way and keep their subtitle's
 punctuation: numbers written in digits, and initialisms that are spelled out.
-None of them is a reference clip named in `heroes.py`.
+None of them is a reference clip named in `heroes.yaml`.
 
 ```sh
 uv run dlv-download                 # every hero, 14.8 GB
@@ -200,8 +200,8 @@ trained here, your own `labels.json` is used in place of the downloaded
 ### Releases
 
 A release is a git tag on the Hugging Face repository (`v1`, `v2`, ...) and is
-never changed once published. `RELEASE` in `weights.py` names the one the code
-expects. Reference clips and pauses in `heroes.py` are tuned against
+never changed once published. `release` in `config/release.yaml` names the one the code
+expects. Reference clips and pauses in `heroes.yaml` are tuned against
 particular weights, so settings and weights are released together, and every
 commit of this repository knows which voices go with it. `dlv-chat` says at
 start-up when a downloaded voice is from another release.
@@ -209,14 +209,14 @@ start-up when a downloaded voice is from another release.
 To publish one (needs write access to the Hugging Face repository; log in with
 `hf auth login`):
 
-1. Retrain or add heroes and tune their settings in `heroes.py`.
-2. Raise `RELEASE` in `weights.py`.
+1. Retrain or add heroes and tune their settings in `heroes.yaml`.
+2. Raise `release` in `config/release.yaml`.
 3. `uv run dlv-upload --dry-run` lists what differs from what is published.
    `uv run dlv-upload -m "Vyper retrained"` uploads those files as one commit
    and tags it.
-4. Commit `weights.py` and `heroes.py` together and push.
+4. Commit `release.yaml` and `heroes.yaml` together and push.
 
-Only `gpt.ckpt`, `sovits.pth` and `delivery.json` of the heroes in `heroes.py`
+Only `gpt.ckpt`, `sovits.pth` and `delivery.json` of the heroes in `heroes.yaml`
 are ever uploaded. Old releases stay downloadable (`--release v1`) and count
 toward the repository's storage.
 
@@ -230,7 +230,7 @@ toward the repository's storage.
 | `src/deadlock_voice/system.py`, `src/deadlock_voice/gpu.py` | Everything that differs between Linux and Windows, and between NVIDIA and AMD |
 | `src/deadlock_voice/text.py` | Chat as typed → the words to say: shorthand, game-aware spell checker, numbers, commas |
 | `src/deadlock_voice/prosody.py`, `scripts/gsv_prosody.py` | Measures how each clip is delivered and relabels its transcript to match |
-| `src/deadlock_voice/heroes.py` | The hero list: display name, reference clips, sentence pause, and per-hero extras (a recorded laugh, comma retries, speed, training on the slower lines only, joining over an echo, clips never to imitate) |
+| `src/deadlock_voice/config/heroes.yaml`, `src/deadlock_voice/heroes.py` | The hero list: display name, reference clips, sentence pause, and per-hero extras (a recorded laugh, comma retries, speed, training on the slower lines only, joining over an echo, clips never to imitate) |
 | `src/deadlock_voice/bleep.py` | Words the chat has starred out: guessing them, and putting the bleep over the middle |
 | `src/deadlock_voice/voice.py` | The replay / sentence-split / reference-pick / synthesise pipeline |
 | `src/deadlock_voice/evaluate.py` | `dlv-eval`: checks the model obeys punctuation; auditions reference clips |
@@ -245,8 +245,11 @@ toward the repository's storage.
 | `tests/` | The add-on's script against fake game panels (Node); the listener's decisions, the order and spacing of what is played, which voices are kept on the card, and the installer's pages walked through with a stand-in installation (Python) |
 | `src/deadlock_voice/weights.py` | `dlv-download` and `dlv-upload`: published voices as tagged releases on Hugging Face |
 | `src/deadlock_voice/config/pronunciations.rep` | Phoneme overrides for words the TTS front end gets wrong |
+| `src/deadlock_voice/config/*.yaml`, `src/deadlock_voice/config.py` | Every setting and data table, one file for each area (chat, bleep, synthesis, voice, engine, hardware, release, installer, add-on, evaluation, prosody), read once when the code starts |
+| `src/deadlock_voice/assets/`, `addon/panorama/layout/` | The installer's pictures, its style sheet and the systemd unit as plain files, and the pieces of XML the add-on puts into the game's layouts |
+| `src/deadlock_voice/files.py`, `src/deadlock_voice/audio.py` | Reading and writing JSON and wav files, shared by everything else |
 | `scripts/gsv_g2p.py`, `scripts/gsv_phones.py` | What the front end makes of a word, and what the actors actually say |
-| `scripts/gsv_eval.py`, `scripts/gsv_similarity.py`, `scripts/gsv_prosody.py` | The measurements behind `dlv-eval`: speaker similarity, word errors, timing and pitch |
+| `scripts/gsv_eval.py`, `scripts/gsv_similarity.py`, `scripts/gsv_speaker.py`, `scripts/gsv_prosody.py` | The measurements behind `dlv-eval`: speaker similarity, word errors, timing and pitch |
 | `eval/chat_lines.txt` | Fixed test sentences for comparing models |
 | `src/deadlock_voice/add_hero.py` | `dlv-add-hero`: train, audition and evaluate heroes one after another, with the machine kept awake; `--background` and `--stop` for a run that carries on by itself, which is what the installer's **Start training** begins |
 | `scripts/gsv_site/` | Caps the video memory of every GPT-SoVITS subprocess |

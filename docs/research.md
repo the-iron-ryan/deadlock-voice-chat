@@ -342,7 +342,7 @@ showed where the method had been fitted to one voice.
    the loudest ones. They are now scored on tilt alone.
 3. **Loud lines are short.** GPT-SoVITS needs a reference of three seconds or
    more, and most heroes never shout that long. A reference can now be
-   several clips played back to back (`heroes.py` takes a list).
+   several clips played back to back (`heroes.yaml` takes a list).
 4. **Each hero has their own pause.** Synthesised sentences are trimmed of
    their own leading and trailing quiet and joined with a per-hero silence,
    set so the gap at a full stop matches the hero's real one: 0.05 s inserted
@@ -372,7 +372,7 @@ showed where the method had been fitted to one voice.
    clips that contain each out-of-dictionary word. About 100 entries were
    added to `pronunciations.rep`.
 9. **A recorded laugh.** The Doorman answers Vyper with seven seconds of
-   laughter. A hero can name such a clip (`laugh` in `heroes.py`); it is
+   laughter. A hero can name such a clip (`laugh` in `heroes.yaml`); it is
    played, untouched, wherever a message laughs, with the words around it
    spoken as usual.
 10. **Some lines are recorded with an effect.** The speeches of The Doorman's
@@ -482,7 +482,7 @@ without one is unaffected). That was with the takes made one after another;
 made together, as they are since section 10, three cost about 40% more than
 one. They are on wherever they removed two or more
 misses, and off for the four heroes they did nothing for; it is one line
-per hero in `heroes.py` either way. Most of what is left for everyone is
+per hero in `heroes.yaml` either way. Most of what is left for everyone is
 the list "Billy, Haze, Abrams,": three names in a row are said as one
 phrase however many times the model is asked.
 
@@ -541,7 +541,7 @@ What was learned on her (details and the table in
 - It grows with training (17.5, 18.4, 19.3 letters a second after 5, 10 and 15
   epochs) and is strongest on sentences of three or four words.
 - Training the prosody half on the hero's slower lines only (`train_slowest`
-  in `heroes.py`) takes off about a tenth. Leaving out pings does the same and
+  in `heroes.yaml`) takes off about a tenth. Leaving out pings does the same and
   no more.
 - `speed` (GPT-SoVITS's `speed_factor`, which asks the acoustic model for more
   frames per sound) does the rest, and at 0.85 costs nothing measurable in
@@ -635,7 +635,7 @@ has a page in [docs/heroes/](heroes/README.md).
    nothing against the model.
 6. **Sinclair is two people**, Henry and Savannah, with under ten minutes
    each, 88% of it pings. They are trained as two voices
-   (`other_speakers` in heroes.py; a chat message is spoken whole in one of
+   (`other_speakers` in heroes.yaml; a chat message is spoken whole in one of
    them, picked at random). Two things broke on so little audio. Every clip
    held out of their training is under the 1.5 s the speaker comparison
    needs, so it had nothing to compare against; with fewer than five such

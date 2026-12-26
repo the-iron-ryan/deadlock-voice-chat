@@ -221,7 +221,7 @@ uv run dlv-chat                     # listen to it in your browser
 ```
 
 - **A new hero** also needs an entry in
-  [heroes.py](src/deadlock_voice/heroes.py) before the mod will use it.
+  [heroes.yaml](src/deadlock_voice/config/heroes.yaml) before the mod will use it.
 - **Training needs more VRAM than playing.** The times and settings here are from
   a 24 GB card. If it stops because the card is full, run
   `uv run dlv-train --hero haze --batch-size 4`, then
