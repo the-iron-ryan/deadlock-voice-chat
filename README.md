@@ -27,7 +27,7 @@ card with the game.
 | **VRAM** | 8 GB | 16 GB, or 24 GB at 4K |
 | **Graphics card** | NVIDIA or AMD |  - |
 | **Memory (RAM)** | 16 GB | 32 GB |
-| **Storage** | 50 GB free | 50 GB free, on an SSD |
+| **Storage** | 30 GB | - |
 | **System** | Windows 10 or 11, or Linux |  - |
 
 ### Important Details/FAQ
@@ -35,7 +35,7 @@ card with the game.
 - **How much VRAM do I need?** about 2.3 GB for one voice loaded, and
   0.8 GB more for each additional voice. So, All twelve heroes of a match take around
   ~11GB.
-- **With a card with less than 12 GB of VRAM, the mod still works fine.** Fewer voices will stay loaded perpetually in the card's memory. This means it will often take a few seconds or two longer to hear a character's voice that hasn't talked in a while. The installer
+- **With a card with less than 12 GB of VRAM, the mod still works.** Fewer voices will stay loaded perpetually in the card's memory. This means it will often take a few seconds or two longer to hear a character's voice that hasn't talked in a while. The installer
   picks 1, 6 or 12 voices to suit your card, and you can change that there
   ([details](docs/in-game.md#video-memory)).
 - **NVIDIA cards:** must be a GTX 16, RTX 20 or anything newer, with at least driver v580 or
