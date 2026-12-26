@@ -2,7 +2,7 @@
 import json
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from unittest import mock
 
 from deadlock_voice import autostart
@@ -63,7 +63,8 @@ class Service(unittest.TestCase):
 
     def test_the_link_to_the_docs_survives_a_space_a_percent_and_a_dollar(self):
         # The link writes them as %20, %25 and %24, and systemd reads a single % as the start of a specifier.
-        with mock.patch.object(autostart, "PROJECT_ROOT", Path("/home/me/a b/100%/dol$lar")):
+        # A Linux path whatever system the test runs on: the unit is only ever written on Linux.
+        with mock.patch.object(autostart, "PROJECT_ROOT", PurePosixPath("/home/me/a b/100%/dol$lar")):
             unit = unit_text({})
         self.assertIn("Documentation=file:///home/me/a%%20b/100%%25/dol%%24lar/docs/in-game.md\n", unit)
         self.assertIn("WorkingDirectory=/home/me/a b/100%%/dol$lar\n", unit)
