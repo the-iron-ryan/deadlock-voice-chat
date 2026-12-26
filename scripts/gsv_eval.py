@@ -6,7 +6,7 @@ its checkout:
     cd tools/GPT-SoVITS
     PYTHONPATH=.:GPT_SoVITS ../gsv-venv/bin/python ../../scripts/gsv_eval.py \
         --real <dir of the hero's real clips> --other <dir of another speaker's clips> \
-        --lines ../../eval/prosody_lines.txt <sample dir> [<sample dir> ...]
+        --lines <text file, one line a sample> <sample dir> [<sample dir> ...]
 
 Each sample dir holds one wav per line of `--lines`, in the same order.
 

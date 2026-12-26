@@ -3,7 +3,7 @@
     uv run dlv-eval --hero viper --name check [--gpt X.ckpt --sovits Y.pth] [--fixed-reference]
     uv run dlv-eval --hero viper --audition [--also clip_id,clip_id]
 
-The first form synthesises eval/prosody_lines.txt several times (generation
+The first form synthesises the test lines of config/evaluation.yaml several times (generation
 is random, and one take says little), force-aligns the result, and reports,
 next to the same figures for the hero's real recordings: glitches (takes where
 words are crammed together faster than the hero ever speaks, the usual way
@@ -39,13 +39,12 @@ from .dataset import Clip, dataset_dir, is_holdout, load_manifest, speakable
 from .files import read_jsonl, write_json, write_jsonl
 from .gsv import GsvServer, run_script
 from .heroes import DEFAULT_TEMPERATURE, DEFAULT_TOP_K, sampling, speed
-from .paths import DATA_DIR, MODELS_DIR, PROJECT_ROOT, SCRIPTS_DIR
+from .paths import DATA_DIR, MODELS_DIR, SCRIPTS_DIR
 from .prosody import arousal_scale, fastest_stretch, load_measurements, profile, rate, word_gaps
 from .voice import LEVEL_KEYS, HeroVoice, intensity, split_sentences
 
-LINES: Path = PROJECT_ROOT / "eval" / "prosody_lines.txt"
-
 SETTINGS: dict[str, Any] = config.load("evaluation")
+LINES: tuple[str, ...] = tuple(SETTINGS["lines"])
 
 PORT: int = SETTINGS["port"]
 SEEDS: tuple[int, ...] = tuple(SETTINGS["seeds"])
@@ -131,8 +130,8 @@ class AuditionRow(TypedDict):
 
 
 def typed_lines() -> list[str]:
-    """Read the test lines of eval/prosody_lines.txt as a player would type them."""
-    return [line.strip() for line in LINES.read_text(encoding="utf-8").splitlines() if line.strip()]
+    """Give the test lines as a player would type them."""
+    return list(LINES)
 
 
 @contextlib.contextmanager
@@ -199,7 +198,10 @@ def voice_check(hero: str, out: Path, typed: list[str]) -> None:
     other = "ratking" if hero != "ratking" else next(
         (h.name for h in sorted((DATA_DIR / "dataset").iterdir())
          if h.name != hero and (h / "manifest.jsonl").is_file()), None)
-    arguments = ["--real", str(holdout_dir(hero)), "--lines", str(LINES)]
+    # The engine-side script reads the lines from a file.
+    lines_file = out / "lines.txt"
+    lines_file.write_text("".join(line + "\n" for line in typed), encoding="utf-8")
+    arguments = ["--real", str(holdout_dir(hero)), "--lines", str(lines_file)]
     if other:
         arguments += ["--other", str(holdout_dir(other))]
     run_script(str(SCRIPTS_DIR / "gsv_eval.py"), *arguments, str(takes))

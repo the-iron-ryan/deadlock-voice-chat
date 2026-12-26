@@ -253,7 +253,6 @@ toward the repository's storage.
 | `src/deadlock_voice/paths.py` | Where things are: the project's own folders, the game's folder and Steam's word-filter lists |
 | `scripts/gsv_g2p.py`, `scripts/gsv_phones.py` | What the front end makes of a word, and what the actors actually say |
 | `scripts/gsv_eval.py`, `scripts/gsv_similarity.py`, `scripts/gsv_speaker.py`, `scripts/gsv_prosody.py` | The measurements behind `dlv-eval`: speaker similarity, word errors, timing and pitch |
-| `eval/chat_lines.txt` | Fixed test sentences for comparing models |
 | `src/deadlock_voice/add_hero.py` | `dlv-add-hero`: train, audition and evaluate heroes one after another, with the machine kept awake; `--background` and `--stop` for a run that carries on by itself, which is what the installer's **Start training** begins |
 | `scripts/gsv_site/` | Caps the video memory of every GPT-SoVITS subprocess |
 | `data/`, `models/`, `tools/` | Git-ignored: extracted audio, trained weights, GPT-SoVITS itself |

@@ -228,7 +228,7 @@ together they exceed 24 GiB and the SoVITS run dies with out-of-memory.
 Synthesis takes 0.6–1.2 s per chat line.
 
 Nobody has listened to the result yet. Machine scores on the 12 lines in
-`eval/chat_lines.txt`, same reference clip for both models
+a fixed text file (since removed), same reference clip for both models
 (`scripts/gsv_eval.py`):
 
 | | Speaker similarity | Word error rate |
@@ -294,7 +294,7 @@ nobody listening. Treat the numbers as "does it respond to punctuation", not
 
 ### Result
 
-`eval/prosody_lines.txt`, 4 random seeds per line:
+The test lines (now `lines` in `config/evaluation.yaml`), 4 random seeds per line:
 
 | | First fine-tune, one reference, whole message | Now |
 |---|---|---|
