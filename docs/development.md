@@ -60,7 +60,15 @@ in [docs/research.md](research.md).
 doing" (`bleep.py`):
 
 1. The swear is guessed from the number of stars, any letters left standing
-   (`f**k`, `****ing`) and the words around it.
+   (`f**k`, `****ing`) and the words around it. Stars and nothing else are
+   only guessed to be a word the chat stars out. That is Steam's filter, whose
+   list of patterns is on the player's disk
+   (`resource/filter_profanity_<language>_cached.txt` in Steam's folder on
+   Windows, `ubuntu12_32/resource/` on Linux). By default it stars the words
+   around "fuck", "cock", "cunt" and "cum" and leaves "shit" and "ass"
+   standing, so `holy ****` is "holy fuck". Where the list is not found, those
+   defaults are assumed. `uv run python -m deadlock_voice.bleep` shows which
+   list was read and which words it leaves to guess.
 2. The hero says the whole sentence with that word in it, four times over. The
    takes are made together.
 3. A small speech recogniser finds where each letter is, and the middle of the

@@ -1,11 +1,15 @@
 """The bleep over words the chat has starred out."""
+import gzip
 import io
 import math
+import tempfile
 import unittest
 import wave
 from array import array
+from pathlib import Path
+from unittest import mock
 
-from deadlock_voice import bleep
+from deadlock_voice import bleep, paths
 from deadlock_voice.text import ChatNormalizer, has_words
 
 RATE = 32000
@@ -37,7 +41,17 @@ def share(samples: array, pitch: float) -> float:
     return 2 * (a * a + b * b) / len(samples) / sum(s * s for s in samples)
 
 
+def starring(*patterns: str):
+    """As if the chat starred out the words these patterns match, whatever Steam has on this computer."""
+    return mock.patch.object(bleep, "_hidden", return_value=bleep.starred_among(patterns))
+
+
 class Guessing(unittest.TestCase):
+    """With a chat that stars out every swear."""
+
+    def setUp(self):
+        self.enterContext(starring(r"\w+"))
+
     def test_the_words_around_it_say_which_swear(self):
         for typed, said in {
             "what the **** are you doing": "what the f*ck are you doing",
@@ -49,6 +63,8 @@ class Guessing(unittest.TestCase):
             "get your *** to mid": "get your *ss to mid",
             "that's ********": "that's bullsh*t",
             "we're ******": "we're f*cked",
+            "zero ***** given": "zero f*cks given",
+            "what a *********** of a fight": "what a clusterf*ck of a fight",
         }.items():
             self.assertEqual(shown(typed), said)
 
@@ -72,8 +88,70 @@ class Guessing(unittest.TestCase):
         self.assertEqual(bleep.mark("**help**"), "help")
 
     def test_swears_the_chat_shows_are_spoken_as_they_are(self):
-        self.assertEqual(bleep.mark("fuck this ****"), f"fuck this {bleep.MIDDLE}shit")
+        self.assertEqual(bleep.mark("damn this ****"), f"damn this {bleep.MIDDLE}shit")
         self.assertEqual(bleep.mark("fuck this shit"), "fuck this shit")
+
+
+class SteamsList(unittest.TestCase):
+    """What stands behind the stars is one of the words Steam stars out."""
+
+    def test_a_word_steam_leaves_standing_is_not_guessed(self):
+        with starring(*bleep._STARRED_BY_DEFAULT):
+            for typed, said in {
+                "holy **** nice shot": "holy f*ck nice shot",  # not "shit": the chat would have shown it
+                "what the **** are you doing": "what the f*ck are you doing",
+                "**** man": "f*ck man",
+                "******* noob team": "f***ing noob team",
+            }.items():
+                self.assertEqual(shown(typed), said)
+            for typed in ("you piece of ****", "son of a *****", "get your *** to mid", "that's ********", "an *******"):
+                self.assertIn(bleep.WHOLE, bleep.mark(typed), typed)
+                self.assertNotIn(bleep.MIDDLE, bleep.mark(typed), typed)
+
+    def test_stars_a_player_typed_stand_for_any_swear(self):
+        with starring(*bleep._STARRED_BY_DEFAULT):
+            self.assertEqual(shown("sh*t team"), "sh*t team")
+            self.assertEqual(shown("bull**** call"), "bullsh*t call")
+
+    def test_which_of_our_words_a_list_stars(self):
+        starred = bleep.starred_among(["f+[uv]+[k]+(ed|er|ing?)?", r"\w*f+u+c+k+\w*", "c(o|aw)c?k", "(unclosed", "долбоеб"])
+        self.assertLessEqual({"fuck", "fucking", "motherfucker", "clusterfuck", "cock"}, starred)
+        self.assertFalse(starred & {"shit", "ass", "cocks", "bitch", "damn"})
+        self.assertLessEqual({"fuck", "cunt", "cock", "cum", "fucking"}, bleep.starred_among(bleep._STARRED_BY_DEFAULT))
+        self.assertFalse(bleep.starred_among(bleep._STARRED_BY_DEFAULT) & {"shit", "ass", "bitch", "dick", "damn"})
+
+    def lists_in(self, root: Path) -> list[str]:
+        with mock.patch.object(paths, "_steam_roots", return_value=[root / "absent", root]):
+            return [path.relative_to(root).as_posix() for path in paths.steam_filter_lists()]
+
+    def test_the_list_is_found_where_steam_keeps_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.assertEqual(self.lists_in(root), [])
+            (root / "resource").mkdir()
+            (root / "resource/filter_profanity_english.txt.gz").write_bytes(gzip.compress(b"\xef\xbb\xbfc+u+n+t+\\w*\r\n"))
+            (root / "resource/filter_banned_english.txt.gz").write_bytes(gzip.compress(b"x"))
+            self.assertEqual(self.lists_in(root), ["resource/filter_profanity_english.txt.gz"])  # as installed
+            with mock.patch.object(paths, "_steam_roots", return_value=[root]):
+                self.assertEqual(bleep.filter_patterns()[0], [r"c+u+n+t+\w*"])
+            for where in ("resource", "ubuntu12_32/resource"):  # Windows, Linux
+                (root / where).mkdir(parents=True, exist_ok=True)
+                (root / where / "filter_profanity_english_cached.txt").write_bytes(
+                    b"\xef\xbb\xbf\\w*f+u+c+k+\\w*\r\n\r\nkys\r\n")
+                (root / where / "filter_profanity_english_cached_timestamp.txt").write_text("Wed, 11 Nov 2026")
+                (root / where / "filter_banned_english_cached.txt").write_text("x")
+            self.assertEqual(self.lists_in(root), ["resource/filter_profanity_english_cached.txt",
+                                                   "ubuntu12_32/resource/filter_profanity_english_cached.txt"])
+            with mock.patch.object(paths, "_steam_roots", return_value=[root]):
+                found, source = bleep.filter_patterns()
+            self.assertEqual(found, [r"\w*f+u+c+k+\w*", "kys"])
+            self.assertIn("filter_profanity_english_cached.txt", source)
+
+    def test_without_steams_list_its_default_words_are_assumed(self):
+        with mock.patch.object(paths, "_steam_roots", return_value=[]):
+            found, source = bleep.filter_patterns()
+        self.assertEqual(found, list(bleep._STARRED_BY_DEFAULT))
+        self.assertIn("not found", source)
 
 
 class Text(unittest.TestCase):

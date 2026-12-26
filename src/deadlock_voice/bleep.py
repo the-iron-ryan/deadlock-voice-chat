@@ -12,11 +12,17 @@ sound. Nothing in between should have to know that the word is special.
 The stars may hide a slur as well as a swear. So a word is only ever guessed
 from the fixed list here, which has none, and only where its neighbours call
 for it. Anything else is bleeped from end to end, over a harmless word.
+
+Which words the game stars is Steam's doing, and Steam keeps its list on the
+player's disk (`paths.steam_filter_lists`). A run of nothing but stars is only
+guessed to be a word that list stars: by default it leaves "shit" and "ass"
+standing, so four stars are not "shit".
 """
 
 from __future__ import annotations
 
 import functools
+import gzip
 import io
 import itertools
 import math
@@ -24,6 +30,9 @@ import operator
 import re
 import wave
 from array import array
+from collections.abc import Iterable
+
+from . import paths
 
 # In front of a word to bleep: its middle, or all of it. Characters that no
 # keyboard types and no rule for text looks at.
@@ -40,12 +49,53 @@ _SWEARS = [
     "c[o]ck", "f[u]cked", "f[u]cker", "f[u]ckers", "f[u]cks", "f[u]ckin", "sh[i]tty", "sh[i]ts", "sh[i]tter",
     "b[i]tches", "b[i]tching", "a[ss]holes", "d[i]cks", "d[i]ckhead", "d[i]ckheads", "dumb[a]ss", "c[un]ts",
     "motherf[u]cker", "motherf[u]ckers", "motherf[uck]ing", "cr[a]p", "d[a]mn", "p[i]ss", "p[i]ssed",
+    "c[o]cks", "c[o]cked", "c[o]cksucker", "c[o]cksuckers", "c[u]m", "c[u]ms", "c[umm]ing",
+    "f[u]ckhead", "f[u]ckface", "f[u]ckwit", "f[u]ckboy", "f[u]ckup", "f[u]ckery", "clusterf[u]ck",
 ]
 _COVERED = {re.sub(r"[\[\]]", "", s): (s.index("["), s.index("]") - 1) for s in _SWEARS}
 
+# What Steam stars where its own list cannot be found: the words that list
+# has by default, in my own patterns. Every one is matched against a whole word.
+_STARRED_BY_DEFAULT = (r"\w*fu?c?k\w*", r"cock(s|ed)?", r"cocksuck\w*", r"cunt\w*", r"cum(s|ming)?")
+
+
+def starred_among(patterns: Iterable[str]) -> frozenset[str]:
+    """The swears of the list here that a filter with these patterns stars out."""
+    compiled = []
+    for pattern in patterns:
+        try:
+            compiled.append(re.compile(pattern, re.IGNORECASE))
+        except re.error:  # not written for Python: none of ours, then
+            pass
+    return frozenset(word for word in _COVERED if any(pattern.fullmatch(word) for pattern in compiled))
+
+
+def filter_patterns() -> tuple[list[str], str]:
+    """The patterns of what the chat stars out, and where they are from."""
+    patterns, read = [], []
+    for path in paths.steam_filter_lists("profanity"):
+        try:
+            raw = gzip.decompress(path.read_bytes()) if path.suffix == ".gz" else path.read_bytes()
+        except (OSError, EOFError):
+            continue
+        patterns += [line.strip() for line in raw.decode("utf-8-sig", errors="replace").splitlines() if line.strip()]
+        read.append(str(path))
+    if patterns:
+        return list(dict.fromkeys(patterns)), ", ".join(read)
+    return list(_STARRED_BY_DEFAULT), "Steam's list was not found: the words it stars by default"
+
+
+@functools.cache
+def _hidden() -> frozenset[str]:
+    """The swears a run of stars can stand for. Read once: Steam changes its list a few times a year."""
+    return starred_among(filter_patterns()[0])
+
+
 # Guesses for a word that is nothing but stars, by their number and what stands
-# around it: the first pattern that fits, with `_` for the starred word.
-# None: leave it unknown, because a slur fits there just as well.
+# around it: the first pattern that fits, with `_` for the starred word. It
+# names the likeliest words first, and the first that the chat stars is the
+# guess. None, or no such word: leave it unknown, because a slur fits there
+# just as well.
 _ASKING = r"(?:what|who|why|where|when|how|which)"
 _IS = r"(?:is|are|am|was|were|be|been|i'm|im|we're|you're|youre|ur|he's|hes|she's|it's|its|they're|that's|thats|get|got|getting)"
 _GUESSES: dict[int, list[tuple[str, str | None]]] = {
@@ -55,17 +105,20 @@ _GUESSES: dict[int, list[tuple[str, str | None]]] = {
         (r"\b(?:get|shut|back|hurry|calm|go|stay|leave) (?:\w+ )?the _", "fuck"),
         (r"\bthe _ (?:up|out|off|down|is|are|was|were|am|do|does|did|you|u|r|he|she|it|they|we|i)\b", "fuck"),
         (r"\bas _", "fuck"),
-        (r"\b(?:give|gives|gave|giving) (?:a|no|two|zero) _", "fuck"),
-        (r"\b(?:holy|oh|ah|aw|of|crazy|tough|talk|talking|talks|eat|bull|no) _", "shit"),
+        (r"\b(?:give|gives|gave|giving) (?:a|no|two|zero) _", "fuck shit"),
+        (r"\b(?:holy|oh|ah|aw) _", "shit fuck"),
+        (r"\b(?:of|crazy|tough|talk|talking|talks|eat|bull|no) _", "shit"),
         (r"_ (?:you|u|ya|yall|y'all|off|up|me|him|her|them|it|that|this|yeah|yes|yea|no|my|your|the|around|with|"
          r"all|everyone|everything|sake|these|those|ur)\b", "fuck"),
         (r"\b(?:a|an|you|u|stupid|dumb|little|fat|ugly|these|those|ya) _", None),
         (r"\b(?:this|that|the|some|such|same|any|your|our|my|their|all|so|for|do|doing|like|good|bad|as|and|"
          rf"more|weird|real|{_IS[3:-1]}) _", "shit"),
         (r"^_$", "fuck"),
-        (r"^_ ", "shit"),
+        (r"^_ ", "shit fuck"),
     ],
-    5: [(r"\bson of a _", "bitch")],
+    5: [(r"\bson of a _", "bitch"),
+        (r"\b(?:give|gives|gave|giving) (?:no|two|zero|any) _", "fucks"),
+        (r"\b(?:no|zero) _ given\b", "fucks")],
     6: [(rf"\b(?:{_IS[3:-1]}|so|totally|completely|absolutely|all|actually|just) _(?: (?:up|over|now|here|if|when)\b|$)", "fucked"),
         (r"_ (?:up|over)\b", "fucked")],
     7: [(r"\ban _", "asshole"),
@@ -75,6 +128,7 @@ _GUESSES: dict[int, list[tuple[str, str | None]]] = {
         (r"\b(?:this|that|such|total|complete|absolute|utter|pure|what|calling|call|more|of|some|the|"
          rf"{_IS[3:-1]}) _", "bullshit"),
         (r"^_$", "bullshit")],
+    11: [(r"\b(?:what a|such a|total|complete|absolute|utter) _", "clusterfuck")],
     12: [(r"_", "motherfucker")],
     13: [(r"_ [a-z]", "motherfucking"), (r"_", "motherfuckers")],
 }
@@ -88,15 +142,15 @@ _CONTEXT = re.compile(r"[a-z]+(?:'[a-z]+)*|_|[.!?]")
 def guess(starred: str, before: str = "", after: str = "") -> str | None:
     """The swear behind `starred`, or None where nothing says which it is."""
     starred = starred.lower()
-    if starred.strip("*"):  # some letters are there to go by: "f**k", "****ing"
+    if starred.strip("*"):  # some letters are there to go by: "f**k", "****ing". Typed so, by any swear's speaker.
         shape = re.compile(starred.replace("*", "[a-z]"))
         return next((word for word in _COVERED if shape.fullmatch(word)), None)
     around = [" ".join(_CONTEXT.findall(part.lower())) for part in (before, after)]
     # Only this sentence's words count.
     context = f"{re.split(r'[.!?]', around[0])[-1].strip()} _ {re.split(r'[.!?]', around[1])[0].strip()}".strip()
-    for pattern, word in _GUESSES.get(len(starred), []):
+    for pattern, words in _GUESSES.get(len(starred), []):
         if re.search(pattern, context):
-            return word
+            return next((word for word in (words or "").split() if word in _hidden()), None)
     return None
 
 
@@ -318,3 +372,10 @@ def cover(takes: list[bytes], text: str, found: list[list[list[Letter]]]) -> byt
     standing beside the bleeps is the strongest against the speech.
     """
     return max((_Plan(*take) for take in zip(takes, [text] * len(takes), found)), key=lambda plan: plan.clarity).sound()
+
+
+if __name__ == "__main__":  # python -m deadlock_voice.bleep: what the chat stars here
+    found, source = filter_patterns()
+    print(f"{len(found)} patterns ({source})")
+    print("Guessed behind stars:", ", ".join(sorted(_hidden(), key=list(_COVERED).index)) or "nothing")
+    print("Never starred, so never guessed there:", ", ".join(word for word in _COVERED if word not in _hidden()))

@@ -37,6 +37,26 @@ def _steam_roots() -> list[Path]:
     return [*roots, Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Steam"]
 
 
+def steam_filter_lists(kind: str = "profanity") -> list[Path]:
+    """The lists of what Steam stars out in chat, which Deadlock's chat follows: a pattern on each line.
+
+    Steam downloads them next to its own program (`resource/` on Windows,
+    `ubuntu12_32/resource/` on Linux), one for each language it filters. Where
+    it has not yet, the English one it was installed with is given, gzipped.
+    `kind` is "profanity" for swears or "banned" for slurs.
+    """
+    for root in _steam_roots():
+        try:
+            lists = sorted({*root.glob(f"resource/filter_{kind}_*_cached.txt"),
+                            *root.glob(f"*/resource/filter_{kind}_*_cached.txt")})
+            lists = lists or [path for path in [root / f"resource/filter_{kind}_english.txt.gz"] if path.is_file()]
+        except OSError:
+            continue
+        if lists:
+            return lists
+    return []
+
+
 def library_of(vdf: str, app_id: str = DEADLOCK_APP_ID) -> Path | None:
     """The Steam library that holds the app, from the text of libraryfolders.vdf."""
     # Each library block is `"path" "<dir>"` followed by an `"apps"` map.
