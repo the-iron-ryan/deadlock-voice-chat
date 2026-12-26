@@ -196,7 +196,7 @@ def spell_numbers(text: str, changes: list[tuple[str, str]] | None = None) -> st
     # "1 2 3" is a count, said with a beat between. A score ("0/7/2") is not.
     text = re.sub(r"(?<![\w.,])\d+(?: \d+){2,}(?![\w.,])", lambda m: m.group().replace(" ", ", "), text)
     text = re.sub(r"(?<=\d)[:/\-](?=\d)", " ", text)
-    text = re.sub(r"\b(\d+)(?:st|nd|rd|th)\b", lambda m: said(m.group(), ordinal_words(int(m.group(1)))),
+    text = re.sub(r"\b(\d{1,9})(?:st|nd|rd|th)\b", lambda m: said(m.group(), ordinal_words(int(m.group(1)))),
                   text, flags=re.IGNORECASE)
     text = re.sub(r"(?<=\d)(?=[A-Za-z])|(?<=[A-Za-z])(?=\d)", " ", text)
     text = re.sub(r"(?<=\d)\s?%", " percent", text)
@@ -365,7 +365,8 @@ def has_words(text: str) -> bool:
     return has_starred(text) or re.search(r"[A-Za-z0-9]", text) is not None
 
 
-_EMOTICON = re.compile(r"(?<!\S)(?:[:;=xX8][\-^']?[)(\]\[DPpOo3/\\|*]+|<3+|\^\^|[oO0T;>]_+[oO0T;<])(?!\S)")
+# A letter or digit for eyes only counts with a mouth that is neither: "x)" is a face, "xp" and "83" are words.
+_EMOTICON = re.compile(r"(?<!\S)(?:[:;=][\-^']?[)(\]\[DPpOo3/\\|*]+|[xX8][\-^']?[)(\]\[\\|*]+|<3+|\^\^|[oO0T;>]_+[oO0T;<])(?!\S)")
 _DIGIT_WORD = re.compile(r"(?<![A-Za-z0-9])(?=[a-z0-9]*[a-z])(?=[a-z0-9]*\d)[a-z0-9]+(?![A-Za-z0-9])", re.IGNORECASE)
 
 

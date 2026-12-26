@@ -128,6 +128,20 @@ class Speed(unittest.TestCase):
         time.sleep(0.9)
         self.assertEqual(r.played, [b"haze:first", b"haze:second", b"haze:third"])
 
+    def test_the_same_roster_reported_again_does_not_stop_the_voices_being_made_ready(self):
+        wanted = []
+
+        def prepare(heroes, still_wanted):
+            time.sleep(0.2)  # as long as loading a voice takes
+            wanted.append(still_wanted())
+
+        game = chat(Recorder(), prepare=prepare)
+        game.receive("s", 1, "roster", "", "", "HAZE|VYPER")
+        time.sleep(0.05)
+        game.receive("t", 1, "roster", "", "", "HAZE|VYPER")  # the chat panel's second copy
+        time.sleep(0.4)
+        self.assertEqual(wanted, [True])
+
     def test_the_voices_of_the_heroes_in_the_match_are_made_ready_once(self):
         r, asked = Recorder(), []
         game = chat(r, prepare=lambda heroes, still_wanted: asked.append((heroes, still_wanted())))

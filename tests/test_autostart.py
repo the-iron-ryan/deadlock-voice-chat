@@ -1,6 +1,9 @@
 """When the voices are started and stopped with the game:  uv run python -m unittest discover tests"""
 import unittest
 
+from unittest import mock
+
+from deadlock_voice import autostart
 from deadlock_voice.autostart import GRACE, RETRY, decide, server_command, unit_text
 
 NEVER = float("inf")
@@ -43,7 +46,12 @@ class Service(unittest.TestCase):
 
     def test_no_options_is_a_plain_watcher(self):
         self.assertEqual(server_command({})[3:], [])
-        self.assertIn("-m deadlock_voice.autostart run \n", unit_text({}))
+        self.assertIn("-m deadlock_voice.autostart run\n", unit_text({}))
+
+    def test_a_folder_with_a_space_in_its_name_is_one_program_to_systemd(self):
+        with mock.patch.object(autostart.sys, "executable", "/home/me/Deadlock Mods/100%/.venv/bin/python"):
+            unit = unit_text({})
+        self.assertIn("ExecStart='/home/me/Deadlock Mods/100%%/.venv/bin/python' -m deadlock_voice.autostart run\n", unit)
 
 
 if __name__ == "__main__":

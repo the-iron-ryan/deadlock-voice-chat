@@ -116,6 +116,7 @@ class Speaker:
         self.volume, self._rate = volume, rate
         self._process: subprocess.Popen | None = None
         self._starting = threading.Lock()
+        self._playing = threading.Lock()  # chat and the volume sample come from different threads
         self._ends = 0.0     # when, on the monotonic clock, all that was handed over will have been played
         self._padding = 0.0  # seconds of silence that what was handed over ends with
 
@@ -142,16 +143,17 @@ class Speaker:
         seconds are still to be played.
         """
         samples = at_volume(samples_of(wav, self._rate), self.volume)
-        self.start()
-        now = time.monotonic()
-        silent = self._padding + max(0.0, now - self._ends)
-        lead = bytes(2 * int(max(0.0, gap - silent) * self._rate))
-        tail = bytes(-(len(lead) + len(samples)) % _PACKET_BYTES)
-        starts = max(now, self._ends) + len(lead) / 2 / self._rate
-        self._write(lead + samples + tail)
-        self._padding = len(tail) / 2 / self._rate
-        self._ends = starts + len(samples) / 2 / self._rate + self._padding
-        return starts
+        with self._playing:
+            self.start()
+            now = time.monotonic()
+            silent = self._padding + max(0.0, now - self._ends)
+            lead = bytes(2 * int(max(0.0, gap - silent) * self._rate))
+            tail = bytes(-(len(lead) + len(samples)) % _PACKET_BYTES)
+            starts = max(now, self._ends) + len(lead) / 2 / self._rate
+            self._write(lead + samples + tail)
+            self._padding = len(tail) / 2 / self._rate
+            self._ends = starts + len(samples) / 2 / self._rate + self._padding
+            return starts
 
     def _write(self, sound: bytes) -> None:
         for _ in range(2):
@@ -304,8 +306,9 @@ class GameChat:
         able = [[voice for voice in speakers(hero) if voice in voiced] for hero in known]
         heroes = list(dict.fromkeys(voice for voices in able for voice in voices))
         with self._match_changed:
-            self.match = heroes
-            self._match_changed.notify()
+            if heroes != self.match:  # the same roster reported again must not stop the voices being made ready
+                self.match = heroes
+                self._match_changed.notify()
         without = sum(not voices for voices in able)
         return (f"in the match: {', '.join(HEROES[h]['name'] for h in heroes) or 'nobody with a voice'}"
                 + (f" (and {without} without a voice)" if without else ""))

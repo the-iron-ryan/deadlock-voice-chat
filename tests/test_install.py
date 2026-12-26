@@ -1,5 +1,6 @@
 """What the installer decides before it installs:  uv run python -m unittest discover -s tests"""
 import contextlib
+import json
 import io
 import sys
 import tempfile
@@ -7,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from deadlock_voice import install
+from deadlock_voice import install, weights
 from deadlock_voice.heroes import HEROES
 
 MIB = 2**20
@@ -39,6 +40,20 @@ class Voices(unittest.TestCase):
             self.assertEqual(install.chosen_heroes(None), ["haze"])  # as last time
             self.assertIsNone(install.chosen_heroes(["atlas", "all"]))
             self.assertEqual(install.chosen_heroes(["haze", "atlas"]), [h for h in HEROES if h in ("haze", "atlas")])
+
+
+class BrokenOff(unittest.TestCase):
+    def test_a_download_that_was_broken_off_is_one_to_finish(self):
+        with tempfile.TemporaryDirectory() as folder:
+            hero = Path(folder) / "haze"
+            hero.mkdir()
+            for name in weights.WEIGHTS:
+                (hero / name).write_bytes(b"x")
+            self.assertEqual(weights.state("haze", Path(folder)), "own")  # trained here: no marker
+            (hero / "release.json").write_text(json.dumps(
+                {"repo": weights.REPO, "release": weights.RELEASE, "files": {}, "fetching": True}))
+            self.assertEqual(weights.state("haze", Path(folder)), "behind")
+            self.assertEqual(weights.behind(["haze"], Path(folder)), ["haze"])
 
 
 class Remembered(unittest.TestCase):

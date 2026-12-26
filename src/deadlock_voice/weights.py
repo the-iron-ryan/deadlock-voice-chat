@@ -128,6 +128,8 @@ def state(hero: str, models_dir: Path = MODELS_DIR) -> str:
     if not all((folder / name).is_file() for name in WEIGHTS):
         return "missing"
     marker = _marker(folder)
+    if marker.get("fetching"):  # a download that was broken off: to be finished
+        return "behind"
     if not marker or marker["repo"] != REPO or not _untouched(folder, marker):
         return "own"
     return "current" if marker["release"] == RELEASE else "behind"
@@ -172,6 +174,9 @@ def download(heroes: list[str], repo: str = REPO, release: str = RELEASE,
                 _row(hero, f"kept: {', '.join(own)} did not come from a release (trained here?). "
                            f"--force replaces them")
                 continue
+            folder.mkdir(parents=True, exist_ok=True)
+            began = {"repo": repo, "release": release, "files": {}} | _marker(folder) | {"fetching": True}
+            (folder / _MARKER).write_text(json.dumps(began, indent=1) + "\n", encoding="utf-8")
             for name in stale:
                 _fetch(repo, release, f"{hero}/{name}", models_dir, wanted[name])
             replaced.append(hero)

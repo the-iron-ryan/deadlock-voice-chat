@@ -358,12 +358,12 @@ def main() -> None:
     _step(STEPS[2])
     get_lines(game_dir, untrained)
     _step(STEPS[3])
+    if args.volume is not None:
+        addon.set_volume(args.volume)  # before the add-on is built: the slider's first position is written into it
     if args.no_addon:
         print("skipped (--no-addon): the game's folder is left as it is")
     else:
         put_in_game(game_dir, args.yes)
-    if args.volume is not None:
-        addon.set_volume(args.volume)
     _step(STEPS[4])
     if args.no_autostart:
         print("skipped (--no-autostart): start it yourself with  uv run dlv-chat")

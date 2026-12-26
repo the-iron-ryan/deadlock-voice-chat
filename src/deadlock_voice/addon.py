@@ -301,11 +301,10 @@ def install(game_dir: Path) -> None:
         taken = {p.name for p in addons.glob("pak*_dir.vpk")}
         target = next(addons / f"pak{n:02d}_dir.vpk" for n in range(1, 100) if f"pak{n:02d}_dir.vpk" not in taken)
     others = sorted(p.name for p in addons.glob("*.vpk") if p != target)
-    shutil.copy2(VPK, target)
-
     gameinfo = game_dir / "gameinfo.gi"
     original = gameinfo.read_bytes()
-    patched = with_addons_path(original.decode("utf-8"))
+    patched = with_addons_path(original.decode("utf-8"))  # stops here, with nothing changed, if it cannot be read
+    shutil.copy2(VPK, target)
     added = record.get("added_search_path", False)
     if patched is not None:
         backup = ADDON_DIR / f"gameinfo.gi.before-{game_build(game_dir)}"
@@ -339,9 +338,9 @@ def remove(game_dir: Path) -> None:
         text = gameinfo.read_bytes().decode("utf-8")
         gameinfo.write_bytes(without_addons_path(text).encode("utf-8"))
         print("gameinfo.gi: addons folder taken out of the search paths")
-        if not any(addons.iterdir()):
+        if addons.is_dir() and not any(addons.iterdir()):
             addons.rmdir()
-    _RECORD.unlink()
+    _RECORD.unlink(missing_ok=True)
 
 
 def status(game_dir: Path) -> None:

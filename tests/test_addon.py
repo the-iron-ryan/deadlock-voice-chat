@@ -82,5 +82,53 @@ class Answer(unittest.TestCase):
         self.assertEqual(rows, (b"\0" + bytes(4 * 176)) * 4)      # every pixel clear: nothing of it shows
 
 
+GAMEINFO = """"GameInfo"
+{
+\tFileSystem
+\t{
+\t\tSearchPaths
+\t\t{
+\t\t\tGame\t\t\t\tcitadel
+\t\t\tGame\t\t\t\tcore
+\t\t}
+\t}
+}
+"""
+
+
+class InTheGamesFolder(unittest.TestCase):
+    """Installing and removing, in a stand-in for the game's folder: nothing of the real one is touched."""
+
+    def setUp(self):
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.game = self.folder / "citadel"
+        self.game.mkdir()
+        self.ours = self.folder / "ours"
+        self.ours.mkdir()
+        (self.ours / "dlv_chat.vpk").write_bytes(b"vpk")
+        for name, value in (("ADDON_DIR", self.ours), ("VPK", self.ours / "dlv_chat.vpk"),
+                            ("_RECORD", self.ours / "installed.json")):
+            self.enterContext(mock.patch.object(addon, name, value))
+        self.enterContext(mock.patch.object(addon, "game_is_running", return_value=False))
+        self.enterContext(mock.patch.object(addon, "game_build", return_value="1"))
+        self.enterContext(mock.patch("builtins.print"))
+
+    def test_removing_after_the_addons_folder_was_deleted_by_hand(self):
+        (self.game / "gameinfo.gi").write_text(GAMEINFO)
+        addon.install(self.game)
+        self.assertTrue((self.game / "addons/pak01_dir.vpk").is_file())
+        (self.game / "addons/pak01_dir.vpk").unlink()
+        (self.game / "addons").rmdir()
+        addon.remove(self.game)
+        self.assertFalse((self.ours / "installed.json").exists())
+        self.assertEqual((self.game / "gameinfo.gi").read_text(), GAMEINFO)
+
+    def test_a_gameinfo_that_cannot_be_read_leaves_nothing_behind(self):
+        (self.game / "gameinfo.gi").write_text('"GameInfo"\n{\n}\n')
+        with self.assertRaises(SystemExit):
+            addon.install(self.game)
+        self.assertEqual(list((self.game / "addons").glob("*.vpk")), [])
+
+
 if __name__ == "__main__":
     unittest.main()

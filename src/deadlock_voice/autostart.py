@@ -174,15 +174,17 @@ def _saved() -> dict:
 
 
 def unit_text(options: dict) -> str:
-    arguments = shlex.join(server_command(options)[3:])
+    # systemd splits a command at spaces and gives % and $ a meaning of their own.
+    command = shlex.join([sys.executable, "-m", "deadlock_voice.autostart", "run", *server_command(options)[3:]])
+    command = command.replace("%", "%%").replace("$", "$$")
     return f"""\
 [Unit]
 Description=Deadlock hero voices: the voice server, kept running while Deadlock is
-Documentation=file://{PROJECT_ROOT}/docs/in-game.md
+Documentation={(PROJECT_ROOT / "docs/in-game.md").as_uri()}
 
 [Service]
-WorkingDirectory={PROJECT_ROOT}
-ExecStart={sys.executable} -m deadlock_voice.autostart run {arguments}
+WorkingDirectory={str(PROJECT_ROOT).replace("%", "%%")}
+ExecStart={command}
 Environment=PYTHONUNBUFFERED=1
 Restart=on-failure
 RestartSec=15

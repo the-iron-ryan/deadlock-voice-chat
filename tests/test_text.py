@@ -160,8 +160,18 @@ class Commas(unittest.TestCase):
             ("4 mid 2 top", "four mid, two top"),
             ("sadge lol i wasnt ready for your ult", "sadge, ha ha ha, i wasn't ready for your ult"),
             ("ur not carrying anything man", "your not carrying anything, man"),
+            # Not faces: a number, and words that begin with x.
+            ("im at 83 hp", "I'm at eighty three hp"),
+            ("need xp", "need xp"),
+            ("nice xD", "nice, ha ha ha"),
+            ("got me x)", "got me"),
         ):
             self.assertEqual(spoken(typed), said, typed)
+
+    def test_a_number_held_down_is_still_spoken(self):
+        self.assertIn("place", spoken("10000000000000th place"))
+        self.assertTrue(has_words("83"))
+        self.assertFalse(has_words(":P"))
 
 
 if __name__ == "__main__":

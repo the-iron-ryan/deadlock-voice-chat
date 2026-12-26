@@ -222,7 +222,7 @@ def train_sovits(hero: str, epochs: int = 8, batch_size: int = 8) -> Path:
         pretrained_s2D=_S2D,
         if_save_latest=True,
         if_save_every_weights=True,
-        save_every_epoch=4,
+        save_every_epoch=4 if epochs % 4 == 0 else epochs,  # the last epoch has to be one that is saved
         gpu_numbers=_card(),
         grad_ckpt=False,
         lora_rank="32",
@@ -271,7 +271,7 @@ def train_gpt(hero: str, epochs: int = 15, batch_size: int = 12) -> Path:
     config["train"].update(
         batch_size=batch_size,
         epochs=epochs,
-        save_every_n_epoch=5,
+        save_every_n_epoch=5 if epochs % 5 == 0 else epochs,
         if_save_every_weights=True,
         if_save_latest=True,
         if_dpo=False,
