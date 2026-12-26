@@ -81,7 +81,7 @@ ultimate (94 clips, a quarter of his audio, up to 59 seconds long) are
 recorded with an echo that rings for about a second. Everything else is dry.
 Used as a reference, an echoing clip made the synthesiser garble up to
 seven takes in ten, so those clips are never used as references
-(`effect_clips` in `heroes.py`). They were part of the training data. The
+(`effect_clips` in `config/heroes.yaml`). They were part of the training data. The
 synthesised speech was checked for an echo of its own and has none: it dies
 away after a word as fast as his dry recordings do (0.07 s).
 

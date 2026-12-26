@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any, TypedDict
 
 from . import config
-from .dataset import dataset_dir, is_holdout, load_manifest, speakable
+from .dataset import Clip, dataset_dir, is_holdout, load_manifest, speakable
 from .files import read_jsonl, write_json, write_jsonl
 from .gsv import GsvServer, run_script
 from .heroes import DEFAULT_TEMPERATURE, DEFAULT_TOP_K, sampling, speed
@@ -83,8 +83,7 @@ FAR_SIMILARITY_WEIGHT: float = AUDITION["score"]["far_similarity"]
 FAR_SIMILARITY_MARGIN: float = AUDITION["score"]["far_similarity_margin"]
 UNMEASURED_SCORE: float = AUDITION["score"]["unmeasured"]
 
-# A clip of the hero's (dataset.load_manifest) and a take as scripts/gsv_prosody.py measured it.
-Clip = dict[str, Any]
+# A take as scripts/gsv_prosody.py measured it.
 Take = dict[str, Any]
 
 # What one run of `evaluate` measured, as saved in metrics.json; `real` is the

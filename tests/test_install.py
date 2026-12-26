@@ -1,9 +1,11 @@
 """What the installer decides before it installs:  uv run python -m unittest discover -s tests"""
 import contextlib
+import hashlib
 import json
 import io
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -44,17 +46,146 @@ class Voices(unittest.TestCase):
 
 
 class BrokenOff(unittest.TestCase):
+    """A download that stops halfway is finished by the next one, and nothing trained here is replaced for it."""
+
+    RELEASED = {"gpt.ckpt": b"released gpt", "sovits.pth": b"released sovits", "delivery.json": b"{}"}
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.models = Path(folder.name)
+        self.hero = self.models / "haze"
+        self.hero.mkdir()
+        self.fetched = []
+        self.fails_at = None  # the file at which the connection drops
+        listed = {
+            f"haze/{name}": types.SimpleNamespace(
+                size=len(data), blob_id=None, lfs=types.SimpleNamespace(sha256=hashlib.sha256(data).hexdigest()))
+            for name, data in self.RELEASED.items()
+        }
+        for name, fake in (("listing", lambda repo, release: listed), ("hf_hub_download", self.fetch),
+                           ("dataset_dir", lambda hero: self.models / "no-dataset")):
+            patched = mock.patch.object(weights, name, fake)
+            patched.start()
+            self.addCleanup(patched.stop)
+
+    def fetch(self, repo, path, **_):
+        if path == f"haze/{self.fails_at}":
+            raise ConnectionError("the network went away")
+        self.fetched.append(path.split("/")[1])
+        (self.models / path).write_bytes(self.RELEASED[path.split("/")[1]])
+
+    def download(self, fails_at=None, **options):
+        self.fetched, self.fails_at = [], fails_at
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            if fails_at:
+                with self.assertRaises(ConnectionError):
+                    weights.download(["haze"], models_dir=self.models, **options)
+            else:
+                weights.download(["haze"], models_dir=self.models, **options)
+        return said.getvalue()
+
+    def state(self):
+        return weights.state("haze", self.models)
+
+    def earlier_release(self):
+        for name in weights.FILES:
+            (self.hero / name).write_bytes(b"an earlier " + name.encode())
+        weights.write_marker(self.hero, weights.REPO, "v0")
+
+    def trained_here(self):
+        for name in weights.WEIGHTS:
+            (self.hero / name).write_bytes(b"trained here " + name.encode())
+
     def test_a_download_that_was_broken_off_is_one_to_finish(self):
+        self.trained_here()
+        self.assertEqual(self.state(), "own")  # trained here: no marker
+        (self.hero / "release.json").write_text(json.dumps(
+            {"repo": weights.REPO, "release": weights.RELEASE, "files": {}, "fetching": True}))
+        self.assertEqual(self.state(), "behind")
+        self.assertEqual(weights.behind(["haze"], self.models), ["haze"])
+
+    def test_the_next_download_finishes_it(self):
+        self.earlier_release()
+        self.download(fails_at="sovits.pth")
+        self.assertEqual(self.fetched, ["gpt.ckpt"])
+        self.assertEqual(self.state(), "behind")
+        self.download()
+        self.assertEqual(self.fetched, ["sovits.pth", "delivery.json"])
+        self.assertEqual(self.state(), "current")
+        self.assertNotIn("fetching", weights.read_marker(self.hero))
+
+    def test_a_first_download_is_finished_too(self):
+        self.download(fails_at="delivery.json")
+        self.assertEqual(self.state(), "behind")
+        self.download()
+        self.assertEqual(self.fetched, ["delivery.json"])
+        self.assertEqual(self.state(), "current")
+
+    def test_a_forced_one_over_a_voice_trained_here_leaves_it_trained_here(self):
+        self.trained_here()
+        self.download(fails_at="sovits.pth", force=True)
+        self.assertEqual(self.state(), "own")  # not "behind": a plain download would not finish it
+        self.assertFalse((self.hero / "release.json").exists())
+        self.assertIn("kept: sovits.pth", self.download())
+        self.assertEqual(self.fetched, [])
+        self.assertEqual((self.hero / "sovits.pth").read_bytes(), b"trained here sovits.pth")
+        self.assertEqual(self.state(), "own")
+        self.download(force=True)  # asked for again, it is finished
+        self.assertEqual(self.state(), "current")
+
+    def test_a_voice_trained_since_is_kept_and_no_longer_counted_as_behind(self):
+        for before in (self.earlier_release, lambda: None):  # an update, and a first download
+            with self.subTest(before=before):
+                before()
+                self.download(fails_at="sovits.pth")
+                self.trained_here()
+                self.assertIn("kept: gpt.ckpt, sovits.pth", self.download())
+                self.assertEqual(self.fetched, [])
+                self.assertEqual((self.hero / "gpt.ckpt").read_bytes(), b"trained here gpt.ckpt")
+                self.assertEqual(self.state(), "own")
+                self.assertNotIn("fetching", weights.read_marker(self.hero))
+                self.assertIn("kept", self.download())  # and stays so
+                self.assertEqual(self.state(), "own")
+                for name in weights.FILES:
+                    (self.hero / name).unlink(missing_ok=True)
+                (self.hero / "release.json").unlink(missing_ok=True)
+
+    def test_one_from_another_repository_is_not_behind(self):
+        self.trained_here()
+        (self.hero / "release.json").write_text(json.dumps(
+            {"repo": "someone/else", "release": "v1", "files": {}, "fetching": True}))
+        self.assertEqual(self.state(), "own")
+        self.earlier_release()
+        self.download(fails_at="sovits.pth", repo="someone/else")
+        self.assertEqual(self.state(), "own")
+        self.download(repo="someone/else")
+        self.assertEqual(self.fetched, ["sovits.pth", "delivery.json"])
+
+    def test_a_damaged_marker_is_not_taken_for_none(self):
+        self.trained_here()
+        (self.hero / "release.json").write_text("{not json")
+        with self.assertRaises(ValueError):
+            self.state()
+
+
+class Delivery(unittest.TestCase):
+    def test_it_is_written_where_it_is_missing_damaged_or_different_and_left_alone_otherwise(self):
+        from deadlock_voice import prosody
         with tempfile.TemporaryDirectory() as folder:
-            hero = Path(folder) / "haze"
-            hero.mkdir()
-            for name in weights.WEIGHTS:
-                (hero / name).write_bytes(b"x")
-            self.assertEqual(weights.state("haze", Path(folder)), "own")  # trained here: no marker
-            (hero / "release.json").write_text(json.dumps(
-                {"repo": weights.REPO, "release": weights.RELEASE, "files": {}, "fetching": True}))
-            self.assertEqual(weights.state("haze", Path(folder)), "behind")
-            self.assertEqual(weights.behind(["haze"], Path(folder)), ["haze"])
+            folder = Path(folder)
+            (folder / "labels.json").write_text("{}")
+            path = folder / "delivery.json"
+            with mock.patch.object(weights, "dataset_dir", lambda hero: folder), \
+                    mock.patch.object(prosody, "build_delivery", lambda hero: {"c1": {"marks": None}}):
+                for before in (None, "{damaged", '{"c1": 1}'):
+                    if before:
+                        path.write_text(before)
+                    weights.refresh_delivery("haze", folder)
+                    self.assertEqual(json.loads(path.read_text()), {"c1": {"marks": None}})
+                written = path.stat().st_mtime_ns
+                weights.refresh_delivery("haze", folder)
+                self.assertEqual(path.stat().st_mtime_ns, written)
 
 
 class Remembered(unittest.TestCase):

@@ -62,6 +62,16 @@ class Numbers(unittest.TestCase):
     def test_a_key_held_down_is_not_read_out_in_full(self):
         self.assertLess(len(spell_numbers("677777777777777777777").split()), 10)
 
+    def test_a_long_ordinal_is_said_whole_or_loses_its_ending(self):
+        self.assertEqual(spell_numbers("1000000000th"), "one billionth")
+        self.assertEqual(spell_numbers("1234567890th"), "one billion two hundred thirty four million "
+                         "five hundred sixty seven thousand eight hundred ninetieth")
+        # Past what the number words reach, the number is said as a held key is and the ending goes.
+        for typed in ("10000000000000th", "7777777777777st", "1" + "0" * 30 + "th"):
+            said = spell_numbers(typed + " place")
+            self.assertTrue(said.endswith(" place"), typed)
+            self.assertLessEqual(set(said.split()[:-1]), text.NUMBER_WORDS, typed)
+
     def test_the_changes_are_reported(self):
         changes = ChatNormalizer(GAME_WORDS)("4 mid").changes
         self.assertEqual(changes, [("4", "four")])
@@ -166,8 +176,18 @@ class Commas(unittest.TestCase):
             ("need xp", "need xp"),
             ("nice xD", "nice, ha ha ha"),
             ("got me x)", "got me"),
+            ("8/3 on urn", "eight three on urn"),
+            ("XP lead", "XP lead"),
+            ("lmao XD", "ha ha ha, ha ha ha"),
         ):
             self.assertEqual(spoken(typed), said, typed)
+
+    def test_faces_with_a_nose_or_a_letter_mouth_are_still_dropped(self):
+        for face in ("x-D", "X-P", "8-D", "8D", "xP", "x3", "8)", "x-p", "XD)", ":D", "=P"):
+            self.assertFalse(has_words(face), face)
+            self.assertEqual(spoken(f"nice {face} shot"), "nice shot", face)
+        for words in ("83", "8/3", "xp", "xo", "XP", "xD", "XD"):
+            self.assertTrue(has_words(words), words)
 
     def test_the_word_lists_are_read_as_words(self):
         # A bare no, yes or on in a YAML file is read as a boolean; these must stay words.

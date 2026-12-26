@@ -124,7 +124,7 @@ were relabelled so that a comma is only written where she pauses for at least
 
 One take of the 84 began with three seconds of a drawn-out "aaah" before the
 words. Takes like that are now caught by their length and synthesised again
-(see `_sentence` in `voice.py`); the figures above were measured before that
+(see `make_sentence` in `voice.py`); the figures above were measured before that
 was added.
 
 ## Not verified

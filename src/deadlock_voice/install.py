@@ -101,7 +101,10 @@ def saved_choices() -> SavedChoices:
     downloaded, with the add-on and the autostart. Heroes that are gone from
     the mod since are left out.
     """
-    saved = read_json(CHOICES_FILE, {})
+    try:
+        saved = read_json(CHOICES_FILE, {}, strict=False)
+    except OSError:
+        saved = {}
     saved = saved if isinstance(saved, dict) else {}
     heroes = saved.get("heroes")
     return {"heroes": [hero for hero in heroes if hero in HEROES] if isinstance(heroes, list) else None,
@@ -297,7 +300,7 @@ def report(game_dir: Path, chosen: list[str] | None = None, train: bool = False)
     elif missing:
         print(f"No voice yet, so not spoken: {', '.join(missing)}  (uv run dlv-download, or train them)")
     if unlisted:
-        print(f"Trained but not set up in heroes.py, so not used: {', '.join(unlisted)}")
+        print(f"Trained but not set up in config/heroes.yaml, so not used: {', '.join(unlisted)}")
 
 
 def open_wizard(args: argparse.Namespace) -> int | None:
@@ -326,7 +329,7 @@ def arguments_parser() -> argparse.ArgumentParser:
     """Build the parser for the installer's command line."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--hero", action="append", choices=[*HEROES, "all"], metavar="CODENAME",
-                        help="a hero whose voice to download, by codename as in heroes.py; repeat for more, "
+                        help="a hero whose voice to download, by codename as in config/heroes.yaml; repeat for more, "
                              "or `all` (default: as last time, and all of them the first time)")
     parser.add_argument("--game-hero", choices=[*HEROES, "none"], metavar="CODENAME",
                         help="the voice for a player whose hero is not known, or `none` for not speaking "

@@ -113,7 +113,9 @@ uv run dlv-eval --name check          # optional: measure pauses, intensity and 
 `dlv-setup` picks the PyTorch build from the card it finds, and takes the one
 with the most memory if there are several. `--gpu nvidia`, `amd` or `cpu`
 overrides it (`cpu` is far too slow for a game, but enough to see that things
-work). What was chosen is kept in `tools/gsv-venv/engine.json`.
+work). What was chosen is kept in `tools/gsv-venv/engine.json`. The versions
+it installs are settings: the GPT-SoVITS commit and the engine's Python in
+`config/engine.yaml`, PyTorch in `config/hardware.yaml`.
 
 Extracted audio is not in the repository, so on a fresh clone the extract step
 is repeated for every hero in `heroes.yaml`. Trained weights are not in it
@@ -200,8 +202,8 @@ trained here, your own `labels.json` is used in place of the downloaded
 ### Releases
 
 A release is a git tag on the Hugging Face repository (`v1`, `v2`, ...) and is
-never changed once published. `release` in `config/release.yaml` names the one the code
-expects. Reference clips and pauses in `heroes.yaml` are tuned against
+never changed once published. `weights.release` in `config/release.yaml`
+names the one the code expects. Reference clips and pauses in `heroes.yaml` are tuned against
 particular weights, so settings and weights are released together, and every
 commit of this repository knows which voices go with it. `dlv-chat` says at
 start-up when a downloaded voice is from another release.
@@ -210,7 +212,7 @@ To publish one (needs write access to the Hugging Face repository; log in with
 `hf auth login`):
 
 1. Retrain or add heroes and tune their settings in `heroes.yaml`.
-2. Raise `release` in `config/release.yaml`.
+2. Raise `weights.release` in `config/release.yaml`.
 3. `uv run dlv-upload --dry-run` lists what differs from what is published.
    `uv run dlv-upload -m "Vyper retrained"` uploads those files as one commit
    and tags it.
@@ -248,6 +250,7 @@ toward the repository's storage.
 | `src/deadlock_voice/config/*.yaml`, `src/deadlock_voice/config.py` | Every setting and data table, one file for each area (chat, bleep, synthesis, voice, engine, hardware, release, installer, add-on, evaluation, prosody), read once when the code starts |
 | `src/deadlock_voice/assets/`, `addon/panorama/layout/` | The installer's pictures, its style sheet and the systemd unit as plain files, and the pieces of XML the add-on puts into the game's layouts |
 | `src/deadlock_voice/files.py`, `src/deadlock_voice/audio.py` | Reading and writing JSON and wav files, shared by everything else |
+| `src/deadlock_voice/paths.py` | Where things are: the project's own folders, the game's folder and Steam's word-filter lists |
 | `scripts/gsv_g2p.py`, `scripts/gsv_phones.py` | What the front end makes of a word, and what the actors actually say |
 | `scripts/gsv_eval.py`, `scripts/gsv_similarity.py`, `scripts/gsv_speaker.py`, `scripts/gsv_prosody.py` | The measurements behind `dlv-eval`: speaker similarity, word errors, timing and pitch |
 | `eval/chat_lines.txt` | Fixed test sentences for comparing models |
@@ -273,10 +276,13 @@ terminal (`tui.py`) or as a window (`gui.py`), collect choices, then run
 uv run python -m unittest discover -s tests -p "test_tui.py"   # the pages, driven without a terminal
 ```
 
-How many voices are recommended for a card is `VOICE_TIERS` in `gpu.py`.
+How many voices are recommended for a card is `voices.tiers` in
+`config/hardware.yaml`, and how the settings page words those choices is
+`voice_tiers` in `config/installer.yaml`: keep the two in step.
 Training the voices in place of downloading them is `--train` in `install.py`
-(`TRAIN_MINUTES` and `TRAIN_CARD` are what its warning states, `TRAINED_BYTES`
-in `wizard.py` the disk space); the last page's button calls
+(`training.minutes_per_voice` and `training.card_gib` in
+`config/installer.yaml` are what its warning states, `disk.trained_voice_gb`
+there the disk space); the last page's button calls
 `install.start_training`, which the tests replace so that none of them trains.
 The logo's files (`src/deadlock_voice/assets/images/`, `launcher/setup.ico`)
 are made from `docs/images/` by `uv run --with pillow python scripts/render_logo.py`.

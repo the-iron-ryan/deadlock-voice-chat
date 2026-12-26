@@ -248,8 +248,11 @@ def largest(cards: list[Card]) -> Card | None:
 
 
 def engine_record() -> dict[str, str]:
-    """Read what the engine was installed for, which is nothing if that was never written down."""
-    record = read_json(ENGINE_RECORD)
+    """Read what the engine was installed for, which is nothing if that was never written down or cannot be read."""
+    try:
+        record = read_json(ENGINE_RECORD, strict=False)
+    except OSError:
+        record = None
     return record if isinstance(record, dict) else {}
 
 

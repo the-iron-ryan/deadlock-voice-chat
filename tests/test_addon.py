@@ -118,7 +118,7 @@ class InTheGamesFolder(unittest.TestCase):
             self.enterContext(mock.patch.object(addon, name, value))
         self.enterContext(mock.patch.object(addon, "game_is_running", return_value=False))
         self.enterContext(mock.patch.object(addon, "game_build", return_value="1"))
-        self.enterContext(mock.patch("builtins.print"))
+        self.printed = self.enterContext(mock.patch("builtins.print"))
 
     def test_removing_after_the_addons_folder_was_deleted_by_hand(self):
         (self.game / "gameinfo.gi").write_text(GAMEINFO)
@@ -135,6 +135,36 @@ class InTheGamesFolder(unittest.TestCase):
         with self.assertRaises(SystemExit):
             addon.install(self.game)
         self.assertEqual(list((self.game / "addons").glob("*.vpk")), [])
+
+    def test_a_damaged_install_record_is_not_taken_for_not_installed(self):
+        (self.game / "gameinfo.gi").write_text(GAMEINFO)
+        addon.install(self.game)
+        whole = (self.ours / "installed.json").read_text()
+        (self.ours / "installed.json").write_text(whole[:len(whole) // 2])      # cut short
+        for step in (addon.read_record, lambda: addon.remove(self.game), lambda: addon.install(self.game),
+                     lambda: addon.status(self.game)):
+            with self.assertRaises(ValueError):
+                step()
+        # Nothing was removed and no second copy went in.
+        self.assertEqual([vpk.name for vpk in (self.game / "addons").glob("*.vpk")], ["pak01_dir.vpk"])
+        self.assertTrue((self.ours / "installed.json").is_file())
+
+    def test_no_install_record_is_not_installed(self):
+        self.assertEqual(addon.read_record(), {})
+        self.assertFalse(addon.is_installed())
+        addon.remove(self.game)                          # says so and changes nothing
+        self.assertEqual(list(self.game.iterdir()), [])
+
+    def test_status_says_what_was_built(self):
+        (self.game / "gameinfo.gi").write_text(GAMEINFO)
+        addon.status(self.game)
+        self.assertIn(mock.call("Built: no"), self.printed.mock_calls)          # no build.json: not built
+        (self.ours / "build.json").write_text('{"game_build": "1", "port": 5, "debug": false}')
+        addon.status(self.game)
+        self.assertTrue(any(str(call.args[0]).startswith("Built: " + str(addon.VPK)) for call in self.printed.mock_calls))
+        (self.ours / "build.json").write_text('{"game_build": "1", "po')        # cut short
+        with self.assertRaises(ValueError):
+            addon.status(self.game)
 
 
 if __name__ == "__main__":

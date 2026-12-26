@@ -48,8 +48,8 @@ SOURCE_DIR: Path = PROJECT_ROOT / "addon"
 ADDON_DIR: Path = DATA_DIR / "addon"
 VPK: Path = ADDON_DIR / "dlv_chat.vpk"
 RECORD_FILE: Path = ADDON_DIR / "installed.json"
-CHAT_LAYOUT = "panorama/layout/chat"
-SETTINGS_LAYOUT = "panorama/layout/popups/popup_settings"
+CHAT_LAYOUT: str = "panorama/layout/chat"
+SETTINGS_LAYOUT: str = "panorama/layout/popups/popup_settings"
 PORT: int = config.load("voice")["chat_port"]
 
 GAME_PROGRAMS: frozenset[str] = frozenset(config.words(SETTINGS["game"]["programs"]))
@@ -354,7 +354,11 @@ def game_is_running() -> bool:
 
 
 def read_record() -> InstallRecord:
-    """What was written down at the last install, or nothing if the add-on is not installed."""
+    """What was written down at the last install, or nothing if the add-on is not installed.
+
+    A record that is there but cannot be read raises `ValueError`: taking it for
+    "not installed" would leave the add-on in the game and install a second copy.
+    """
     return read_json(RECORD_FILE, {})
 
 
@@ -436,7 +440,7 @@ def status(game_dir: Path) -> None:
     current = game_build(game_dir)
     print(f"Game: build {current} at {game_dir}")
     info: BuildRecord | None = read_json(ADDON_DIR / "build.json")
-    if info:
+    if info is not None:
         stale = "" if info["game_build"] == current else "  <- the game has updated since: build again"
         print(f"Built: {VPK} for game build {info['game_build']}, port {info['port']}"
               f"{', debug' if info['debug'] else ''}"

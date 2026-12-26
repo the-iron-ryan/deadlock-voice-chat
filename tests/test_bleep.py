@@ -7,7 +7,7 @@ from array import array
 from pathlib import Path
 from unittest import mock
 
-from deadlock_voice import bleep, paths
+from deadlock_voice import bleep, game, paths
 from deadlock_voice.audio import read_wav, write_wav
 from deadlock_voice.text import ChatNormalizer, has_words
 
@@ -165,6 +165,17 @@ class Text(unittest.TestCase):
     def test_leaving_the_word_out(self):
         self.assertEqual(bleep.without_marked(bleep.mark("what the **** are you doing")), "what the are you doing")
         self.assertEqual(bleep.without_marked(bleep.mark("****!")), "!")
+
+
+class Settings(unittest.TestCase):
+    def test_the_values_tuned_by_ear_are_the_ones_in_the_settings_file(self):
+        self.assertEqual((bleep.ALONE_RATE, bleep.ALONE_STRENGTH, bleep.MOST_PEAK), (32000, 3000.0, 32000.0))
+        self.assertEqual((bleep.LOW_PASS_HZ, bleep.EDGE_REACH_SECONDS), (500, 0.02))
+
+    def test_a_bleep_by_itself_is_at_the_rate_the_voices_are_played_at(self):
+        alone = read_wav(bleep.tone())
+        self.assertEqual((alone.rate, len(alone.samples)), (game.PLAY_RATE, int(bleep.TONE_SECONDS * RATE)))
+        self.assertEqual(max(alone.samples), int(3000.0 * math.sqrt(2)))
 
 
 class Covering(unittest.TestCase):

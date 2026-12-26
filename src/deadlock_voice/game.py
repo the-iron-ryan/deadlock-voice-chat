@@ -97,7 +97,9 @@ def name_key(name: str) -> str:
 def hero_codenames() -> dict[str, str]:
     """Map every known hero's name, as the game shows it and reduced by `name_key`, to its codename."""
     names = {codename: info.get("game_name", info["name"]) for codename, info in HEROES.items()}
-    names = {**read_json(DATA_DIR / "game_terms.json", {}).get("heroes", {}), **names}
+    terms = read_json(DATA_DIR / "game_terms.json")  # not there until `dlv-extract` has run
+    if terms is not None:
+        names = {**terms["heroes"], **names}
     table: dict[str, str] = {}
     for codename, name in names.items():
         table[name_key(name)] = table[name_key(codename)] = codename
@@ -392,7 +394,9 @@ class GameChat:
                     self.prepare(heroes, lambda: self.match is heroes)
                 except Exception as error:  # a voice not made ready is only a slower first message
                     log(f"could not make voices ready: {error}")
-            done = heroes
+            # A roster that changed while they were being made ready is not done,
+            # even if it has since changed back to the same heroes.
+            done = heroes if self.match is heroes else None
 
     def is_stale(self, line: Line) -> bool:
         """Whether a message has waited too long to be worth speaking."""

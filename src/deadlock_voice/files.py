@@ -8,11 +8,20 @@ from pathlib import Path
 from typing import Any
 
 
-def read_json(path: Path, default: Any = None) -> Any:
-    """Read a JSON file, giving `default` when it is missing or cannot be parsed."""
+def read_json(path: Path, default: Any = None, strict: bool = True) -> Any:
+    """Read a JSON file, giving `default` when the file is not there.
+
+    A file that is there but cannot be read as JSON raises `ValueError`, so
+    that a damaged file is never mistaken for a missing one; with `strict` off
+    it gives `default` as well.
+    """
     try:
         return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except FileNotFoundError:
+        return default
+    except ValueError:  # not JSON, or not UTF-8
+        if strict:
+            raise
         return default
 
 
@@ -22,11 +31,14 @@ def write_json(path: Path, data: Any) -> None:
     path.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def read_jsonl(path: Path) -> list[dict[str, Any]]:
-    """Read a file with one JSON object on each line; a missing file is an empty list."""
-    if not path.is_file():
+def read_jsonl(path: Path, missing_ok: bool = False) -> list[dict[str, Any]]:
+    """Read a file with one JSON object on each line.
+
+    A missing file raises `FileNotFoundError`, or is an empty list with `missing_ok`.
+    """
+    if missing_ok and not path.is_file():
         return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").split("\n") if line.strip()]
 
 
 def write_jsonl(path: Path, rows: Iterable[dict[str, Any]]) -> None:

@@ -1,11 +1,17 @@
 """What is done with each chat row the game reports:  uv run python -m unittest discover tests"""
+import io
+import json
 import struct
+import tempfile
 import threading
 import time
 import unittest
+import wave
+from pathlib import Path
 from unittest import mock
 
-from deadlock_voice.audio import write_wav
+from deadlock_voice import voice
+from deadlock_voice.audio import read_wav, write_wav
 from deadlock_voice.game import BETWEEN_MESSAGES_SECONDS, PACKET_BYTES, PLAY_RATE, GameChat, Speaker, hero_codenames
 from deadlock_voice.heroes import HEROES
 
@@ -80,6 +86,17 @@ class Decisions(unittest.TestCase):
                                 ("Doorman", "doorman"), ("MO & KRILL", "krill"), ("Deadman Danny", "deadpack")):
             self.assertEqual(names.get("".join(c for c in shown.lower() if c.isalnum())), codename, shown)
 
+    def test_the_games_own_list_of_names_is_read_as_it_always_was(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch("deadlock_voice.game.DATA_DIR", Path(folder)):
+            terms = Path(folder) / "game_terms.json"
+            self.assertEqual(hero_codenames()["vyper"], "viper")             # not extracted yet: the hero table alone
+            terms.write_text(json.dumps({"heroes": {"newcomer": "The Newcomer"}}), encoding="utf-8")
+            self.assertEqual(hero_codenames()["newcomer"], "newcomer")
+            terms.write_text('{"heroes": {"newcomer": "The New', encoding="utf-8")
+            self.assertRaises(json.JSONDecodeError, hero_codenames)           # a damaged file is not a missing one
+            terms.write_text(json.dumps({"items": []}), encoding="utf-8")
+            self.assertRaises(KeyError, hero_codenames)
+
     def test_unknown_hero_is_not_spoken_unless_a_fallback_is_set(self):
         r = Recorder()
         self.assertIn("hero unknown", chat(r).receive("s", 1, "text", "Sam", "", "hi"))
@@ -140,6 +157,21 @@ class Speed(unittest.TestCase):
         game.receive("t", 1, "roster", "", "", "HAZE|VYPER")  # the chat panel's second copy
         time.sleep(0.4)
         self.assertEqual(wanted, [True])
+
+    def test_a_roster_that_changes_and_changes_back_is_still_made_ready(self):
+        calls = []
+
+        def prepare(heroes, still_wanted):
+            time.sleep(0.2)  # as long as loading a voice takes
+            calls.append((list(heroes), still_wanted()))
+
+        game = chat(Recorder(), prepare=prepare)
+        game.receive("s", 1, "roster", "", "", "HAZE|VYPER")
+        time.sleep(0.05)
+        game.receive("s", 2, "roster", "", "", "HAZE")        # part of the top bar for a moment
+        game.receive("s", 3, "roster", "", "", "HAZE|VYPER")  # and the whole of it again
+        time.sleep(0.6)
+        self.assertEqual(calls, [(["haze", "viper"], False), (["haze", "viper"], True)])
 
     def test_the_voices_of_the_heroes_in_the_match_are_made_ready_once(self):
         r, asked = Recorder(), []
@@ -262,6 +294,59 @@ class Loudspeaker(unittest.TestCase):
         speaker = Written()
         speaker.play(wav_of(0.5, rate=44100))
         self.assertAlmostEqual(len(speaker.written[0].rstrip(b"\x00")) / 2 / PLAY_RATE, 0.5, places=2)
+
+
+def wav_as(width: int, channels: int, rate: int, frames: bytes) -> bytes:
+    """A wav of any sample width, written with the wave module alone."""
+    out = io.BytesIO()
+    with wave.open(out, "wb") as opened:
+        opened.setnchannels(channels)
+        opened.setsampwidth(width)
+        opened.setframerate(rate)
+        opened.writeframes(frames)
+    return out.getvalue()
+
+
+class Sound(unittest.TestCase):
+    """The wav helpers the voice is put together with (audio.py and voice.py)."""
+
+    def test_a_wav_is_as_long_as_its_header_says_whatever_its_format(self):
+        for width, channels in ((1, 1), (2, 1), (2, 2), (3, 2)):
+            sound = read_wav(wav_as(width, channels, 8000, bytes(4000 * width * channels)))
+            self.assertEqual((sound.rate, sound.channels, sound.width, sound.seconds), (8000, channels, width, 0.5))
+        cut_short = wav_as(1, 1, 8000, bytes(4000))[:-1000]
+        self.assertEqual(read_wav(cut_short).seconds, 0.5)   # the header's length, as before
+
+    def test_a_wav_is_written_at_the_width_asked_for(self):
+        for width in (1, 2, 3):
+            frames = bytes(range(1, 7)) * 10
+            self.assertEqual(write_wav(frames, 22050, 2, width), wav_as(width, 2, 22050, frames))
+        self.assertEqual(write_wav(b"\x01\x02" * 5, 8000), wav_as(2, 1, 8000, b"\x01\x02" * 5))
+
+    def test_wavs_that_are_not_16_bit_are_joined_end_to_end_in_their_own_format(self):
+        first, second = b"\x90" * 6 * 100, b"\x70" * 6 * 50      # 24-bit stereo
+        joined = voice.join_wavs([wav_as(3, 2, 1000, first), wav_as(3, 2, 1000, second)], 0.25)
+        self.assertEqual(joined, wav_as(3, 2, 1000, first + bytes(250 * 6) + second))
+
+    def test_16_bit_wavs_are_joined_with_the_pause_between_them(self):
+        joined = voice.join_wavs([wav_of(0.1, 8000, 5), wav_of(0.2, 8000, -7)], 0.5)
+        samples = read_wav(joined).samples
+        self.assertEqual(samples.tolist(), [5] * 800 + [0] * 4000 + [-7] * 1600)
+
+
+class References(unittest.TestCase):
+    """A hero's references.json, written by `dlv-eval --audition --apply`."""
+
+    def build(self, folder: str) -> None:
+        with mock.patch("deadlock_voice.voice.dataset_dir", lambda hero: Path(folder)), \
+             mock.patch("deadlock_voice.voice.load_manifest", side_effect=LookupError("read past the references")):
+            voice.HeroVoice("haze", lambda *asked: [])
+
+    def test_a_missing_file_is_no_references_and_a_damaged_one_is_an_error(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertRaises(LookupError, self.build, folder)             # none: on to the hero's clips
+            (Path(folder) / "references.json").write_text('{"default_reference": "ha', encoding="utf-8")
+            self.assertRaises(json.JSONDecodeError, self.build, folder)
 
 
 if __name__ == "__main__":

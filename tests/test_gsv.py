@@ -1,5 +1,7 @@
 """Which voices are kept on the video card, and where trained weights are kept and loaded from:
     uv run python -m unittest discover tests"""
+import contextlib
+import io
 import tempfile
 import types
 import unittest
@@ -15,10 +17,10 @@ GIB = 2**30
 
 class Answer:
     def __init__(self, status_code=200, loaded=True):
-        self.status_code, self.text, self._loaded = status_code, "no room", loaded
+        self.status_code, self.text, self.loaded = status_code, "no room", loaded
 
     def json(self):
-        return {"loaded": self._loaded}
+        return {"loaded": self.loaded}
 
 
 class FakeApi:
@@ -51,7 +53,7 @@ def server(max_voices=12, free_gib=20.0, refuse=()):
     free = {"gib": free_gib}
     s = GsvServer(max_voices=max_voices)
     s.http = FakeApi(free, refuse)
-    s.speaker, s._held = "a", gsv.collections.OrderedDict(a=("/m/a/gpt.ckpt", "/m/a/sovits.pth"))
+    s.speaker, s.held_weights = "a", gsv.collections.OrderedDict(a=("/m/a/gpt.ckpt", "/m/a/sovits.pth"))
     s.http.on_card.append("a")
     s.weights = lambda hero: (f"/m/{hero}/gpt.ckpt", f"/m/{hero}/sovits.pth", True)
     patch = mock.patch.object(gsv, "vram_use", lambda: (int((24 - free["gib"]) * GIB), 24 * GIB))
@@ -201,6 +203,20 @@ class Settings(unittest.TestCase):
         self.assertEqual((VOICE_BYTES, VRAM_HEADROOM, VRAM_FLOOR, gsv.VRAM_RESERVE),
                          (858993459, 1610612736, 805306368, 2147483648))
         self.assertEqual(gsv.VRAM_FRACTION, "0.75")  # as the engine's processes read it
+
+    def test_a_server_keeps_nothing_under_a_private_name(self):
+        s, _, patch = server()
+        self.addCleanup(patch.stop)
+        s.use("b")
+        self.assertEqual([name for name in vars(s) if name.startswith("_")], [])
+        self.assertEqual((s.held, list(s.held_weights)), (["a", "b"], ["a", "b"]))
+
+    def test_the_help_names_the_file_the_hero_table_is_in(self):
+        with mock.patch("sys.argv", ["dlv-train", "--help"]), \
+                contextlib.redirect_stdout(io.StringIO()) as printed, self.assertRaises(SystemExit):
+            gsv.main()
+        self.assertIn("config/heroes.yaml", printed.getvalue())
+        self.assertNotIn("heroes.py", printed.getvalue())
 
 
 if __name__ == "__main__":

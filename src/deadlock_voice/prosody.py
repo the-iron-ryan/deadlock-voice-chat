@@ -15,6 +15,7 @@ The thresholds, and the measurements behind them, are in config/prosody.yaml.
 
 from __future__ import annotations
 
+import json
 import math
 import statistics
 from collections.abc import Callable
@@ -22,7 +23,7 @@ from typing import Any, TypedDict
 
 from . import config
 from .dataset import dataset_dir, load_manifest, punctuate, speakable, word_spans
-from .files import read_json, read_jsonl, write_json, write_jsonl
+from .files import read_jsonl, write_json, write_jsonl
 from .paths import SCRIPTS_DIR
 
 SETTINGS: dict[str, Any] = config.load("prosody")
@@ -127,13 +128,22 @@ def measure(hero: str) -> None:
 
 
 def load_measurements(hero: str) -> list[Measurement]:
-    """What `measure` found for each clip of the hero."""
+    """What `measure` found for each clip of the hero; `FileNotFoundError` if nothing was measured."""
     return read_jsonl(dataset_dir(hero) / "prosody.jsonl")
 
 
 def load_labels(hero: str) -> dict[str, Label]:
-    """The labels `build_labels` wrote for the hero, by clip id."""
-    return read_json(dataset_dir(hero) / "labels.json", {})
+    """The labels `build_labels` wrote for the hero, by clip id.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the hero has not been labelled yet.
+    ValueError
+        If labels.json is damaged.
+    """
+    # Read with json, not files.read_json: missing labels must fail, never pass for none.
+    return json.loads((dataset_dir(hero) / "labels.json").read_text(encoding="utf-8"))
 
 
 def arousal_scale(items: list[Measurement]) -> Scorer:

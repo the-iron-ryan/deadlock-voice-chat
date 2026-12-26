@@ -62,7 +62,7 @@ recordings the next sentence starts while the last one is still ringing.
 A fixed overlap fixed the average and broke the spread: 8 of 20 full stops
 came out under 0.2 s. What works is to count the pause from where the
 speech itself stops (the last moment within 20 dB of the sentence's peak)
-and mix the next sentence in over the tail (`echo` in `heroes.py`,
+and mix the next sentence in over the tail (`echo` in `config/heroes.yaml`,
 `join_wavs` in `voice.py`). The synthesised voice has the echo too: it
 dies away in 1.1 s, against 1.2 s in his recordings.
 

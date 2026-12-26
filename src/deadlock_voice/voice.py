@@ -6,7 +6,7 @@
                (matching mood, shared game-only words) and synthesise it
                -> join the sentences with a measured pause
 
-A hero with a recorded laugh (see heroes.py) plays it wherever the message
+A hero with a recorded laugh (see heroes.yaml) plays it wherever the message
 laughs ("hahaha", "lol"); the words either side go through the steps above.
 
 `HeroVoice.say` returns the whole message as one wav (the chat page).
@@ -17,24 +17,22 @@ synthesised (the game).
 
 from __future__ import annotations
 
-import io
 import math
 import random
 import re
 import subprocess
 import time
-import wave
 from array import array
 from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal, NotRequired, TypedDict
+from typing import Any, Literal
 
 from . import bleep, config
 from .audio import peak, read_wav, write_wav
 from .dataset import (
-    dataset_dir, load_cast_counts, load_game_terms, load_manifest, load_sounds, speakable,
+    Clip, dataset_dir, load_cast_counts, load_game_terms, load_manifest, load_sounds, speakable,
 )
 from .files import read_json
 from .heroes import HEROES
@@ -47,7 +45,7 @@ REFERENCE_SECONDS: tuple[float, float] = (
 JOINED_GAP_SECONDS: float = SETTINGS["reference"]["joined_gap_seconds"]
 PREFERRED_REFERENCE_SECONDS: float = SETTINGS["reference"]["preferred_seconds"]
 # One entry per intensity level: calm, "!", and "!!" or capitals. The keys are
-# the names heroes.py and a hero's references.json use for the level's clip.
+# the names heroes.yaml and a hero's references.json use for the level's clip.
 LEVEL_KEYS: tuple[str, str, str] = ("default_reference", "forceful_reference", "shouted_reference")
 LEVEL_AROUSAL: tuple[float, float, float] = (
     SETTINGS["level_arousal"]["calm"],
@@ -93,19 +91,6 @@ Synthesiser = Callable[[str, Path, str, int, int, float], list[bytes]]
 Locator = Callable[[list[bytes], str], list[list[list[bleep.Letter]]]]
 
 
-class Clip(TypedDict):
-    """One recording of a hero, as the dataset lists it, or a reference joined from several."""
-
-    id: str
-    wav: Path
-    text: str
-    tts_text: str
-    duration_s: float
-    arousal: float | None
-    category: str
-    sound: NotRequired[str]
-
-
 def split_sentences(text: str) -> list[str]:
     """Split text after each run of full stops, exclamation marks and question marks."""
     return [m.group().strip() for m in SENTENCE_PATTERN.finditer(text) if m.group().strip()] or [text]
@@ -119,18 +104,6 @@ def intensity(sentence: str) -> Level:
     if "!!" in sentence or capitals:
         return 2
     return 1 if "!" in sentence else 0
-
-
-def sample_rate(wav: bytes) -> int:
-    """Read the sample rate from a wav's header."""
-    with wave.open(io.BytesIO(wav), "rb") as opened:
-        return opened.getframerate()
-
-
-def wav_seconds(wav: bytes) -> float:
-    """Read from a wav's header how long it lasts."""
-    with wave.open(io.BytesIO(wav), "rb") as opened:
-        return opened.getnframes() / opened.getframerate()
 
 
 def convert_wav(source: Path | bytes, rate: int, start: float = 0.0, end: float | None = None) -> bytes:
@@ -232,24 +205,6 @@ def end_of_speech(samples: array, rate: int) -> int:
     return len(samples)
 
 
-def join_frames(parts: list[bytes], pause_seconds: float) -> bytes:
-    """Join wavs that are not 16-bit end to end, with silence between them."""
-    with wave.open(io.BytesIO(parts[0]), "rb") as opened:
-        params = opened.getparams()
-    frames = []
-    for part in parts:
-        with wave.open(io.BytesIO(part), "rb") as opened:
-            frames.append(opened.readframes(opened.getnframes()))
-    gap = bytes(int(pause_seconds * params.framerate) * params.nchannels * params.sampwidth)
-    out = io.BytesIO()
-    with wave.open(out, "wb") as opened:
-        opened.setnchannels(params.nchannels)
-        opened.setsampwidth(params.sampwidth)
-        opened.setframerate(params.framerate)
-        opened.writeframes(gap.join(frames))
-    return out.getvalue()
-
-
 def join_wavs(parts: list[bytes], pause_seconds: float, ringing: bool = False) -> bytes:
     """Join wavs of one format with `pause_seconds` of silence between them.
 
@@ -269,8 +224,10 @@ def join_wavs(parts: list[bytes], pause_seconds: float, ringing: bool = False) -
     if len(parts) == 1:
         return parts[0]
     first = read_wav(parts[0])
-    if first.width != 2:
-        return join_frames(parts, pause_seconds)
+    if first.width != 2:  # not 16-bit: joined end to end as they are
+        silence = bytes(int(pause_seconds * first.rate) * first.channels * first.width)
+        return write_wav(silence.join(read_wav(part).samples.tobytes() for part in parts),
+                         first.rate, first.channels, first.width)
     ringing = ringing and first.channels == 1
     gap = int(pause_seconds * first.rate) * first.channels
     joined = array("h")
@@ -346,7 +303,7 @@ class HeroVoice:
     Parameters
     ----------
     hero : str
-        The hero's key in heroes.py, whose dataset must have been extracted.
+        The hero's key in heroes.yaml, whose dataset must have been extracted.
     synthesise : Synthesiser
         Makes takes of a sentence in the voice of a reference clip.
     mood_references : bool, optional
@@ -369,7 +326,7 @@ class HeroVoice:
         self.synthesiser: Synthesiser = synthesise
         self.locator: Locator | None = locate
         self.mood_references: bool = mood_references
-        # heroes.py decides; what it leaves unset comes from the last
+        # heroes.yaml decides; what it leaves unset comes from the last
         # `dlv-eval --audition --apply`, if there was one.
         hero_config: dict[str, Any] = {
             **read_json(dataset_dir(hero) / "references.json", {}),
@@ -440,7 +397,7 @@ class HeroVoice:
         self.laugh_trim: tuple[float, float | None] = hero_config.get("laugh_trim", (0.0, None))
 
     def is_dry(self, clip: Clip) -> bool:
-        """Tell whether a clip was recorded without a voice effect (heroes.py `effect_clips`)."""
+        """Tell whether a clip was recorded without a voice effect (heroes.yaml `effect_clips`)."""
         return not any(mark in clip["id"] for mark in self.effect_marks)
 
     def reference(self, named: str | list[str] | tuple[str, ...] | None) -> Clip | None:
@@ -489,9 +446,9 @@ class HeroVoice:
         if len(pieces) > 1:
             # Recordings are 44.1 kHz and synthesis is not; join at the rate of
             # the synthesised speech, or of the first piece if nothing was.
-            rate = sample_rate(next((p.audio for p in pieces if p.source == "tts"), audio))
+            rate = read_wav(next((p.audio for p in pieces if p.source == "tts"), audio)).rate
             audio = join_wavs(
-                [p.audio if sample_rate(p.audio) == rate else convert_wav(p.audio, rate)
+                [p.audio if read_wav(p.audio).rate == rate else convert_wav(p.audio, rate)
                  for p in pieces],
                 self.sentence_pause,
             )
@@ -575,7 +532,7 @@ class HeroVoice:
         audio = clip["wav"].read_bytes()
         start, end = self.laugh_trim
         if start or end is not None:
-            audio = convert_wav(audio, sample_rate(audio), start, end)
+            audio = convert_wav(audio, read_wav(audio).rate, start, end)
         return Piece("(laughs)", [], "laugh", [clip["id"]], f"<{clip.get('sound', 'laughs')}>", audio)
 
     def synthesise(self, text: str, seed: int = -1) -> tuple[bytes, list[Clip]]:
@@ -619,7 +576,7 @@ class HeroVoice:
             if self.locator is not None:
                 takes = [trim_silence(take) for take in self.synthesiser(
                     text, clip["wav"], clip["tts_text"], seed, BLEEP_TAKES, longest + CUT_OFF_SECONDS)]
-                takes = [take for take in takes if shortest <= wav_seconds(take) <= longest]
+                takes = [take for take in takes if shortest <= read_wav(take).seconds <= longest]
                 if takes:
                     return bleep.cover(takes, sentence, self.locator(takes, text))
         except (ValueError, RuntimeError) as error:
@@ -648,7 +605,7 @@ class HeroVoice:
             for audio in self.synthesiser(sentence, clip["wav"], clip["tts_text"], take_seed, takes,
                                           longest + CUT_OFF_SECONDS):
                 audio = trim_silence(audio)
-                if not shortest <= wav_seconds(audio) <= longest:
+                if not shortest <= read_wav(audio).seconds <= longest:
                     spare = spare or audio
                     continue
                 pauses = min(count_pauses(audio), commas)

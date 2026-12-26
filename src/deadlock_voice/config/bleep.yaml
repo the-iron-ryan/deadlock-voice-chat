@@ -42,6 +42,15 @@ tone:
   # The tone, and the speech on either side of it, fade over this long so that
   # nothing clicks.
   fade_seconds: 0.004
+  # The tone never peaks above this, which is just under the most a 16-bit
+  # sample holds.
+  most_peak: 32000.0
+  # A bleep by itself, for a starred word that could not be found in the
+  # sound: there is no speech to match, so it has the sample rate the voices
+  # are played at (play_rate_hz in voice.yaml) and the strength of ordinary
+  # speech.
+  alone_rate_hz: 32000
+  alone_strength: 3000.0
 
 # The sounds left standing beside the tone, which are what tells one swear
 # from another.
@@ -56,3 +65,12 @@ beside:
   # The cut is made this far on the speech's side of where the sound changes,
   # so that nothing of the covered part is left over.
   margin_seconds: 0.008
+
+# Finding where one sound gives way to the next, which is where a cut goes.
+edge:
+  # Vowels have their strength below this pitch; f, s, k and t have next to
+  # none there.
+  low_pass_hz: 500
+  # The change is looked for from this long before the first of the two
+  # letters to this long after the second.
+  reach_seconds: 0.02

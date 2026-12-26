@@ -210,10 +210,15 @@ TONE_HZ: float = SETTINGS["tone"]["hz"]
 TONE_SECONDS: float = SETTINGS["tone"]["least_seconds"]
 TONE_LEVEL: float = SETTINGS["tone"]["level"]
 FADE_SECONDS: float = SETTINGS["tone"]["fade_seconds"]
+MOST_PEAK: float = SETTINGS["tone"]["most_peak"]
+ALONE_RATE: int = SETTINGS["tone"]["alone_rate_hz"]
+ALONE_STRENGTH: float = SETTINGS["tone"]["alone_strength"]
 BESIDE_SECONDS: float = SETTINGS["beside"]["seconds"]
 CLEAR_DB: float = SETTINGS["beside"]["clear_db"]
 MOST_GAIN: float = SETTINGS["beside"]["most_gain"]
 MARGIN_SECONDS: float = SETTINGS["beside"]["margin_seconds"]
+LOW_PASS_HZ: float = SETTINGS["edge"]["low_pass_hz"]
+EDGE_REACH_SECONDS: float = SETTINGS["edge"]["reach_seconds"]
 LOUD_LETTERS: frozenset[str] = frozenset("aeiouylmnrw")  # voiced, with their strength in the low notes
 
 # One letter with the seconds at which it was recognised to begin and end. The
@@ -231,8 +236,8 @@ class Beside(NamedTuple):
 
 
 def low_energy(samples: array, rate: int, step: int) -> list[float]:
-    """Strength below some 500 Hz in decibels, every `step` samples: high in vowels, low in f, s, k and t."""
-    share = 1 - math.exp(-2 * math.pi * 500 / rate)
+    """Strength in the low notes in decibels, every `step` samples: high in vowels, low in f, s, k and t."""
+    share = 1 - math.exp(-2 * math.pi * LOW_PASS_HZ / rate)
     one = two = 0.0
     low: list[float] = []
     for sample in samples:
@@ -250,8 +255,8 @@ def edge(samples: array, rate: int, left: Letter, right: Letter) -> float:
     if not rises:
         return middle
     step = rate // 200  # 5 ms
-    first = max(0, int((left[1] - 0.02) * rate))
-    energy = low_energy(samples[first: int((right[2] + 0.02) * rate)], rate, step)
+    first = max(0, int((left[1] - EDGE_REACH_SECONDS) * rate))
+    energy = low_energy(samples[first: int((right[2] + EDGE_REACH_SECONDS) * rate)], rate, step)
     steepest, where = 0.0, middle
     for i in range(2, len(energy) - 1):
         change = rises * (energy[i] + energy[i + 1] - energy[i - 1] - energy[i - 2])
@@ -270,13 +275,13 @@ def tone_period(rate: int) -> list[float]:
 def tone_samples(seconds: float, rate: int, strength: float) -> array:
     """The tone as samples, faded in and out, as loud as speech of this root mean square `strength`."""
     count, fade = int(seconds * rate), max(1, int(FADE_SECONDS * rate))
-    peak = min(32000.0, strength * math.sqrt(2))
+    peak = min(MOST_PEAK, strength * math.sqrt(2))
     return array("h", [
         int(peak * min(1.0, i / fade, (count - 1 - i) / fade) * value)
         for i, value in zip(range(count), itertools.cycle(tone_period(rate)))])
 
 
-def tone(rate: int = 32000, strength: float = 3000.0) -> bytes:
+def tone(rate: int = ALONE_RATE, strength: float = ALONE_STRENGTH) -> bytes:
     """A bleep by itself, as a wav, for a starred word that could not be found in the sound."""
     return write_wav(tone_samples(TONE_SECONDS, rate, strength), rate)
 

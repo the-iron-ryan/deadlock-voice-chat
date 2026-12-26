@@ -124,14 +124,8 @@ def logs_dir(hero: str) -> Path:
 def run_script(script: str, *args: str, env: dict[str, str] | None = None) -> None:
     """Run a script in the engine's environment to completion, watching the card's memory while it runs.
 
-    Parameters
-    ----------
-    script : str
-        The script's path, absolute or relative to the engine's folder.
-    *args : str
-        Its command-line arguments.
-    env : dict[str, str], optional
-        Environment variables to set on top of `gsv_env()`.
+    `script` is absolute or relative to the engine's folder, and `env` is set
+    on top of `gsv_env()`.
 
     Raises
     ------
@@ -207,18 +201,9 @@ def write_train_list(hero: str) -> Path:
 def prepare(hero: str, text_only: bool = False) -> Path:
     """Turn the train list into GPT-SoVITS features under tools/GPT-SoVITS/logs/<hero>.
 
-    Parameters
-    ----------
-    hero : str
-        The hero whose dataset is prepared.
-    text_only : bool
-        Redo just the phoneme step, which is all that depends on the
-        pronunciation overrides; the audio features take a few minutes.
-
-    Returns
-    -------
-    Path
-        The folder the features are in.
+    With `text_only`, just the phoneme step is redone, which is all that
+    depends on the pronunciation overrides; the audio features take a few
+    minutes. Returns the folder the features are in.
     """
     exp_dir = logs_dir(hero)
     exp_dir.mkdir(parents=True, exist_ok=True)
@@ -378,14 +363,8 @@ def discard_checkpoints(hero: str, half: str) -> None:
 
     They are only good for resuming, and a retrain never resumes (see
     `fresh_dir`). The weights themselves are in models/<hero>/ by now, and
-    each saved epoch stays in GPT-SoVITS's own weight folders.
-
-    Parameters
-    ----------
-    hero : str
-        The hero that was trained.
-    half : str
-        Upstream's name for the half: "s2" for SoVITS, "s1" for GPT.
+    each saved epoch stays in GPT-SoVITS's own weight folders. `half` is
+    upstream's name for it: "s2" for SoVITS, "s1" for GPT.
     """
     shutil.rmtree(logs_dir(hero) / f"logs_{half}_{VERSION}", ignore_errors=True)
 
@@ -412,10 +391,6 @@ def train(hero: str, sovits_epochs: int = SOVITS_EPOCHS, gpt_epochs: int = GPT_E
 
     Parameters
     ----------
-    hero : str
-        The hero to train, whose clips have been extracted.
-    sovits_epochs, gpt_epochs : int
-        How many times each half goes through the hero's lines.
     batch_size, gpt_batch_size : int
         Clips per step for the SoVITS half and for the GPT half.
     gpt_only : bool
@@ -460,12 +435,7 @@ class GsvServer:
     `use()` picks who speaks. At most `max_voices` are held, fewer when the
     card is short of room: the voice used longest ago gives way.
 
-    Parameters
-    ----------
-    port : int
-        The port to serve on; a second server, on another port, can run beside the first.
-    max_voices : int
-        The most voices to hold on the card at once, at least one.
+    A second server, on another port, can run beside the first.
     """
 
     def __init__(self, port: int = SERVER_PORT, max_voices: int = MAX_VOICES) -> None:
@@ -474,8 +444,8 @@ class GsvServer:
         self.max_voices: int = max(1, max_voices)
         self.process: subprocess.Popen[bytes] | None = None
         self.speaker: str | None = None
-        # hero -> (gpt weights, sovits weights), used longest ago first
-        self._held: collections.OrderedDict[str, tuple[str, str]] = collections.OrderedDict()
+        # hero -> (gpt weights, sovits weights), used longest ago first; `held` lists the heroes
+        self.held_weights: collections.OrderedDict[str, tuple[str, str]] = collections.OrderedDict()
         self.http: httpx.Client = httpx.Client(timeout=REQUEST_TIMEOUT_SECONDS)
 
     @staticmethod
@@ -529,7 +499,7 @@ class GsvServer:
             cwd=GSV_DIR, env=gsv_env({"DLV_DEVICE": gpu.device()}), stdout=log, stderr=subprocess.STDOUT,
         )
         self.speaker = hero
-        self._held = collections.OrderedDict({hero: (gpt, sovits)})
+        self.held_weights = collections.OrderedDict({hero: (gpt, sovits)})
         deadline = time.monotonic() + STARTUP_TIMEOUT_SECONDS
         while True:
             if self.process.poll() is not None:
@@ -545,7 +515,7 @@ class GsvServer:
     @property
     def held(self) -> list[str]:
         """The heroes whose weights are on the card now, used longest ago first."""
-        return list(self._held)
+        return list(self.held_weights)
 
     def use(self, hero: str) -> bool:
         """Make `hero` the speaker.
@@ -563,29 +533,29 @@ class GsvServer:
         self.make_room(hero)
         if hero == self.speaker:
             return False
-        gpt, sovits = self._held.get(hero) or self.weights(hero)[:2]
+        gpt, sovits = self.held_weights.get(hero) or self.weights(hero)[:2]
 
         def load() -> httpx.Response:
             return self.http.get(f"{self.url}/voice", params={"gpt": gpt, "sovits": sovits})
 
         answer = load()
-        if answer.status_code != 200 and len(self._held) > 1:
+        if answer.status_code != 200 and len(self.held_weights) > 1:
             # Most likely it did not fit. Everyone else off the card, and once more.
-            for other in [held for held in self._held if held not in (hero, self.speaker)]:
+            for other in [held for held in self.held_weights if held not in (hero, self.speaker)]:
                 self.drop(other)
             answer = load()
         if answer.status_code != 200:
             raise RuntimeError(f"GPT-SoVITS could not load {hero}: {answer.text}")
-        self._held[hero] = (gpt, sovits)
-        self._held.move_to_end(hero)
+        self.held_weights[hero] = (gpt, sovits)
+        self.held_weights.move_to_end(hero)
         self.speaker = hero
-        while len(self._held) > self.max_voices:  # the last speaker could not give way until now
-            self.drop(next(iter(self._held)))
+        while len(self.held_weights) > self.max_voices:  # the last speaker could not give way until now
+            self.drop(next(iter(self.held_weights)))
         return bool(answer.json()["loaded"])
 
     def has_room(self) -> bool:
         """Tell whether one more voice could be loaded without another giving way."""
-        return len(self._held) < self.max_voices and self.free_vram() >= VOICE_BYTES + VRAM_HEADROOM
+        return len(self.held_weights) < self.max_voices and self.free_vram() >= VOICE_BYTES + VRAM_HEADROOM
 
     def make_room(self, hero: str) -> None:
         """Let go of the voices used longest ago, as far as needed, before `hero` speaks.
@@ -595,10 +565,10 @@ class GsvServer:
         grown since the voices were loaded.
         """
         def crowded() -> bool:
-            return self.free_vram() < VRAM_FLOOR if hero in self._held else not self.has_room()
+            return self.free_vram() < VRAM_FLOOR if hero in self.held_weights else not self.has_room()
 
-        while len(self._held) > 1 and crowded():
-            oldest = next((held for held in self._held if held not in (hero, self.speaker)), None)
+        while len(self.held_weights) > 1 and crowded():
+            oldest = next((held for held in self.held_weights if held not in (hero, self.speaker)), None)
             if oldest is None:
                 return
             self.drop(oldest)
@@ -615,10 +585,10 @@ class GsvServer:
 
     def drop(self, hero: str) -> None:
         """Take `hero`'s weights off the card, unless `hero` is the current speaker."""
-        if hero == self.speaker or hero not in self._held:
+        if hero == self.speaker or hero not in self.held_weights:
             return
-        weights = self._held.pop(hero)
-        if weights not in self._held.values():  # untrained heroes share the base model
+        weights = self.held_weights.pop(hero)
+        if weights not in self.held_weights.values():  # untrained heroes share the base model
             self.http.get(f"{self.url}/voice/drop", params={"gpt": weights[0], "sovits": weights[1]})
 
     def memory(self) -> dict[str, Any]:
@@ -635,14 +605,10 @@ class GsvServer:
 
         Parameters
         ----------
-        text : str
-            What to say.
         reference_wav, reference_text : Path, str
             A clip of the hero, and what is said in it.
         seed : int
             The sampling seed; -1 for a new one each time.
-        takes : int
-            How many wavs to make.
         max_seconds : float, optional
             A take that runs past this is cut off there.
         temperature, top_k : float, int
@@ -650,11 +616,6 @@ class GsvServer:
         speed : float
             Under 1 slows the speech down without lowering its pitch (the
             acoustic model is asked for more frames per sound), pauses included.
-
-        Returns
-        -------
-        list[bytes]
-            One wav for each take.
 
         Raises
         ------
@@ -719,7 +680,7 @@ def main() -> None:
     parser.add_argument("--hero", default="ratking")
     parser.add_argument("--sovits-epochs", type=int, default=SOVITS_EPOCHS)
     parser.add_argument("--gpt-epochs", type=int,
-                        help=f"default: the hero's `gpt_epochs` in heroes.py, or {GPT_EPOCHS}")
+                        help=f"default: the hero's `gpt_epochs` in config/heroes.yaml, or {GPT_EPOCHS}")
     parser.add_argument("--batch-size", type=int, default=SOVITS_BATCH_SIZE,
                         help="clips per step for the SoVITS half. Video memory grows with it and "
                              "with clip length: 12 needs about 15 GiB on an hour of short lines "

@@ -70,7 +70,7 @@ the hero says several times that the rest of the cast rarely or never says
 The model is trained on all of a hero's lines, so accent and vocabulary come
 from the recordings themselves. What is chosen by hand, per hero:
 
-- **Three reference clips** (`heroes.py`): the synthesiser imitates the
+- **Three reference clips** (`config/heroes.yaml`): the synthesiser imitates the
   delivery of a real clip, one for ordinary sentences, one for "!" and one
   for "!!" or ALL CAPS. The ordinary one is picked to sound like the hero's
   usual self as the wiki describes it, not merely to be average. Candidates

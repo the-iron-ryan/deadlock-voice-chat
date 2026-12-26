@@ -122,6 +122,9 @@ class Cards(unittest.TestCase):
             gpu.remember("amd")
             self.assertTrue(gpu.torch_is_current())
             self.assertEqual(gpu.installed_for(), "amd")
+            (Path(folder) / "engine.json").write_text('{"gpu": "nvi')  # damaged: as if never written down
+            self.assertFalse(gpu.torch_is_current())
+            self.assertEqual(gpu.installed_for(), "amd")
 
     def test_an_amd_card_gets_the_part_for_its_chip(self):
         card = gpu.Card("amd", "RX 7900 XTX", 24 * GB, None, chip="gfx1100")

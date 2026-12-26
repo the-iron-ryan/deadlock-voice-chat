@@ -77,10 +77,13 @@ def dataset_dir(hero: str) -> Path:
     return DATA_DIR / "dataset" / hero
 
 
-def load_clips(root: Path, name: str) -> list[Clip]:
-    """Read one of a dataset's clip lists, with each wav made an absolute path."""
+def load_clips(root: Path, name: str, missing_ok: bool = False) -> list[Clip]:
+    """Read one of a dataset's clip lists, with each wav made an absolute path.
+
+    A list that is not there raises `FileNotFoundError`, or is empty with `missing_ok`.
+    """
     clips: list[Clip] = []
-    for row in read_jsonl(root / name):
+    for row in read_jsonl(root / name, missing_ok=missing_ok):
         row["wav"] = root / row["wav"]
         clips.append(row)
     return clips
@@ -107,6 +110,7 @@ def load_manifest(hero: str) -> list[Clip]:
     labels_path = root / "labels.json"
     labels: dict[str, dict] = {}
     delivery: dict[str, dict] = {}
+    # Either file may be missing, but a damaged one raises: unlabelled text must never stand in for it.
     if labels_path.is_file():  # measured here, which wins over what came with a download
         labels = read_json(labels_path, {})
     else:
@@ -125,12 +129,18 @@ def load_manifest(hero: str) -> list[Clip]:
 
 
 def load_sounds(hero: str) -> dict[str, Clip]:
-    """The hero's wordless clips ("<laughs>", "*sigh*") by id: wav (absolute Path), sound, ..."""
-    return {clip["id"]: clip for clip in load_clips(dataset_dir(hero), "sounds.jsonl")}
+    """The hero's wordless clips ("<laughs>", "*sigh*") by id: wav (absolute Path), sound, ...
+
+    A hero with no such clips has no sounds.jsonl, and gets an empty dict.
+    """
+    return {clip["id"]: clip for clip in load_clips(dataset_dir(hero), "sounds.jsonl", missing_ok=True)}
 
 
 def read_game_terms() -> GameTerms | None:
-    """The vocabulary of the whole game, or None if `dlv-extract` has not written it."""
+    """The vocabulary of the whole game, or None if `dlv-extract` has not written it.
+
+    A file that is there but damaged raises `ValueError`.
+    """
     return read_json(GAME_TERMS_FILE)
 
 

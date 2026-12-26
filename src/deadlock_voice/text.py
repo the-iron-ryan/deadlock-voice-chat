@@ -111,6 +111,8 @@ IRREGULAR_ORDINALS: dict[str, str] = {
 NUMBER_WORDS: frozenset[str] = frozenset(
     [*SMALL_NUMBERS, *TENS, "hundred", "thousand", "million", "billion", "point"]
 )
+# Where `number_words` runs out of words: at two thousand billion.
+NUMBER_WORDS_END: int = 2 * 10**12
 
 
 def below_thousand(n: int) -> list[str]:
@@ -164,6 +166,13 @@ def whole_number_words(digits: str) -> str:
     return number_words(int(digits))
 
 
+def ordinal_of_digits(digits: str) -> str:
+    """Give the digits of a typed ordinal ("2nd", "100th") as words."""
+    if int(digits) >= NUMBER_WORDS_END:
+        return whole_number_words(digits)  # a key held down: the number alone, the ending dropped
+    return ordinal_words(int(digits))
+
+
 def spell_numbers(text: str, changes: list[Change] | None = None) -> str:
     """Write the digits in a message as the words a player would say: "4 mid" becomes "four mid".
 
@@ -191,7 +200,7 @@ def spell_numbers(text: str, changes: list[Change] | None = None) -> str:
     # "1 2 3" is a count, said with a beat between. A score ("0/7/2") is not.
     text = re.sub(r"(?<![\w.,])\d+(?: \d+){2,}(?![\w.,])", lambda m: m.group().replace(" ", ", "), text)
     text = re.sub(r"(?<=\d)[:/\-](?=\d)", " ", text)
-    text = re.sub(r"\b(\d{1,9})(?:st|nd|rd|th)\b", lambda m: said(m.group(), ordinal_words(int(m.group(1)))),
+    text = re.sub(r"\b(\d+)(?:st|nd|rd|th)\b", lambda m: said(m.group(), ordinal_of_digits(m.group(1))),
                   text, flags=re.IGNORECASE)
     text = re.sub(r"(?<=\d)(?=[A-Za-z])|(?<=[A-Za-z])(?=\d)", " ", text)
     text = re.sub(r"(?<=\d)\s?%", " percent", text)
@@ -334,9 +343,11 @@ def add_commas(text: str, names: frozenset[str] | None = None) -> str:
     return "".join(sentence_with_commas(part, names) for part in re.findall(r"[^.!?]+[.!?]*|[.!?]+", text))
 
 
-# A letter or digit for eyes only counts with a mouth that is neither: "x)" is a face, "xp" and "83" are words.
+# What looks like a face with x or 8 for eyes but is not one: a number or score ("83", "8/3", "8-3"), a word in one
+# case ("xp", "XP", "Xo"), and "xD", which is a laugh. "xP", "8D" and "x-D" stay faces.
+NOT_A_FACE: str = r"(?!(?:8[/\-]*3[3/]*|[xX]D+|[xX][po]+|X[DPO]+)(?!\S))"
 EMOTICON: re.Pattern[str] = re.compile(
-    r"(?<!\S)(?:[:;=][\-^']?[)(\]\[DPpOo3/\\|*]+|[xX8][\-^']?[)(\]\[\\|*]+|<3+|\^\^|[oO0T;>]_+[oO0T;<])(?!\S)"
+    r"(?<!\S)" + NOT_A_FACE + r"(?:[:;=xX8][\-^']?[)(\]\[DPpOo3/\\|*]+|<3+|\^\^|[oO0T;>]_+[oO0T;<])(?!\S)"
 )
 # A word that mixes letters and digits, such as "m8" or "n1".
 WORD_WITH_DIGITS: re.Pattern[str] = re.compile(

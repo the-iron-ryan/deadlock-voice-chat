@@ -1,6 +1,6 @@
 """Published voices: fetching a release from Hugging Face, and publishing one.
 
-    uv run dlv-download               every hero in heroes.py
+    uv run dlv-download               every hero in config/heroes.yaml
     uv run dlv-download --hero haze   one hero (repeat for more)
     uv run dlv-upload                 publish what is in models/ (maintainers)
 
@@ -140,6 +140,18 @@ def write_marker(folder: Path, repo: str, release: str) -> None:
         write_json(folder / MARKER_FILE, marker)
 
 
+def forget_fetching(folder: Path) -> None:
+    """Take back the note of a broken-off download, so that the voice counts as trained here again."""
+    marker = read_marker(folder)
+    if "fetching" not in marker:
+        return
+    del marker["fetching"]
+    if marker["files"]:
+        write_json(folder / MARKER_FILE, marker)
+    else:  # there was no marker before that download
+        (folder / MARKER_FILE).unlink()
+
+
 def row(hero: str, text: str) -> None:
     """Print one hero's line of a download or an upload, which the installer reads (wizard.py)."""
     print(f"  {HEROES[hero]['name']:14s} {text}")
@@ -178,9 +190,11 @@ def state(hero: str, models_dir: Path = MODELS_DIR) -> State:
     if not has_weights(folder):
         return "missing"
     marker = read_marker(folder)
+    if not marker or marker["repo"] != REPO:
+        return "own"
     if marker.get("fetching"):  # a download that was broken off: to be finished
         return "behind"
-    if not marker or marker["repo"] != REPO or not untouched(folder, marker):
+    if not untouched(folder, marker):
         return "own"
     return "current" if marker["release"] == RELEASE else "behind"
 
@@ -218,12 +232,17 @@ def download(heroes: list[str], repo: str = REPO, release: str = RELEASE,
                 if (folder / name).is_file()
                 and file_digest(folder / name) != recorded.get(name, {}).get("sha256")
             ]
-            if own and not force:
-                row(hero, f"kept: {', '.join(own)} did not come from a release (trained here?). "
-                          f"--force replaces them")
-                continue
-            began: Marker = {"repo": repo, "release": release, "files": {}} | read_marker(folder) | {"fetching": True}
-            write_json(folder / MARKER_FILE, began)
+            if own:
+                # Not a download that the next plain one could finish, so it is not marked as one.
+                forget_fetching(folder)
+                if not force:
+                    row(hero, f"kept: {', '.join(own)} did not come from a release (trained here?). "
+                              f"--force replaces them")
+                    continue
+            else:
+                began: Marker = {"files": {}} | read_marker(folder) | {"repo": repo, "release": release,
+                                                                       "fetching": True}
+                write_json(folder / MARKER_FILE, began)
             for name in stale:
                 fetch(repo, release, f"{hero}/{name}", models_dir, wanted[name])
             replaced.append(hero)
@@ -257,7 +276,7 @@ def upload(heroes: list[str], repo: str = REPO, release: str = RELEASE,
            dry_run: bool = False, assume_yes: bool = False) -> None:
     """Publish the voices in models/ as `release`: one commit of what changed, then the tag.
 
-    Only gpt.ckpt, sovits.pth and delivery.json of the heroes in heroes.py are
+    Only gpt.ckpt, sovits.pth and delivery.json of the heroes in config/heroes.yaml are
     ever sent. Heroes without weights here stay as they are in the repository.
     """
     api = HfApi()
@@ -337,7 +356,8 @@ def refresh_delivery(hero: str, folder: Path) -> None:
         from . import prosody
 
         delivery = prosody.build_delivery(hero)
-        if read_json(path) != delivery:  # left alone when nothing differs, so that its date stays
+        # Left alone when nothing differs, so that its date stays; a damaged one is written anew.
+        if read_json(path, strict=False) != delivery:
             write_json(path, delivery)
     elif not path.is_file():
         raise SystemExit(f"{hero}: has weights but neither labels.json nor {DELIVERY}; "
@@ -348,7 +368,7 @@ def base_parser(description: str) -> argparse.ArgumentParser:
     """The options `dlv-download` and `dlv-upload` share: which heroes, and the repository."""
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--hero", action="append", choices=list(HEROES), metavar="CODENAME",
-                        help="a hero's codename, as in heroes.py; repeat for more (default: all)")
+                        help="a hero's codename, as in config/heroes.yaml; repeat for more (default: all)")
     parser.add_argument("--repo", default=REPO, help=f"Hugging Face repository (default: {REPO})")
     return parser
 

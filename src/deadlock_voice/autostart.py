@@ -210,12 +210,15 @@ def chosen_options(options: Options) -> Options:
 
 def unit_text(options: Options) -> str:
     """The systemd unit that runs the watcher with `options`."""
-    # systemd splits a command at spaces and gives % and $ a meaning of their own.
-    command = shlex.join([sys.executable, *WATCHER_ARGUMENTS, *server_command(options)[3:]])
+    # systemd splits a command at spaces and gives % a meaning of its own on
+    # every line. $ has one only in the arguments: in the program's path it is
+    # taken as written, so doubling it there would name another file.
+    program = shlex.quote(sys.executable)
+    arguments = shlex.join([*WATCHER_ARGUMENTS, *server_command(options)[3:]]).replace("$", "$$")
     return config.template(UNIT).format(
-        documentation=(PROJECT_ROOT / "docs/in-game.md").as_uri(),
+        documentation=(PROJECT_ROOT / "docs/in-game.md").as_uri().replace("%", "%%"),
         working_directory=str(PROJECT_ROOT).replace("%", "%%"),
-        command=command.replace("%", "%%").replace("$", "$$"),
+        command=f"{program} {arguments}".replace("%", "%%"),
     )
 
 

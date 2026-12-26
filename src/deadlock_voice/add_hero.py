@@ -21,7 +21,7 @@ when each starts and ends, and data/logs/done_<hero> appears at the end of a
 hero. The machine is kept awake meanwhile. `--background` carries on after the
 terminal is closed, which is how the installer starts it for someone who chose
 to train the voices instead of downloading them (install.py); `--stop` ends
-such a run. A hero still has to be added to heroes.py to show up in the chat
+such a run. A hero still has to be added to config/heroes.yaml to show up in the chat
 page.
 """
 

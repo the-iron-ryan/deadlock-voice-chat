@@ -1,6 +1,8 @@
 """When the voices are started and stopped with the game:  uv run python -m unittest discover tests"""
+import json
+import tempfile
 import unittest
-
+from pathlib import Path
 from unittest import mock
 
 from deadlock_voice import autostart
@@ -52,6 +54,40 @@ class Service(unittest.TestCase):
         with mock.patch.object(autostart.sys, "executable", "/home/me/Deadlock Mods/100%/.venv/bin/python"):
             unit = unit_text({})
         self.assertIn("ExecStart='/home/me/Deadlock Mods/100%%/.venv/bin/python' -m deadlock_voice.autostart run\n", unit)
+
+    def test_a_dollar_in_the_programs_path_is_left_as_written(self):
+        # systemd reads $ in the program's path as it stands, and only in the arguments as a variable.
+        with mock.patch.object(autostart.sys, "executable", "/home/me/dol$lar/a b/100%/.venv/bin/python"):
+            unit = unit_text({})
+        self.assertIn("ExecStart='/home/me/dol$lar/a b/100%%/.venv/bin/python' -m deadlock_voice.autostart run\n", unit)
+
+    def test_the_link_to_the_docs_survives_a_space_a_percent_and_a_dollar(self):
+        # The link writes them as %20, %25 and %24, and systemd reads a single % as the start of a specifier.
+        with mock.patch.object(autostart, "PROJECT_ROOT", Path("/home/me/a b/100%/dol$lar")):
+            unit = unit_text({})
+        self.assertIn("Documentation=file:///home/me/a%%20b/100%%25/dol%%24lar/docs/in-game.md\n", unit)
+        self.assertIn("WorkingDirectory=/home/me/a b/100%%/dol$lar\n", unit)
+
+
+class SavedOptions(unittest.TestCase):
+    def saved(self, text: str | None) -> dict:
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "autostart.json"
+            if text is not None:
+                file.write_text(text, encoding="utf-8")
+            with mock.patch.object(autostart, "OPTIONS_FILE", file):
+                return autostart.saved_options()
+
+    def test_what_was_chosen_is_read_back(self):
+        self.assertEqual(self.saved('{"game_hero": "viper", "voices": 6}'), {"game_hero": "viper", "voices": 6})
+
+    def test_nothing_was_chosen_before_the_first_install(self):
+        self.assertEqual(self.saved(None), {})
+
+    def test_a_damaged_file_is_an_error_and_not_a_fresh_start(self):
+        # Taking it for empty would drop the chosen hero at the next install without a word.
+        with self.assertRaises(json.JSONDecodeError):
+            self.saved('{"game_hero": "vi')
 
 
 if __name__ == "__main__":

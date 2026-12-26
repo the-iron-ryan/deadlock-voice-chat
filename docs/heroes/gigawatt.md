@@ -45,7 +45,7 @@ Typing one of the recorded lines plays the recording.
 | `!!` / ALL CAPS | `gigawatt_use_silencer_03`: "Their abilities will be, useless!" | The same clip: first of eighteen as a shout (+1.71). Nothing else he has comes close. |
 | Pause between sentences | 0.35 s inserted | Gives 0.76 s between sentences; his own full stop is 0.76 s. |
 | Comma retries | 2 | A sentence with a comma is made 3 times over, all at once, and the take with the most pauses is kept. |
-| Prosody half | 30 epochs | After the usual 15 it was the least fitted of the whole cast (its top three guesses held the right next sound 53% of the time; the others' 60 to 71%) and a recogniser got 23% of his words wrong. Twice as long took that to 82% and 10 to 15%. Set as `gpt_epochs` in heroes.py, so `dlv-train --hero gigawatt` does it again. |
+| Prosody half | 30 epochs | After the usual 15 it was the least fitted of the whole cast (its top three guesses held the right next sound 53% of the time; the others' 60 to 71%) and a recogniser got 23% of his words wrong. Twice as long took that to 82% and 10 to 15%. Set as `gpt_epochs` in `config/heroes.yaml`, so `dlv-train --hero gigawatt` does it again. |
 | Sampling | temperature 0.8, top_k 10 | Picking each next sound more cautiously steadied him further: fewer swapped words, plain lines at his own level, fewer skipped commas. Lower still (0.7, 8) cut words off. |
 | Speed | 0.92 | The "!" clip makes short lines quick: 16.8 letters a second, where he speaks at 13.3. No other clip raises his voice, so everything is slowed a little instead. |
 
