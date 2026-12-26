@@ -8,6 +8,8 @@ Ever had a match where people flame in chat? Call you names and tell you that yo
 
 This is a fully functioning Deadlock mod that parses game chat and plays it in each character's voice, trained with GPT-SoVITS. This repository only contains the mod's source code; see the [Install](#install) section for details on how to pull the pre-trained character voice weights from Hugging Face.
 
+This mod was written with assistance of an AI agent. All important code lives in the `src` subdirectory, and important agent documentation and research lives within `docs`.
+
 ## Heroes
 
 Every playable hero has a voice so far. Some are better than others, and some are still a WIP.
@@ -23,44 +25,28 @@ card with the game.
 | | Minimum | Recommended |
 |---|---|---|
 | **VRAM** | 8 GB | 16 GB, or 24 GB at 4K |
-| **Graphics card** | NVIDIA or AMD | The same |
+| **Graphics card** | NVIDIA or AMD |  - |
 | **Memory (RAM)** | 16 GB | 32 GB |
 | **Storage** | 50 GB free | 50 GB free, on an SSD |
-| **System** | Windows 10 or 11, or Linux | The same |
+| **System** | Windows 10 or 11, or Linux |  - |
 
-You also need Deadlock installed through Steam.
+### Important Details/FAQ
 
-- **How much VRAM the voices use:** about 2.3 GB with one voice loaded, and
-  0.8 GB more for each extra one. All twelve heroes of a match take around
-  11 GB.
-- **With less VRAM, every hero still speaks.** Fewer voices stay loaded, and a
-  hero whose voice is not loaded takes a second or two longer. The installer
+- **How much VRAM do I need?** about 2.3 GB for one voice loaded, and
+  0.8 GB more for each additional voice. So, All twelve heroes of a match take around
+  ~11GB.
+- **With a card with less than 12 GB of VRAM, the mod still works fine.** Fewer voices will stay loaded perpetually in the card's memory. This means it will often take a few seconds or two longer to hear a character's voice that hasn't talked in a while. The installer
   picks 1, 6 or 12 voices to suit your card, and you can change that there
   ([details](docs/in-game.md#video-memory)).
-- **On an 8 GB card** the installer picks 1 voice. Play at 1080p and set the
-  game's textures to Medium or lower. This should fit going by the
-  measurements, but nobody has tried it in a match yet.
-- **Laptops:** the laptop's own graphics card is used, not the graphics built
-  into its processor. If you use two AMD cards in turn (the laptop's own and
-  an external one, say), run the installer once with each connected: it adds
-  what the second card needs and keeps the first. The recommended number of
-  voices then follows whichever card is in use.
-- **NVIDIA cards:** a GTX 16, RTX 20 or anything newer, with driver 580 or
-  later. The GTX 10 series and older do not work.
-- **AMD cards on Windows** need Windows 11.
-- **What has been tested:** only a 24 GB Radeon RX 7900 XTX with 32 GB of RAM,
-  on Linux. The other figures are estimates.
-- **NVIDIA and Windows are experimental.** The Windows version, its installer
-  included, has been run only in a compatibility layer (Wine), without a
-  graphics card and without the game. No NVIDIA card has been tried
-  yet, nor an AMD card on Windows. If you try any of these, please open an
-  issue and say how it went.
+- **NVIDIA cards:** must be a GTX 16, RTX 20 or anything newer, with at least driver v580 or
+  later. The GTX 10 series and older cards do not work due to a PyTorch limitation - sorry 1080 Ti fanboys :(
+- **NVIDIA and Windows are experimental.** I made the mod and only officially tested it on Linux CachyOS with an AMD card. I've made it windows compatible, and worked with AI to create a windows setup installer. I'm working with some friends of mine with Windows PCs to get this formally tested. Stay tuned.
 
 ## Install
 
-Close Deadlock first.
+Close Deadlock first. This is important.
 
-**Windows**
+### Windows
 
 1. Download `DeadlockVoiceChatSetup.exe` from the
    [Releases page](https://github.com/the-iron-ryan/deadlock-voice-chat/releases)
@@ -69,15 +55,13 @@ Close Deadlock first.
    signed. Choose **More info**, then **Run anyway**.
 3. Choose where the mod goes, then follow the installer's window.
 
-Or, without that program: download this repository (**Code → Download ZIP**,
-then unpack it) to a place where it can stay, and double-click `install.bat`.
+**Alternatively**: clone or download this repository (**Code → Download ZIP** if you've never used GitHub,
+then unpack it). Double-click `install.bat`, which will run the installer through your terminal.
 
-**Linux**
+### Linux
 
-1. Install `ffmpeg` with your package manager.
-2. Download this repository (`git clone`, or **Code → Download ZIP**) to a
-   place where it can stay.
-3. In that folder, run:
+1. Install [ffmpeg](https://ffmpeg.org/download.html) with your package manager.
+2. Clone or download this repository and run:
 
    ```sh
    ./install.sh
@@ -222,12 +206,11 @@ uv run dlv-chat                     # listen to it in your browser
 
 - **A new hero** also needs an entry in
   [heroes.yaml](src/deadlock_voice/config/heroes.yaml) before the mod will use it.
-- **Training needs more VRAM than playing.** The times and settings here are from
+- **Training needs A LOT of VRAM.** The times and settings here are from
   a 24 GB card. If it stops because the card is full, run
   `uv run dlv-train --hero haze --batch-size 4`, then
   `uv run dlv-add-hero haze --check-only` for the testing part.
-- **Listen before you trust it.** The best settings are picked by measurement,
-  which can miss a voice that sounds out of character.
+- **Listen to it after training.** See the [usage](#usage) section for how to listen to voices on a local web UI. Useful if you want to quickly test without launching Deadlock.
 
 The [developer guide](docs/development.md#adding-a-hero) covers each step,
 including how to fix mispronounced words.
@@ -236,7 +219,7 @@ including how to fix mispronounced words.
 
 - [Developer guide](docs/development.md): the pipeline, setup from source, adding a hero
 - [Hero pages](docs/heroes/): who each hero is and how their voice was set up
-- [Research notes](docs/research.md): model choice, measurements, open questions
+- [Research notes](docs/research.md): original research collected when building the project with AI. 
 
 ## Credits and legal
 
@@ -248,12 +231,13 @@ actors, who had no part in this project and have not endorsed it. Valve has not
 published a full cast list, but the community keeps one on the
 [Deadlock Wiki](https://deadlock.wiki/Voice_actors). What you hear is
 computer-generated, except when a message matches a line the hero says in the
-game: then the original recording is played from your own copy.
+game: then the original recording is played **from your own copy in the game**.
 
-**No game audio** is included in this repository or in the voice downloads.
+**No Deadlock game audio** is included in this repository or in the voice downloads.
 
 **Built with:**
 
+- [Claude Code](https://claude.com/product/claude-code), helped me write source code and do initial research
 - [GPT-SoVITS](https://github.com/bilibili/GPT-SoVITS), the speech engine and
   the base models the voices are trained from
 - [Source 2 Viewer](https://github.com/ValveResourceFormat/ValveResourceFormat),
