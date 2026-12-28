@@ -241,6 +241,26 @@ class Engine(unittest.TestCase):
                                      'onnxruntime-gpu; platform_machine == "x86_64"\ntqdm\ntqdm\n')
         self.assertEqual(wanted, ["numpy<2.0", "jieba", "tqdm", *engine.ADDED_REQUIREMENTS])
 
+    def torch_install(self, make: str) -> list[str]:
+        """The command that installs PyTorch for `make`, with every other step of the install stood in for."""
+        ran = []
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.object(engine, "GSV_PYTHON", Path(folder) / "python"), \
+                mock.patch.object(engine, "GSV_DIR", Path(folder)), mock.patch.object(engine, "TOOLS_DIR", Path(folder)), \
+                mock.patch.object(engine, "uv", lambda: "uv"), mock.patch.object(engine.gpu, "remember"), \
+                mock.patch.object(engine.gpu, "installed_chips", lambda: frozenset()), \
+                mock.patch.object(engine.subprocess, "run", side_effect=lambda command, **_: ran.append(command) or
+                                  types.SimpleNamespace(stdout='[true, "."]')):
+            (Path(folder) / "python").write_text("")
+            (Path(folder) / "requirements.txt").write_text("numpy<2.0\n")
+            engine.install_packages(make, None)
+        return next(command for command in ran if any(word.startswith("torch") for word in command))
+
+    def test_amds_pytorch_is_installed_with_pip_and_the_others_with_uv(self):
+        # Newer versions of uv (0.14.0 does, 0.10.12 does not) refuse AMD's rocm-sdk-core for a command it names "amdclang++".
+        self.assertEqual(self.torch_install("amd")[1:4], ["-m", "pip", "install"])
+        self.assertEqual(self.torch_install("nvidia")[:3], ["uv", "pip", "install"])
+
 
 class Programs(unittest.TestCase):
     def test_names_are_read_from_either_systems_paths(self):

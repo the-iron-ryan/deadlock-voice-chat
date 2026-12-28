@@ -148,13 +148,25 @@ def pip_install(*args: str) -> None:
     subprocess.run([uv(), "pip", "install", "--quiet", "--python", str(GSV_PYTHON), *args], check=True)
 
 
+def install_with_pip(*args: str) -> None:
+    """Install packages with pip itself, which the engine's environment is given first.
+
+    AMD's PyTorch brings `rocm-sdk-core`, which names one of its commands
+    "amdclang++". Newer versions of uv refuse a package with such a name, and
+    pip installs it.
+    """
+    pip_install("pip")
+    subprocess.run([str(GSV_PYTHON), "-m", "pip", "install", "--quiet", "--disable-pip-version-check", *args],
+                   check=True)
+
+
 def install_packages(make: str, card: gpu.Card | None) -> None:
     """Make the engine's Python environment, with the PyTorch build for the card and upstream's requirements."""
     if not GSV_PYTHON.is_file():
         subprocess.run([uv(), "venv", "--quiet", "--python", PYTHON_VERSION, str(ENGINE_VENV)], check=True)
     packages, index = gpu.torch_packages(make, card, gpu.installed_chips() if make == "amd" else frozenset())
     print(f"  {packages[0]}; a few GB the first time", flush=True)
-    pip_install(*packages, "--index-url", index)
+    (install_with_pip if make == "amd" else pip_install)(*packages, "--index-url", index)
     print("  GPT-SoVITS's own requirements", flush=True)
     wanted = TOOLS_DIR / "gsv-requirements.txt"
     wanted.write_text("\n".join(requirements((GSV_DIR / "requirements.txt").read_text(encoding="utf-8"))) + "\n",
