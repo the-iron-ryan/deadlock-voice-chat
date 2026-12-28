@@ -130,21 +130,22 @@ class Window(unittest.TestCase):
         window.source.set("train")
         window.count_voices()
         warning = window.lead.cget("text")
-        for expected in ("takes a long time", "about 34 hours for the 45 ticked", "large graphics card",
-                         "16 GB of video memory or more", "This card has 12 GB"):
+        for expected in ("Training all voices takes about a day", "16 GB of video memory or more is recommended"):
             self.assertIn(expected, warning)
+        self.assertNotIn("This card", warning)
         self.assertEqual(window.notes["haze"].cget("text"), "to train")
-        self.assertIn("45 to train, about 34 hours", window.totals.cget("text"))
+        self.assertIn("45 to train", window.totals.cget("text"))
         window.pick("none")
         window.ticks["haze"].set(True)
         window.ticks["magician"].set(True)  # Sinclair: two voices
         window.count_voices()
-        self.assertIn("3 to train, about 2 hours", window.totals.cget("text"))
+        self.assertIn("3 to train", window.totals.cget("text"))
         window.go_next()
         window.go_next()
         plan = texts(window.plan)
-        self.assertIn("none downloaded: 3 to train on this PC, about 2 hours", plan)
-        self.assertIn("16 GB of video memory or more", plan)
+        self.assertIn("none downloaded: 3 to train on this PC; you start it at the end", plan)
+        self.assertIn("16 GB of video memory or more is recommended", plan)
+        self.assertNotIn("about a day", plan)  # only said when every voice is to be trained
         self.assertFalse(window.train.winfo_manager())  # only at the end
         window.go_next()
         self.finished(window)
@@ -176,7 +177,7 @@ class Window(unittest.TestCase):
         window = self.window(fakes.facts(saved_train=True), starts=(False, "Deadlock is running. Close the game"))
         window.go_next()
         self.assertEqual(window.source.get(), "train")  # as chosen the time before
-        self.assertIn("takes a long time", window.lead.cget("text"))
+        self.assertIn("16 GB of video memory or more is recommended", window.lead.cget("text"))
         for _ in range(3):
             window.go_next()
         self.finished(window)

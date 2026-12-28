@@ -77,8 +77,8 @@ choose:
 
 - **which heroes' voices to download** (all 45 are 14.8 GB);
 - **or to train the voices yourself** in place of downloading them. That takes
-  about 45 minutes a voice (34 hours for all 45), about 115 GB of disk space
-  for all of them, and a large graphics card: 16 GB of video memory or more.
+  about a day and about 115 GB of disk space for all 45 of them, and a graphics
+  card with 16 GB of video memory or more is recommended.
   Downloading is the default. If you choose to train, the installer's last
   page has a **Start training** button;
 - **how many voices to keep loaded** on the graphics card: 1, 6 or 12, with
@@ -207,8 +207,7 @@ uv run dlv-chat                     # listen to it in your browser
 
 - **A new hero** also needs an entry in
   [heroes.yaml](src/deadlock_voice/config/heroes.yaml) before the mod will use it.
-- **Training needs A LOT of VRAM.** The times and settings here are from
-  a 24 GB card. If it stops because the card is full, run
+- **Training needs A LOT of VRAM.** If it stops because the card is full, run
   `uv run dlv-train --hero haze --batch-size 4`, then
   `uv run dlv-add-hero haze --check-only` for the testing part.
 - **Listen to it after training.** See the [usage](#usage) section for how to listen to voices on a local web UI. Useful if you want to quickly test without launching Deadlock.

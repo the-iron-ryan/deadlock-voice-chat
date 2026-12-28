@@ -201,20 +201,10 @@ class Training(unittest.TestCase):
         asked.train = False  # --download, after training was chosen the time before
         self.assertFalse(wizard.Choices.at_first(fakes.facts(saved_train=True), asked).train)
 
-    def test_the_warning_says_how_long_and_on_what_card(self):
-        big = fakes.facts(card=gpu.Card("amd", "AMD Radeon RX 7900 XTX", 24560 * 2**20, 0))
-        said = wizard.train_warning(big, 45)
-        for expected in ("takes a long time", "45 minutes for each voice", "about 34 hours for the 45 ticked",
-                         "large graphics card", "16 GB of video memory or more", "Deadlock closed",
-                         "Nothing is downloaded"):
-            self.assertIn(expected, said)
-        self.assertNotIn("likely to stop", said)
-        self.assertNotIn("likely to stop", wizard.train_warning(
-            fakes.facts(card=gpu.Card("nvidia", "RTX 4080", 16376 * 2**20, 0)), 45))  # a 16 GB card, as it reports
-        for small in (fakes.facts(), fakes.facts(card=gpu.Card("amd", "AMD Radeon RX 7700S", 8176 * 2**20, 0))):
-            self.assertIn(f"This card has {small.card.total // 2**30 + 1} GB: training is likely to stop",
-                          wizard.train_warning(small, 45))
-        self.assertIn("about 45 minutes for a voice", wizard.train_warning(big, 1))
+    def test_the_warning_says_a_day_and_the_recommended_card_and_nothing_of_this_one(self):
+        card = "A graphics card with 16 GB of video memory or more is recommended."
+        self.assertEqual(wizard.train_warning(len(HEROES)), "Training all voices takes about a day. " + card)
+        self.assertEqual(wizard.train_warning(3), card)  # how long a few voices take is not said
 
     def test_only_voices_that_are_not_here_are_left_to_train(self):
         states = dict.fromkeys(HEROES, "current") | {"haze": "missing", "magician": "own", "magician_savannah": "missing",
@@ -229,27 +219,26 @@ class Training(unittest.TestCase):
         self.assertEqual(wizard.row_note(next(row for row in rows if row.key == "atlas")), "update, 328 MB")
         self.assertEqual(wizard.to_download(rows, everything, train=True), 0)
 
-    def test_under_the_checklist_hours_stand_where_the_download_stood(self):
+    def test_under_the_checklist_the_voices_to_train_stand_where_the_download_stood(self):
         found = fakes.facts()
         rows = wizard.hero_rows(found)
         self.assertIn("656 MB to download", wizard.voices_totals(found, rows, {"haze", "atlas"})[0])
         totals, kept = wizard.voices_totals(found, rows, {"haze", "magician"}, train=True)
         self.assertIn("2 of 44 ticked", totals)
-        self.assertIn("3 to train, about 2 hours", totals)  # Sinclair has two voices
+        self.assertIn("3 to train", totals)  # Sinclair has two voices
         self.assertEqual(kept, "")
         here = fakes.facts(states=dict.fromkeys(HEROES, "current"))
         totals, kept = wizard.voices_totals(here, wizard.hero_rows(here), {"haze"}, train=True)
         self.assertIn("nothing to train", totals)
         self.assertIn("nothing is deleted", kept)
 
-    def test_the_review_counts_the_hours_and_the_disk_training_takes(self):
+    def test_the_review_counts_the_voices_and_the_disk_training_takes(self):
         found = fakes.facts()
         rows = wizard.hero_rows(found)
         planned = wizard.summary(found, rows, {"haze", "atlas"}, wizard.Choices(train=True))
         lines = dict(planned.lines)
-        self.assertEqual(lines["Voices"], "none downloaded: 2 to train on this PC, about 2 hours; "
-                                          "you start it at the end")
-        self.assertIn("16 GB of video memory or more: this one has 12 GB", lines["Training"])
+        self.assertEqual(lines["Voices"], "none downloaded: 2 to train on this PC; you start it at the end")
+        self.assertEqual(lines["Training"], wizard.train_warning(2))
         self.assertEqual(planned.voices, 0)
         self.assertEqual(planned.disk, wizard.ENGINE_BYTES + 2 * (wizard.LINES_BYTES + wizard.TRAINED_BYTES)
                          + wizard.TRAINING_SPARE_BYTES)
@@ -266,7 +255,7 @@ class Training(unittest.TestCase):
         self.assertFalse(any("being trained" in note for note in fakes.facts().notes))
 
     def test_the_last_page_offers_to_start_it(self):
-        self.assertIn("45 voices are still to be trained on this PC, about 34 hours", wizard.training_offer(45))
+        self.assertIn("45 voices are still to be trained on this PC.", wizard.training_offer(45))
         self.assertIn("1 voice is still to be trained", wizard.training_offer(1))
         self.assertIs(wizard.start_training, __import__("deadlock_voice.install").install.start_training)
 
@@ -469,7 +458,7 @@ class Pages(unittest.TestCase):
         self.assertEqual((session.row_note(row), session.to_fetch), ("328 MB", 2))
         self.assertIn("656 MB to download", session.voices_totals()[0])
         session.choices.train = True
-        self.assertIn("about 2 hours for the 2 ticked here", session.voices_lead)
+        self.assertEqual(session.voices_lead, wizard.train_warning(2))
         self.assertEqual((session.row_note(row), session.to_fetch), ("to train", 0))
         self.assertIn("2 to train", session.voices_totals()[0])
         self.assertEqual(sorted(session.to_train), ["atlas", "haze"])

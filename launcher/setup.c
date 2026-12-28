@@ -522,8 +522,7 @@ static LRESULT CALLBACK splash_proc(HWND window, UINT message, WPARAM wide, LPAR
         SetBkColor((HDC)wide, RGB(0x33, 0x33, 0x33));
         return (LRESULT)g_back;
     case WM_CLOSE:
-        if (MessageBoxW(window, L"Stop setting up Deadlock Voice Chat?\n\nWhat is downloaded stays, and running "
-                                L"this again carries on from there.", TITLE, MB_YESNO | MB_ICONQUESTION) == IDYES) {
+        if (MessageBoxW(window, L"Stop setting up Deadlock Voice Chat?\n\nWhat is already is downloaded won't be removed.", TITLE, MB_YESNO | MB_ICONQUESTION) == IDYES) {
             say(L"stopped by the user");
             stop_child();
             ExitProcess(1);

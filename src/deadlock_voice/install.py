@@ -25,7 +25,7 @@ second run with nothing asked.
                                        watcher: how new code and voices get used
     6. a report of what is installed
     7. with --train: the training      dlv-add-hero --background, if it is asked for:
-                                       about 45 minutes a voice, on a large graphics card
+                                       it takes about a day
 
 To take it out of the game again: uv run dlv-autostart remove, then uv run dlv-addon remove
 """
@@ -60,9 +60,8 @@ TRAIN_HINT: str = "To train them:"
 
 CHOICES_FILE: Path = addon.ADDON_DIR / "install.json"
 
-TRAIN_MINUTES: int = SETTINGS["training"]["minutes_per_voice"]
-TRAIN_CARD_GIB: int = SETTINGS["training"]["card_gib"]
-TRAIN_CARD: int = TRAIN_CARD_GIB * 2**30
+TRAIN_TIME: str = SETTINGS["texts"]["train_time"]
+TRAIN_CARD: str = SETTINGS["texts"]["train_card"]
 FIRST_VOICE_BYTES: int = int(SETTINGS["video_memory"]["first_voice_gib"] * 2**30)
 MIN_COLUMNS: int = SETTINGS["terminal"]["min_columns"]
 MIN_LINES: int = SETTINGS["terminal"]["min_lines"]
@@ -82,16 +81,14 @@ def plural(count: int, noun: str) -> str:
     return f"{count} {noun}{'s' if count != 1 else ''}"
 
 
+def train_warning(voices: int) -> str:
+    """Give the warning about training: the card it wants, and how long it takes when every voice is trained."""
+    return f"{TRAIN_TIME} {TRAIN_CARD}" if voices >= len(HEROES) else TRAIN_CARD
+
+
 def voices_memory(voices: int) -> int:
     """Give the bytes of video memory the voices take while speaking, with this many kept loaded."""
     return FIRST_VOICE_BYTES + (voices - 1) * VOICE_BYTES
-
-
-def training_time(voices: int) -> str:
-    """Say how long training this many voices takes, as people say it."""
-    if voices <= 1:
-        return f"about {TRAIN_MINUTES} minutes"
-    return f"about {max(2, round(voices * TRAIN_MINUTES / 60))} hours"
 
 
 def saved_choices() -> SavedChoices:
@@ -195,7 +192,7 @@ def to_be_trained(chosen: list[str] | None) -> list[str]:
         print("up to date: every chosen hero has a voice, so there is nothing to train")
         return wanted
     print("Nothing is downloaded: the voices are trained on this PC (--train).")
-    print(f"To train: {plural(len(wanted), 'voice')}, {training_time(len(wanted))} "
+    print(f"To train: {plural(len(wanted), 'voice')} "
           f"({', '.join(HEROES[hero]['name'] for hero in wanted)})")
     return wanted
 
@@ -273,7 +270,7 @@ def start_training(heroes: list[str]) -> tuple[bool, str]:
     if reason := training_blocked():
         return False, reason
     add_hero.start(heroes)
-    return True, (f"Training {plural(len(heroes), 'voice')} has started, {training_time(len(heroes))} in all. "
+    return True, (f"Training {plural(len(heroes), 'voice')} has started. "
                   "It carries on by itself: leave the PC on, and Deadlock closed, until it is done.\n"
                   f"Progress: {add_hero.STATUS}\n"
                   f"To stop it: restart the PC, or run  {uv_command()} run dlv-add-hero --stop  in {PROJECT_ROOT}\n"
@@ -347,9 +344,8 @@ def arguments_parser() -> argparse.ArgumentParser:
                         help="leave the game's folder as it is: the voices are set up, but the game's chat is not spoken")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--train", action="store_true",
-                        help="train the chosen heroes' voices on this PC and download none. A voice takes about "
-                             f"{TRAIN_MINUTES} minutes and a large graphics card, {TRAIN_CARD_GIB} GB of video "
-                             "memory or more; voices that are here already are left as they are")
+                        help=f"train the chosen heroes' voices on this PC and download none. {TRAIN_TIME} {TRAIN_CARD} "
+                             "Voices that are here already are left as they are")
     source.add_argument("--download", action="store_true",
                         help="download the published voices: the default, and how to go back after --train")
     parser.add_argument("--start-training", action="store_true",
@@ -419,8 +415,7 @@ def main() -> None:
         # Asked for by itself, and only of someone who is there to answer: --yes agrees to downloads
         # and to the add-on, not to days of training.
         if args.start_training or (not args.yes and at_terminal() and agreed(
-                f"\nStart training {plural(len(untrained), 'voice')} now "
-                f"({training_time(len(untrained))}, on a large graphics card)?", False)):
+                f"\nStart training {plural(len(untrained), 'voice')} now? {train_warning(len(untrained))}", False)):
             print("\n" + start_training(untrained)[1])
         else:
             print(f"{TRAIN_HINT} run the installer again and start the training at its end, or\n"

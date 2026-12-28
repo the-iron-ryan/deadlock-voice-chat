@@ -131,24 +131,24 @@ class Wizard(unittest.IsolatedAsyncioTestCase):
             await pilot.pause()
             self.assertEqual([button.value for button in sources], [False, True])
             warning = shown(app, "lead")
-            for expected in ("takes a long time", "about 34 hours for the 45 ticked", "large graphics card",
-                             "16 GB of video memory or more", "This card has 12 GB"):
+            for expected in ("Training all voices takes about a day", "16 GB of video memory or more is recommended"):
                 self.assertIn(expected, warning)
+            self.assertNotIn("This card", warning)
             heroes = app.query_one("#heroes", SelectionList)
             self.assertIn("to train", str(heroes.get_option_at_index(0).prompt))
-            self.assertIn("45 to train, about 34 hours", shown(app, "totals"))
+            self.assertIn("45 to train", shown(app, "totals"))
             self.assertNotIn("download", shown(app, "totals"))
             await pilot.click("#none")
             heroes.select("haze")
             heroes.select("magician")  # Sinclair: two voices
             await pilot.pause()
-            self.assertIn("3 to train, about 2 hours", shown(app, "totals"))
-            self.assertIn("about 2 hours for the 3 ticked", shown(app, "lead"))  # the warning counts along
+            self.assertIn("3 to train", shown(app, "totals"))
             await forward(pilot)
             await forward(pilot)
             plan = shown(app, "plan")
-            self.assertIn("none downloaded: 3 to train on this PC, about 2 hours", plan)
-            self.assertIn("16 GB of video memory or more", plan)
+            self.assertIn("none downloaded: 3 to train on this PC; you start it at the end", plan)
+            self.assertIn("16 GB of video memory or more is recommended", plan)
+            self.assertNotIn("about a day", plan)  # only said when every voice is to be trained
             self.assertFalse(app.query_one("#train", Button).display)  # only at the end
             await forward(pilot)
             await self.finished(pilot, app)
@@ -192,7 +192,7 @@ class Wizard(unittest.IsolatedAsyncioTestCase):
         async with app.run_test(size=(120, 40)) as pilot:
             await forward(pilot)
             self.assertTrue(app.session.choices.train)  # as chosen the time before
-            self.assertIn("takes a long time", shown(app, "lead"))
+            self.assertIn("16 GB of video memory or more is recommended", shown(app, "lead"))
             for _ in range(3):
                 await forward(pilot)
             await self.finished(pilot, app)

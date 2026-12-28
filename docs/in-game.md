@@ -86,11 +86,8 @@ Unticking a hero whose voice is installed deletes nothing.
 The Voices page offers "Train them yourself on this PC" (`--train`;
 `--download` goes back). It warns first:
 
-- About 45 minutes a voice, so about 34 hours for all 45 (40 heroes took 15
-  to 52 minutes each on an RX 7900 XTX, 42 in the middle).
-- A large graphics card: the long half of training fills about 12 GiB of
-  video memory and a job may take three quarters of the card, which makes
-  16 GB. On a smaller card the page says that it is likely to stop.
+- Training all voices takes about a day; for fewer voices no time is given.
+- A graphics card with 16 GB of video memory or more is recommended.
 - About 2 GB of disk space a voice beside the hero's lines, so about 115 GB
   for a first install with all 45, against 37 GB when they are downloaded.
 

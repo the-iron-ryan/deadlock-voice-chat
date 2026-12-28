@@ -2,14 +2,6 @@
 # time, memory and disk space, the look of its two front ends, and the longer texts
 # that the terminal wizard and the window both show.
 
-training:
-  # Training a voice on this PC (dlv-add-hero: train, pick reference clips, measure).
-  # Forty heroes took 15 to 52 minutes each on an RX 7900 XTX, with 42 in the middle.
-  minutes_per_voice: 45
-  # The longer half of them fills about 12 GiB of video memory, and a job may take
-  # three quarters of the card (vram_fraction in engine.yaml): hence a 16 GB card.
-  card_gib: 16
-
 video_memory:
   # What the voice server takes while it speaks with one voice loaded (docs/in-game.md).
   # Each further voice adds what the voice server itself counts for one (voice_gib in engine.yaml).
@@ -78,7 +70,7 @@ texts:
   # The two ways to come by the voices, in the order they are offered.
   sources:
     - {key: download, label: "Download the published voices", hint: "recommended"}
-    - {key: train, label: "Train them yourself on this PC", hint: "takes hours and a large graphics card"}
+    - {key: train, label: "Train them yourself on this PC", hint: "takes about a day"}
   voices_lead: >-
     Tick the heroes whose voices you want. A hero without a voice is not spoken in the
     game; you can add more later by running this again.
@@ -94,6 +86,9 @@ texts:
   volume_help: "You can also change it in the game at any time, under {slider}."
   addon_tick: "Put the add-on into the game's folder, so that the game's chat is spoken"
   disk_short: "That is more than the disk has free: untick some voices, or make room first."
+  # The warning about training. The first sentence is only said when every voice is to be trained.
+  train_time: "Training all voices takes about a day."
+  train_card: "A graphics card with 16 GB of video memory or more is recommended."
   start_training: "Start training"
   play_now: >-
     Start Deadlock: typed chat is now spoken in the voice of the hero whose player

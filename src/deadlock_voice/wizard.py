@@ -29,8 +29,8 @@ import psutil
 
 from . import add_hero, addon, autostart, config, engine, gpu, weights
 from .heroes import HEROES
-from .install import (REPORT, STEPS, TRAIN_CARD, TRAIN_HINT, TRAIN_MINUTES, plural, recommended_voices,
-                      saved_choices, start_training, training_time, voices_memory)
+from .install import (REPORT, STEPS, TRAIN_HINT, plural, recommended_voices, saved_choices, start_training,
+                      train_warning, voices_memory)
 from .paths import LOGS_DIR, PROJECT_ROOT, find_game_dir
 from .system import WINDOWS, background, stop_tree
 
@@ -246,11 +246,6 @@ class Facts:
         """How many voices suit the card that was found; None without a card."""
         return recommended_voices(self.card.total) if self.card else None
 
-    @property
-    def small_for_training(self) -> bool:
-        """Whether the card that was found has less memory than training needs."""
-        return self.card is not None and self.card.total < TRAIN_CARD - CARD_SLACK_BYTES
-
     def is_here(self, hero: str) -> bool:
         """Tell whether the hero's voice is here, downloaded or trained."""
         return self.states.get(hero, "missing") != "missing"
@@ -397,25 +392,10 @@ def row_note(row: HeroRow, train: bool = False) -> str:
     return {"missing": "to train", "behind": "installed"}.get(row.state, row.note)
 
 
-def train_warning(facts: Facts, voices: int) -> str:
-    """Say what someone has to know before choosing to train: how long, and on what."""
-    time = (f"about {TRAIN_MINUTES} minutes for each voice, {training_time(voices)} for the {voices} ticked here"
-            if voices > 1 else f"about {TRAIN_MINUTES} minutes for a voice")
-    text = (f"Training takes a long time: {time}, with the PC left on and Deadlock closed. It needs a large "
-            f"graphics card, {card_memory(TRAIN_CARD)} of video memory or more. Nothing is downloaded, and voices "
-            "that are here already are left as they are.")
-    if facts.small_for_training:
-        text += (f" This card has {card_memory(facts.card.total)}: training is likely to stop for lack of "
-                 "video memory.")
-    elif not facts.card:
-        text += " No graphics card was found here."
-    return text
-
-
 def training_offer(voices: int) -> str:
     """Say, on the last page, what is still to train, and that it starts here."""
-    return (f"{voices} voice{'s are' if voices != 1 else ' is'} still to be trained on this PC, "
-            f"{training_time(voices)}. Until then {'those heroes are' if voices != 1 else 'that hero is'} not "
+    return (f"{voices} voice{'s are' if voices != 1 else ' is'} still to be trained on this PC. "
+            f"Until then {'those heroes are' if voices != 1 else 'that hero is'} not "
             "spoken in the game. Start the training here, or later by running the installer again.")
 
 
@@ -431,7 +411,7 @@ def voices_totals(facts: Facts, rows: list[HeroRow], ticked: set[str], train: bo
     size = to_download(rows, ticked, train)
     if train:
         voices = len(to_train(facts, rows, ticked))
-        does = f"{voices} to train, {training_time(voices)}" if voices else "nothing to train"
+        does = f"{voices} to train" if voices else "nothing to train"
     else:
         does = f"{gb(size)} to download" if size else "nothing to download"
     kept = kept_unticked(rows, ticked)
@@ -595,13 +575,10 @@ def summary(facts: Facts, rows: list[HeroRow], ticked: set[str], choices: Choice
               else f"add the part for this graphics card, about {gb(ENGINE_PART_BYTES)}" if facts.engine_part
               else f"download and set up, about {gb(ENGINE_BYTES)} on disk")]
     if choices.train:
-        lines.append(("Voices", f"none downloaded: {len(training)} to train on this PC, "
-                                f"{training_time(len(training))}; you start it at the end"
+        lines.append(("Voices", f"none downloaded: {len(training)} to train on this PC; you start it at the end"
                       if training else "none downloaded, and none to train: every ticked hero has a voice"))
         if training:
-            lines.append(("Training", f"needs a large graphics card, {card_memory(TRAIN_CARD)} of video memory or more"
-                          + (f": this one has {card_memory(facts.card.total)}, so it is likely to stop for lack of it"
-                             if facts.small_for_training else "") + "; the PC left on, and Deadlock closed"))
+            lines.append(("Training", train_warning(len(training))))
         here = sum(1 for row in rows if row.key in ticked for hero in row.heroes if facts.is_here(hero))
         if here and training:
             lines.append(("", f"{here} ticked voice{'s are' if here != 1 else ' is'} already here and "
@@ -943,8 +920,8 @@ class Session:
 
     @property
     def voices_lead(self) -> str:
-        """The text over the checklist: the warning about training where that is chosen, which counts the ticks."""
-        return train_warning(self.facts, len(self.to_train)) if self.choices.train else VOICES_LEAD
+        """The text over the checklist: the warning about training where that is chosen, which goes by the ticks."""
+        return train_warning(len(self.to_train)) if self.choices.train else VOICES_LEAD
 
     @property
     def recommended_note(self) -> str:

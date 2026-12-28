@@ -303,7 +303,7 @@ class Main(unittest.TestCase):
         steps.get_voices.assert_not_called()
         steps.get_lines.assert_called_once_with(Path("game"), untrained)
         self.assertIn("Nothing is downloaded", printed)
-        self.assertIn("To train: 2 voices, about 2 hours (Haze, Abrams)", printed)
+        self.assertIn("To train: 2 voices (Haze, Abrams)", printed)
         self.assertTrue(saved["train"])
         # --yes agrees to downloads and to the add-on, not to days of training: it is only said how.
         steps.start_training.assert_not_called()
@@ -322,7 +322,7 @@ class Main(unittest.TestCase):
 
     def test_in_plain_text_the_training_is_asked_about_by_itself(self):
         steps, _, _ = self.run_main("--plain", "--train", agreed=True)
-        self.assertIn("Start training 2 voices now (about 2 hours", steps.agreed.call_args.args[0])
+        self.assertIn("Start training 2 voices now? A graphics card with 16 GB", steps.agreed.call_args.args[0])
         steps.start_training.assert_called_once()
         steps, printed, _ = self.run_main("--plain", "--train", agreed=False)
         steps.start_training.assert_not_called()
@@ -366,16 +366,11 @@ class Training(unittest.TestCase):
                 mock.patch.object(install, "GSV_PYTHON", mock.Mock(is_file=lambda: engine)):
             return started, *install.start_training(heroes)
 
-    def test_how_long_it_takes_is_said_as_people_say_it(self):
-        self.assertEqual(install.training_time(1), "about 45 minutes")
-        self.assertEqual(install.training_time(2), "about 2 hours")
-        self.assertEqual(install.training_time(45), "about 34 hours")
-
     def test_it_starts_as_a_job_of_its_own_and_says_how_to_follow_and_stop_it(self):
         started, began, said = self.start(["haze", "atlas"])
         started.assert_called_once_with(["haze", "atlas"])
         self.assertTrue(began)
-        for expected in ("Training 2 voices has started", "about 2 hours", "status.txt", "run dlv-add-hero --stop",
+        for expected in ("Training 2 voices has started", "status.txt", "run dlv-add-hero --stop",
                          "restart the PC", "Deadlock closed"):
             self.assertIn(expected, said)
 
