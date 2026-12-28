@@ -3,7 +3,8 @@
  * It runs before Python or anything else of the mod is on the PC, so it is a
  * small program of its own. It
  *   1. settles the folder: the one it is in, if that is a copy of the mod,
- *      otherwise one the user chooses, and fetches the mod's code into it;
+ *      otherwise DeadlockVoiceChat in the user's own folder (or where it was
+ *      installed before), and fetches the mod's code into it;
  *   2. fetches uv, which runs the mod, into tools\uv of that folder and checks
  *      its SHA-256: nothing is installed outside the folder;
  *   3. starts `uv run dlv-install --gui`, the installer's window
@@ -12,7 +13,7 @@
  *
  *     DeadlockVoiceChatSetup.exe [--dir FOLDER] [--check]
  *
- * --dir    install into FOLDER without asking
+ * --dir    install into FOLDER, not the usual one, without asking
  * --check  do steps 1 and 2 without any window, say what was found, and stop
  *          (the tests on GitHub run this); needs --dir unless it sits in a copy
  *
@@ -128,21 +129,6 @@ static int exists_in(const wchar_t *folder, const wchar_t *name) {
 
 static int is_copy(const wchar_t *folder) {
     return exists_in(folder, L"pyproject.toml") && exists_in(folder, L"src\\deadlock_voice\\install.py");
-}
-
-static int is_empty(const wchar_t *folder) {
-    wchar_t pattern[ROOM];
-    WIN32_FIND_DATAW found;
-    HANDLE search;
-    int empty = 1;
-    join(pattern, folder, L"*");
-    search = FindFirstFileW(pattern, &found);
-    if (search == INVALID_HANDLE_VALUE) return 1;
-    do {
-        if (wcscmp(found.cFileName, L".") && wcscmp(found.cFileName, L"..")) empty = 0;
-    } while (empty && FindNextFileW(search, &found));
-    FindClose(search);
-    return empty;
 }
 
 static int make_folder(const wchar_t *path) {
@@ -470,24 +456,9 @@ static void usual_folder(wchar_t *folder) {
     }
 }
 
-static int browse(wchar_t *folder) {
-    BROWSEINFOW ask = {0};
-    LPITEMIDLIST picked;
-    int ok;
-    ask.lpszTitle = L"Choose where Deadlock Voice Chat goes. A folder named DeadlockVoiceChat is made there, "
-                    L"unless the one you pick is empty.";
-    ask.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
-    picked = SHBrowseForFolderW(&ask);
-    if (!picked) return 0;
-    ok = SHGetPathFromIDListW(picked, folder);
-    CoTaskMemFree(picked);
-    return ok;
-}
-
 /* Settle g_dir. 1, or 0 if the user gave up or it cannot be used (then g_error may say why). */
 static int choose_folder(const wchar_t *asked) {
-    wchar_t offered[ROOM], text[2 * ROOM], picked[MAX_PATH + 1], *name;
-    int answer;
+    wchar_t offered[ROOM], text[2 * ROOM], *name;
     if (asked) {
         if (!GetFullPathNameW(asked, ROOM, g_dir, NULL)) return fail(L"\"%ls\" is no folder's path.", asked);
     } else {
@@ -499,37 +470,22 @@ static int choose_folder(const wchar_t *asked) {
             return fail(L"--check needs --dir FOLDER, unless this program is in a copy of the mod.");
         } else {
             if (!remembered_folder(offered) || !is_copy(offered)) usual_folder(offered);
-            for (;;) {
-                _snwprintf(text, 2 * ROOM - 1,
-                           is_copy(offered)
-                               ? L"Deadlock Voice Chat is installed in\n\n    %ls\n\nUpdate it there and open its "
-                                 L"installer?\n\nYes: this folder\nNo: choose another folder"
-                               : L"Deadlock Voice Chat will be put into\n\n    %ls\n\nThe voices are downloaded "
-                                 L"into this folder too: with every hero, it grows to about 40 GB.\n\n"
-                                 L"Yes: this folder\nNo: choose another folder",
-                           offered);
-                text[2 * ROOM - 1] = 0;
-                answer = MessageBoxW(NULL, text, TITLE, MB_YESNOCANCEL | MB_ICONQUESTION);
-                if (answer == IDCANCEL) return 0;
-                if (answer == IDNO) {
-                    if (browse(picked)) {
-                        if (is_copy(picked) || is_empty(picked)) wcscpy(offered, picked);
-                        else join(offered, picked, L"DeadlockVoiceChat");
-                    }
-                    continue;
-                }
-                if (wcslen(offered) > LONGEST_FOLDER) {
-                    MessageBoxW(NULL, L"That folder's path is too long for some of the files that go into it. "
-                                      L"Choose one nearer the top of a drive.", TITLE, MB_ICONWARNING);
-                    continue;
-                }
-                wcscpy(g_dir, offered);
-                break;
-            }
+            if (wcslen(offered) > LONGEST_FOLDER)
+                return fail(L"The folder\n%ls\nhas a path too long for some of the files that go into it. Start this "
+                            L"program with --dir and a folder nearer the top of a drive, such as "
+                            L"--dir C:\\DeadlockVoiceChat.", offered);
+            _snwprintf(text, 2 * ROOM - 1,
+                       is_copy(offered)
+                           ? L"Deadlock Voice Chat is installed in\n\n    %ls\n\nUpdate it there and open its installer?"
+                           : L"Deadlock Voice Chat will be put into\n\n    %ls\n\nOpen the installer?",
+                       offered);
+            text[2 * ROOM - 1] = 0;
+            if (MessageBoxW(NULL, text, TITLE, MB_OKCANCEL | MB_ICONQUESTION) != IDOK) return 0;
+            wcscpy(g_dir, offered);
         }
     }
     if (exists_in(g_dir, L".git")) g_own = 1; /* a developer's checkout is never written over */
-    if (!make_folder(g_dir)) return fail(L"The folder\n%ls\ncould not be made. Choose another.", g_dir);
+    if (!make_folder(g_dir)) return fail(L"The folder\n%ls\ncould not be made.", g_dir);
     if (!g_check) remember_folder();
     say(L"folder: %ls%ls", g_dir, g_own ? L" (a copy of the mod)" : L"");
     return 1;

@@ -281,7 +281,8 @@ uv run python -m unittest discover -s tests -p "test_tui.py"   # the pages, driv
   `uv run --with pillow python scripts/render_logo.py`.
 
 **The Windows program** (`launcher/setup.c`, with its own ZIP reader in
-`unzip.h`) runs before Python exists on the PC. It asks for a folder, downloads
+`unzip.h`) runs before Python exists on the PC. It asks to go ahead, puts the mod into `DeadlockVoiceChat` in the user's folder
+(or `--dir FOLDER`), downloads
 the code of the release it was built for, fetches a pinned `uv` into
 `tools\uv` (SHA-256 checked), and starts `uv run dlv-install --gui`. The Zig
 compiler, which comes as a Python package, builds it on any system:

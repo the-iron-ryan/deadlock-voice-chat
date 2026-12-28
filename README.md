@@ -53,7 +53,8 @@ Close Deadlock first. This is important.
    and run it.
 2. Windows may say that it "protected your PC", because the program is not
    signed. Choose **More info**, then **Run anyway**.
-3. Choose where the mod goes, then follow the installer's window.
+3. Confirm to open the installer, then follow its window. The mod goes into a
+   `DeadlockVoiceChat` folder in your user folder.
 
 **Alternatively**: clone or download this repository (**Code → Download ZIP** if you've never used GitHub,
 then unpack it). Double-click `install.bat`, which will run the installer through your terminal.
