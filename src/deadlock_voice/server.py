@@ -62,6 +62,7 @@ class State:
     game_chat: GameChat | None = None
     speaker: Speaker | None = None
     game_hero: str | None = None  # --game-hero: the voice for a player whose hero is not known
+    refusal_said: bool = False  # whether a request with the wrong token has been written about
     volume_settled: threading.Timer | None = None  # plays the sample once the slider has come to rest
     volume_samples: dict[str, bytes] = field(default_factory=dict)  # the sample's wav, by hero
 
@@ -128,6 +129,12 @@ def picture(data: bytes) -> Response:
 def check_token(token: str) -> None:
     """Refuse, with a 403, a request that does not carry the add-on's token."""
     if not secrets.compare_digest(token.encode(), addon.token().encode()):
+        if not state.refusal_said:
+            # Said once: the game asks again every few seconds, and for every line of chat.
+            state.refusal_said = True
+            log("refused a request that carries another token than this install's add-on. If the game's chat "
+                "is not spoken, the game is running another copy of the add-on: close Deadlock and run the "
+                "installer again.")
         raise HTTPException(403, "This is for the game's add-on only")
 
 

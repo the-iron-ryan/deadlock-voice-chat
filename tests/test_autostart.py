@@ -2,11 +2,13 @@
 import json
 import tempfile
 import unittest
+import uuid
 from pathlib import Path, PurePosixPath
 from unittest import mock
 
 from deadlock_voice import autostart
-from deadlock_voice.autostart import GRACE, RETRY, decide, server_command, unit_text
+from deadlock_voice.autostart import GRACE, RETRY, decide, keep_end, server_command, server_state, unit_text
+from deadlock_voice.system import WINDOWS
 
 NEVER = float("inf")
 
@@ -93,3 +95,107 @@ class SavedOptions(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ServerState(unittest.TestCase):
+    def test_a_server_that_answers_is_said_to(self):
+        self.assertIn(str(autostart.PORT), server_state(serving=True, playing=True, watching=True))
+
+    def test_no_server_while_the_game_is_closed_is_as_it_should_be(self):
+        said = server_state(serving=False, playing=False, watching=True)
+        self.assertIn("as Deadlock is not", said)
+        self.assertIn("starts when Deadlock does", said)
+
+    def test_no_server_yet_with_the_game_open_points_at_the_log(self):
+        said = server_state(serving=False, playing=True, watching=True)
+        self.assertIn("not answering yet", said)
+        self.assertIn(str(autostart.LOG), said)
+
+    def test_without_a_watcher_nothing_is_promised(self):
+        for playing in (True, False):
+            self.assertEqual(server_state(serving=False, playing=playing, watching=False), "not running")
+
+
+class WatcherLog(unittest.TestCase):
+    def test_a_short_log_is_left_as_it_is(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "watcher.log"
+            log.write_bytes(b"one\ntwo\n")
+            keep_end(log, kept=100)
+            self.assertEqual(log.read_bytes(), b"one\ntwo\n")
+
+    def test_a_long_log_keeps_its_last_whole_lines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "watcher.log"
+            log.write_bytes(b"".join(b"line %03d\n" % n for n in range(100)))
+            keep_end(log, kept=25)  # two lines and a half
+            self.assertEqual(log.read_bytes(), b"line 098\nline 099\n")
+
+    def test_no_log_yet_is_no_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            keep_end(Path(tmp) / "watcher.log")
+
+    def test_the_watcher_adds_to_its_log_and_dates_each_line(self):
+        # It is run as Windows runs it, without a window, as far as its first look for the game.
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "logs" / "watcher.log"
+            log.parent.mkdir()
+            log.write_text("2026-01-01 10:00:00 Deadlock has closed: stopping the voices.\n", encoding="utf-8")
+            keep = (autostart.sys.stdout, autostart.sys.stderr)
+            try:
+                with mock.patch.object(autostart, "WATCHER_LOG", log), \
+                        mock.patch.object(autostart, "is_windowless", return_value=True), \
+                        mock.patch.object(autostart.signal, "signal"), \
+                        mock.patch.object(autostart, "game_is_running", side_effect=KeyboardInterrupt):
+                    with self.assertRaises(KeyboardInterrupt):
+                        autostart.run({})
+                    autostart.sys.stdout.close()
+            finally:
+                autostart.sys.stdout, autostart.sys.stderr = keep
+            lines = log.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(lines[0], "2026-01-01 10:00:00 Deadlock has closed: stopping the voices.")
+        self.assertRegex(lines[1], r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d Watching for Deadlock\.$")
+
+
+@unittest.skipUnless(WINDOWS, "the registry is Windows'")
+class WindowsStartUp(unittest.TestCase):
+    """Against the real registry, in a key of this test's own that is removed again."""
+
+    def setUp(self):
+        import winreg
+
+        self.winreg = winreg
+        self.root = rf"Software\DeadlockVoiceChatTest-{uuid.uuid4().hex}"
+        self.run_key = self.root + r"\Run"
+        patches = [mock.patch.object(autostart, "RUN_KEY", self.run_key),
+                   mock.patch.object(autostart, "stop_watchers"),
+                   mock.patch.object(autostart.subprocess, "Popen")]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.started = autostart.subprocess.Popen
+        self.addCleanup(self.remove_keys)
+
+    def remove_keys(self):
+        for key in (self.run_key, self.root):
+            try:
+                self.winreg.DeleteKey(self.winreg.HKEY_CURRENT_USER, key)
+            except OSError:
+                pass
+
+    def test_installing_enters_the_watcher_and_starts_it(self):
+        self.assertFalse(autostart.is_set_up())
+        autostart.install_windows()
+        self.assertTrue(autostart.is_set_up())
+        with self.winreg.OpenKey(self.winreg.HKEY_CURRENT_USER, self.run_key) as key:
+            entered = self.winreg.QueryValueEx(key, autostart.RUN_NAME)[0]
+        self.assertTrue(entered.endswith("pythonw.exe -m deadlock_voice.autostart run"), entered)
+        self.assertLessEqual(len(entered), 260)  # Windows takes no more
+        self.assertEqual(self.started.call_args.args[0], autostart.login_command())
+        autostart.stop_watchers.assert_called_once()
+
+    def test_removing_takes_the_entry_out(self):
+        autostart.install_windows()
+        with mock.patch("builtins.print"):
+            autostart.remove()
+        self.assertFalse(autostart.is_set_up())

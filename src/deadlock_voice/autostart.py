@@ -59,6 +59,7 @@ POLL: float = SETTINGS["watcher"]["poll_seconds"]
 GRACE: float = SETTINGS["watcher"]["game_gone_seconds"]
 RETRY: float = SETTINGS["watcher"]["retry_seconds"]
 STOP_GRACE: float = SETTINGS["watcher"]["stop_grace_seconds"]
+LOG_KEPT: int = SETTINGS["watcher"]["log_kept_bytes"]
 
 # How the watcher itself is run, after the Python that runs it.
 WATCHER_ARGUMENTS: tuple[str, ...] = ("-m", "deadlock_voice.autostart", "run")
@@ -138,14 +139,27 @@ def server_command(options: Options) -> list[str]:
     return command
 
 
+def keep_end(log: Path, kept: int = LOG_KEPT) -> None:
+    """Cut `log` down to its last `kept` bytes, from the start of a line, so that it can be added to for good."""
+    try:
+        if log.stat().st_size <= kept:
+            return
+        end = log.read_bytes()[-kept:]
+        log.write_bytes(end[end.find(b"\n") + 1:])
+    except OSError:
+        pass  # not there yet, or held by another watcher: it is only a log
+
+
 def run(options: Options) -> None:
     """Watch for the game for as long as this runs, keeping the voice server running while the game is."""
     if is_windowless():
+        # Added to and not begun again: what it did the last time the game ran is what is asked about.
         WATCHER_LOG.parent.mkdir(parents=True, exist_ok=True)
-        sys.stdout = sys.stderr = WATCHER_LOG.open("w", encoding="utf-8", buffering=1)
+        keep_end(WATCHER_LOG)
+        sys.stdout = sys.stderr = WATCHER_LOG.open("a", encoding="utf-8", buffering=1)
 
     def say(text: str) -> None:
-        print(f"{time.strftime('%H:%M:%S')} {text}", flush=True)
+        print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {text}", flush=True)
 
     server: subprocess.Popen[bytes] | None = None
     last_seen = last_failure = float("-inf")
@@ -348,6 +362,34 @@ def watcher_state() -> str:
         "" if enabled == "enabled" else f", not started at login ({enabled})")
 
 
+def server_state(serving: bool, playing: bool, watching: bool) -> str:
+    """How the voice server is doing, for `status`: a server that is not running is no fault while the game is closed.
+
+    Parameters
+    ----------
+    serving : bool
+        Whether something answers on the voice server's port.
+    playing : bool
+        Whether the game is running.
+    watching : bool
+        Whether a watcher is running, which starts the server with the game.
+    """
+    if serving:
+        return f"answering on port {PORT}"
+    if not watching:
+        return "not running"
+    if playing:
+        return f"not answering yet: it takes about a minute from the game's start (log: {LOG})"
+    return "not running, as Deadlock is not: it starts when Deadlock does, and is ready about a minute later"
+
+
+def watching() -> bool:
+    """True if a watcher is running now."""
+    if WINDOWS:
+        return bool(running_watchers())
+    return systemctl("is-active", UNIT, check=False).stdout.strip() == "active"
+
+
 def status() -> None:
     """Print whether the watcher is set up and running, and what it would find now."""
     if not is_set_up():
@@ -355,8 +397,9 @@ def status() -> None:
     else:
         print(f"Starting with the game: {watcher_state()}"
               f"; voice for an unknown hero: {saved_options().get('game_hero') or 'none'}, volume {volume()}")
-    print(f"Deadlock: {'running' if game_is_running() else 'not running'}")
-    print(f"Voice server: {'answering on port ' + str(PORT) if port_in_use() else 'not running'}")
+    playing = game_is_running()
+    print(f"Deadlock: {'running' if playing else 'not running'}")
+    print(f"Voice server: {server_state(port_in_use(), playing, is_set_up() and watching())}")
     if training_is_running():
         print("A voice is being trained or measured: the voices are not started meanwhile")
 

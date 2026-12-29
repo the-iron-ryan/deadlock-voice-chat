@@ -130,6 +130,48 @@ class InTheGamesFolder(unittest.TestCase):
         self.assertFalse((self.ours / "installed.json").exists())
         self.assertEqual((self.game / "gameinfo.gi").read_text(), GAMEINFO)
 
+    def stray(self, name: str, content: bytes) -> Path:
+        (self.game / "addons").mkdir(exist_ok=True)
+        path = self.game / "addons" / name
+        path.write_bytes(content)
+        return path
+
+    def test_a_copy_left_by_another_install_of_the_mod_is_replaced_and_not_added_to(self):
+        # As after the mod was installed anew in another folder: the old copy's token is not this install's.
+        (self.game / "gameinfo.gi").write_text(GAMEINFO)
+        self.stray("pak01_dir.vpk", b'..' + addon.BOOT_START.encode() + b'{"token": "old"};..')
+        addon.install(self.game)
+        self.assertEqual([vpk.name for vpk in (self.game / "addons").glob("*.vpk")], ["pak01_dir.vpk"])
+        self.assertEqual((self.game / "addons/pak01_dir.vpk").read_bytes(), b"vpk")
+        self.assertTrue(addon.read_record()["vpk"].endswith("pak01_dir.vpk"))
+
+    def test_a_copy_left_beside_this_installs_own_is_removed(self):
+        # As it stands after an install that did not know of the old copy yet.
+        (self.game / "gameinfo.gi").write_text(GAMEINFO)
+        someone = self.stray("pak01_dir.vpk", b"another mod")
+        addon.install(self.game)                         # takes pak02
+        someone.write_bytes(addon.BOOT_START.encode() + b'{"token": "old"};')
+        self.stray("pak07_dir.vpk", addon.BOOT_START.encode() + b'{"token": "older"};')
+        addon.install(self.game)
+        self.assertEqual([vpk.name for vpk in (self.game / "addons").glob("*.vpk")], ["pak02_dir.vpk"])
+        said = " ".join(str(call.args[0]) for call in self.printed.call_args_list)
+        self.assertIn("Removed pak01_dir.vpk", said)
+        self.assertIn("Removed pak07_dir.vpk", said)
+
+    def test_another_mods_addon_is_left_alone_and_said(self):
+        (self.game / "gameinfo.gi").write_text(GAMEINFO)
+        self.stray("pak01_dir.vpk", b"another mod")
+        addon.install(self.game)
+        self.assertEqual(sorted(vpk.name for vpk in (self.game / "addons").glob("*.vpk")),
+                         ["pak01_dir.vpk", "pak02_dir.vpk"])
+        self.assertEqual((self.game / "addons/pak01_dir.vpk").read_bytes(), b"another mod")
+        self.assertIn("Other add-ons are installed (pak01_dir.vpk)", self.printed.call_args_list[-1].args[0])
+
+    def test_a_built_addon_is_known_as_this_one(self):
+        self.assertTrue(addon.is_this_addon(self.stray("pak01_dir.vpk", b"\x00" + addon.BOOT_START.encode() + b"{}")))
+        self.assertFalse(addon.is_this_addon(self.stray("pak02_dir.vpk", b"another mod")))
+        self.assertFalse(addon.is_this_addon(self.game / "addons/pak03_dir.vpk"))  # not there
+
     def test_a_gameinfo_that_cannot_be_read_leaves_nothing_behind(self):
         (self.game / "gameinfo.gi").write_text('"GameInfo"\n{\n}\n')
         with self.assertRaises(SystemExit):

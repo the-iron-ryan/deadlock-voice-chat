@@ -58,6 +58,8 @@ ADDED_LINES: dict[str, tuple[str, ...]] = {
     folder: tuple(lines) for folder, lines in SETTINGS["gameinfo"]["added_lines"].items()}
 SLIDER_ID: str = SETTINGS["slider"]["id"]
 SLIDER_AFTER: str = SETTINGS["slider"]["after"]
+# How the add-on's first script begins, which is also how a VPK is known to be this add-on.
+BOOT_START: str = "var DlvBoot = "
 DEFAULT_VOLUME: int = SETTINGS["slider"]["default_volume"]
 
 
@@ -243,7 +245,7 @@ def build(game_dir: Path, port: int = PORT, debug: bool = True) -> Path:
     """
     layout = game_layout(game_dir)
     # The loudness as it stands now is what the slider shows until the server has answered.
-    boot = "var DlvBoot = " + json.dumps({"port": port, "token": token(), "debug": debug,
+    boot = BOOT_START + json.dumps({"port": port, "token": token(), "debug": debug,
                                           "volume": volume()}) + ";"
     files = {
         CHAT_LAYOUT + ".vxml_c": resource(hook_layout(layout), "xml"),
@@ -368,8 +370,20 @@ def is_installed() -> bool:
     return RECORD_FILE.is_file()
 
 
+def is_this_addon(vpk: Path) -> bool:
+    """True if `vpk` is a build of this add-on, whichever install of the mod made it."""
+    try:
+        return BOOT_START.encode() in vpk.read_bytes()
+    except OSError:
+        return False
+
+
 def install(game_dir: Path) -> None:
     """Copy the VPK into the game's addons folder and make the game look there.
+
+    A copy of this add-on that another install of the mod left there (one in
+    a folder since deleted, say) is replaced: the game would use only one of
+    the two, and the other install's carries a token this one does not accept.
 
     Raises
     ------
@@ -387,13 +401,21 @@ def install(game_dir: Path) -> None:
     # The game loads addons named pak01_dir.vpk to pak99_dir.vpk. Keep our slot
     # if we have one; otherwise take the first that is free.
     target = Path(record["vpk"]) if record.get("vpk") else None
-    if target is None or target.parent != addons:
+    if target is not None and target.parent != addons:
+        target = None
+    earlier = [p for p in sorted(addons.glob("pak*_dir.vpk")) if p != target and is_this_addon(p)]
+    if target is None and earlier:
+        target = earlier.pop(0)
+    if target is None:
         taken = {p.name for p in addons.glob("pak*_dir.vpk")}
         target = next(addons / f"pak{n:02d}_dir.vpk" for n in range(1, 100) if f"pak{n:02d}_dir.vpk" not in taken)
-    others = sorted(p.name for p in addons.glob("*.vpk") if p != target)
+    others = sorted(p.name for p in addons.glob("*.vpk") if p != target and p not in earlier)
     original = read_gameinfo(game_dir)
     patched = with_addons_path(original)  # stops here, with nothing changed, if it cannot be read
     shutil.copy2(VPK, target)
+    for copy in earlier:
+        copy.unlink()
+        print(f"Removed {copy.name}: an earlier copy of this add-on, left by another install of the mod")
     added = record.get("added_search_path", False)
     if patched is not None:
         backup = ADDON_DIR / f"gameinfo.gi.before-{game_build(game_dir)}"

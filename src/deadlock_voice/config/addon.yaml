@@ -46,6 +46,9 @@ watcher:
   # How long the voice server is given to close the speech engine and free the video card
   # when it is asked to stop.
   stop_grace_seconds: 25.0
+  # How much of the watcher's log (data/logs/watcher.log, on Windows) is kept from before
+  # each time it starts, in bytes: enough to see what it did over the last weeks.
+  log_kept_bytes: 100000
 
 windows:
   # The registry key, under the current user, that lists the programs Windows starts at login.
