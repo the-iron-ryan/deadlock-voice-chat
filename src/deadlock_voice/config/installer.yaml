@@ -69,8 +69,8 @@ texts:
   problems_stop: "The installation cannot go on until this is put right."
   # The two ways to come by the voices, in the order they are offered.
   sources:
-    - {key: download, label: "Download the published voices", hint: "recommended"}
-    - {key: train, label: "Train them yourself on this PC", hint: "takes about a day"}
+    - {key: download, label: "Download the published voices", hint: "(Recommended)"}
+    - {key: train, label: "Train them yourself on this PC", hint: "(Takes a while. About a day or so)"}
   voices_lead: >-
     Tick the heroes whose voices you want. A hero without a voice is not spoken in the
     game; you can add more later by running this again.
@@ -83,12 +83,12 @@ texts:
     a second or two longer the first time, and more voices kept loaded leave less
     video memory for the game. The recommended choice follows the graphics card: with
     another card connected later, that card's number is used.
-  volume_help: "You can also change it in the game at any time, under {slider}."
+  volume_help: "You can also change this later in Deadlock's Audio settings menu, under {slider}."
   addon_tick: "Put the add-on into the game's folder, so that the game's chat is spoken"
   disk_short: "That is more than the disk has free: untick some voices, or make room first."
   # The warning about training. The first sentence is only said when every voice is to be trained.
-  train_time: "Training all voices takes about a day."
-  train_card: "A graphics card with 16 GB of video memory or more is recommended."
+  train_time: "Training all voices takes about a day or so of time."
+  train_card: "You'll also need a GPU with 16 GB or more of VRAM"
   start_training: "Start training"
   play_now: >-
     Start Deadlock: typed chat is now spoken in the voice of the hero whose player

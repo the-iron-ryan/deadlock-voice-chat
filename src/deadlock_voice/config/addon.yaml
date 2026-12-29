@@ -29,6 +29,8 @@ slider:
   # The id of the volume slider added to the game's settings. dlv_settings.vts finds the
   # slider by this id, so the two have to change together.
   id: DlvChatVolume
+  # How loud chat is spoken, 0 to 100, until the slider, an installer or --volume sets it.
+  default_volume: 50
   # What marks the game's own slider that ours is put after: voice chat, the last one under
   # Audio > Volume.
   after: 'id="SoundVoiceVolume"'

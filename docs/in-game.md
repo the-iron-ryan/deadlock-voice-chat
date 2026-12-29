@@ -156,7 +156,7 @@ for every chat row the game reports and what was done with it:
 
 In the game: **Settings → Audio → Volume → Chat Voices (Mod)**, the last of the
 volume sliders. Moving it changes the loudness at once, and when it comes to
-rest a hero says "Voice check" at the new level.
+rest a hero says "Voice check" at the new level. It starts at 50%.
 
 The level is kept by the voice server (`data/addon/volume`), not by the game,
 so it outlasts game updates and a rebuilt add-on. `uv run dlv-install

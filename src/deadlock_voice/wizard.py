@@ -183,7 +183,7 @@ class Facts:
     saved_addon: bool = True
     saved_train: bool = False
     saved_autostart: bool = True
-    volume: int = 100
+    volume: int = addon.DEFAULT_VOLUME
     problems: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
 

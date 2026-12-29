@@ -66,14 +66,14 @@ class SettingsMenu(unittest.TestCase):
 class Loudness(unittest.TestCase):
     def test_it_is_remembered_and_held_between_0_and_100(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(addon, "ADDON_DIR", Path(tmp)):
-            self.assertEqual(addon.volume(), 100)        # never set: full
+            self.assertEqual(addon.volume(), 50)         # never set: the default
             self.assertEqual(addon.set_volume(60), 60)
             self.assertEqual(addon.volume(), 60)
             self.assertEqual(addon.set_volume(250), 100)
             self.assertEqual(addon.set_volume(-5), 0)
             self.assertEqual(addon.volume(), 0)
             (Path(tmp) / "volume").write_text("loud")
-            self.assertEqual(addon.volume(), 100)        # unreadable: full
+            self.assertEqual(addon.volume(), 50)         # unreadable: the default
 
 
 class Answer(unittest.TestCase):

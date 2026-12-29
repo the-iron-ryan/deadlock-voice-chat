@@ -359,7 +359,7 @@ def main() -> None:
                              "(without this, such messages are not spoken)")
     parser.add_argument("--volume", type=int,
                         help="in the game: loudness, 0 to 100. Remembered, and the same setting as the "
-                             "slider under Audio in the game's settings (default: as last set, or 100)")
+                             "slider under Audio in the game's settings (default: as last set, or 50)")
     parser.add_argument("--voices", type=int, default=gsv.max_voices,
                         help="how many heroes' voices to keep on the video card at once, about 0.6 GiB "
                              "each (default %(default)s, a full match; fewer are kept if the card is short of room). "

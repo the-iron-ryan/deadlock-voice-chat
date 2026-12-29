@@ -58,6 +58,7 @@ ADDED_LINES: dict[str, tuple[str, ...]] = {
     folder: tuple(lines) for folder, lines in SETTINGS["gameinfo"]["added_lines"].items()}
 SLIDER_ID: str = SETTINGS["slider"]["id"]
 SLIDER_AFTER: str = SETTINGS["slider"]["after"]
+DEFAULT_VOLUME: int = SETTINGS["slider"]["default_volume"]
 
 
 class InstallRecord(TypedDict, total=False):
@@ -204,7 +205,7 @@ def volume() -> int:
     try:
         return as_volume(volume_file().read_text(encoding="utf-8").strip())
     except (OSError, ValueError):
-        return 100
+        return DEFAULT_VOLUME
 
 
 def set_volume(value: int) -> int:
