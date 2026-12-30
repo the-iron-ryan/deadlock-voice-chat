@@ -17,6 +17,19 @@ server:
   volume_sample_text: "Voice check."
   # The slider reports as it is dragged; the sample waits until it has rested this long.
   volume_sample_delay_seconds: 0.5
+  # What the speech engine's log says at each step of its start, in order. The game is
+  # shown the share of the steps that are done.
+  boot_steps:
+    - "Loading Text2Semantic weights"
+    - "Loading VITS weights"
+    - "Loading BERT weights"
+    - "Loading CNHuBERT weights"
+    - "Uvicorn running"
+    - "Set seed"
+    - "Synthesize Audio"
+    - "POST /takes"
+    - "POST /takes"
+    - "POST /takes"
 
 # Which of the game's chat messages are spoken, and how many may wait (game.py).
 chat_queue:

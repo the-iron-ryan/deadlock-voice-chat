@@ -152,6 +152,18 @@ for every chat row the game reports and what was done with it:
   game update has reset `gameinfo.gi`. `uv run dlv-addon remove` takes the
   add-on out.
 
+## While the voices start
+
+Chat typed before the voices have started is not spoken. Until they have, the
+chat panel says so under the chat lines: "Voice chat starting 40%", then
+"Voice chat ready" in green, which blinks and fades away. Nothing is shown if
+the voices are up already.
+
+The voice server answers while the speech engine is still loading. A script in
+the chat panel (`dlv_status.vts`) asks it once a second, and the answer is the
+percentage of the engine's start-up steps that are done (`boot_steps` in
+`voice.yaml`, read from the engine's log).
+
 ## How loud
 
 In the game: **Settings → Audio → Volume → Chat Voices (Mod)**, the last of the

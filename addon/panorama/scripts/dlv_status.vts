@@ -1,0 +1,97 @@
+// Deadlock Voice Chat: the chat panel's line that says the voices are still
+// starting ("Voice chat starting 40%"), then "Voice chat ready" in green,
+// which blinks and fades away. Nothing is shown if they are up already.
+//
+// It asks the voice server with an image request, and the answer is the
+// picture's width: 16 pixels at 0% and 3 more for each percent.
+//
+// DlvBoot ({port, token}) is written at build time (addon.py).
+(function () {
+    "use strict";
+
+    var READY = 100;
+    var ASK_EVERY = 1000;            // milliseconds
+    var LOST_AFTER = 6000;           // no answer for this long: the voices have stopped
+    var BLINK_FOR = 1500, BLINK_EVERY = 250, HOLD_FOR = 1000, FADE_FOR = 1500;
+    var STARTING_COLOUR = "#efdfc0", READY_COLOUR = "#5fe36a";
+
+    var boot = typeof DlvBoot === "object" && DlvBoot ? DlvBoot : {};
+    var address = "http://127.0.0.1:" + (boot.port || 8765) + "/game/status.png";
+    var host = $.GetContextPanel();
+    var reply = null, requests = 0, asked = 0, heard = 0;
+    var label = null, shown = -1;    // the percentage on show, -1 for none
+    var readyAt = 0;                 // when "ready" went up
+    var done = false;
+
+    function valid(p) { return !!p && p.IsValid(); }
+
+    function drop(p) { if (valid(p)) p.DeleteAsync(0); }
+
+    function ask() {
+        // A new, faintly opaque panel for each request, as in dlv_settings.vts.
+        drop(reply);
+        reply = $.CreatePanel("Image", host, "DlvStatusReply" + (++requests));
+        reply.hittest = false;
+        reply.style.align = "left top"; reply.style.opacity = "0.01";
+        reply.SetImage(address + "?t=" + encodeURIComponent(boot.token || "") + "&n=" + requests);
+        asked = Date.now();
+    }
+
+    // The percentage the last answer's width stands for, or null.
+    function answer() {
+        if (!valid(reply)) return null;
+        var width = (reply.actuallayoutwidth || 0) / (reply.actualuiscale_x || 1);
+        var level = Math.round((width - 16) / 3);
+        return width >= 15 && level >= 0 && level <= READY && Math.abs(width - (16 + 3 * level)) < 1 ? level : null;
+    }
+
+    function show(text, colour) {
+        if (!valid(label)) {
+            label = $.CreatePanel("Label", host, "DlvStatus");
+            label.hittest = false;
+            label.style.fontSize = "16px"; label.style.fontWeight = "bold";
+            label.style.textShadow = "0px 0px 4px 2.0 black";
+            label.style.marginLeft = "8px"; label.style.marginTop = "4px";
+            var controls = host.FindChildTraverse("ChatControls");
+            if (valid(controls)) host.MoveChildBefore(label, controls);    // above the box you type in
+        }
+        label.text = text;
+        label.style.color = colour;
+        label.style.opacity = "1.0";
+    }
+
+    function hide() { drop(label); label = null; shown = -1; }
+
+    function step() {
+        var now = Date.now();
+        if (readyAt) {
+            var since = now - readyAt, fade = since - BLINK_FOR - HOLD_FOR;
+            if (since < BLINK_FOR) label.style.opacity = Math.floor(since / BLINK_EVERY) % 2 ? "0.3" : "1.0";
+            else if (fade < 0) label.style.opacity = "1.0";
+            else if (fade < FADE_FOR) label.style.opacity = (1 - fade / FADE_FOR).toFixed(2);
+            else { hide(); done = true; }
+            return;
+        }
+        var level = answer();
+        if (level === READY) {
+            drop(reply);
+            if (shown < 0) done = true;                // up already: nothing to say
+            else { readyAt = now; show("Voice chat ready", READY_COLOUR); }
+            return;
+        }
+        if (level !== null) {
+            heard = now;
+            if (level !== shown) { shown = level; show("Voice chat starting " + level + "%", STARTING_COLOUR); }
+        } else if (shown >= 0 && now - heard > LOST_AFTER) {
+            hide();
+        }
+        if (now - asked >= ASK_EVERY) ask();
+    }
+
+    function tick() {
+        if (!valid(host) || done) return;
+        try { step(); } catch (e) { $.Msg("[dlv] " + e); }
+        $.Schedule(0.1, tick);
+    }
+    $.Schedule(0.5, tick);
+})();

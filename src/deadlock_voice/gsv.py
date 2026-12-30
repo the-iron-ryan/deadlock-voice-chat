@@ -448,6 +448,11 @@ class GsvServer:
         self.held_weights: collections.OrderedDict[str, tuple[str, str]] = collections.OrderedDict()
         self.http: httpx.Client = httpx.Client(timeout=REQUEST_TIMEOUT_SECONDS)
 
+    @property
+    def log_file(self) -> Path:
+        """Where the server's output goes."""
+        return DATA_DIR / f"gsv_server_{self.port}.log"
+
     @staticmethod
     def weights(hero: str) -> tuple[str, str, bool]:
         """Give (gpt weights, sovits weights, fine-tuned?): the base model's if `hero` is not trained."""
@@ -492,11 +497,13 @@ class GsvServer:
             "bert_base_path": BERT_DIR,
             "cnhuhbert_base_path": HUBERT_DIR,  # upstream's own spelling
         }}), encoding="utf-8")
-        log = (DATA_DIR / f"gsv_server_{self.port}.log").open("w", encoding="utf-8")
+        log = self.log_file.open("w", encoding="utf-8")
         self.process = subprocess.Popen(
             [str(GSV_PYTHON), "-s", str(SCRIPTS_DIR / "gsv_api.py"), "-a", "127.0.0.1",
              "-p", str(self.port), "-c", str(settings)],
-            cwd=GSV_DIR, env=gsv_env({"DLV_DEVICE": gpu.device()}), stdout=log, stderr=subprocess.STDOUT,
+            # Unbuffered: the voice server reads the log for how far the start is.
+            cwd=GSV_DIR, env=gsv_env({"DLV_DEVICE": gpu.device(), "PYTHONUNBUFFERED": "1"}),
+            stdout=log, stderr=subprocess.STDOUT,
         )
         self.speaker = hero
         self.held_weights = collections.OrderedDict({hero: (gpt, sovits)})

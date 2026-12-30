@@ -17,6 +17,7 @@ import secrets
 import struct
 import threading
 import time
+import traceback
 import zlib
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -44,6 +45,7 @@ MAX_MESSAGE_CHARS: int = SETTINGS["max_message_chars"]
 WARM_UP_TEXT: str = SETTINGS["warm_up_text"]
 VOLUME_SAMPLE_TEXT: str = SETTINGS["volume_sample_text"]
 VOLUME_SAMPLE_DELAY_SECONDS: float = SETTINGS["volume_sample_delay_seconds"]
+BOOT_STEPS: list[str] = SETTINGS["boot_steps"]
 
 # This machine only: /api/speak asks for no token, so it must not be reachable from outside.
 HOST: str = "127.0.0.1"
@@ -53,6 +55,10 @@ PAGE: Path = PACKAGE_DIR / "web" / "index.html"
 VOLUME_WIDTH_BASE: int = 16
 VOLUME_WIDTH_STEP: int = 4
 VOLUME_PICTURE_HEIGHT: int = 4
+# How far the start-up is, written the same way for dlv_status.vts.
+STATUS_WIDTH_BASE: int = 16
+STATUS_WIDTH_STEP: int = 3
+STATUS_READY: int = 100
 
 
 @dataclass
@@ -62,6 +68,10 @@ class State:
     game_chat: GameChat | None = None
     speaker: Speaker | None = None
     game_hero: str | None = None  # --game-hero: the voice for a player whose hero is not known
+    ready: bool = False  # whether the voices can speak
+    failed: bool = False  # whether the voices could not be started
+    stopping: bool = False  # whether the server is closing
+    server: uvicorn.Server | None = None  # the web server, stopped if the voices cannot be started
     refusal_said: bool = False  # whether a request with the wrong token has been written about
     volume_settled: threading.Timer | None = None  # plays the sample once the slider has come to rest
     volume_samples: dict[str, bytes] = field(default_factory=dict)  # the sample's wav, by hero
@@ -119,6 +129,35 @@ def volume_width(volume: int) -> int:
     answer: 16 pixels for 0 and 4 more for each step.
     """
     return VOLUME_WIDTH_BASE + VOLUME_WIDTH_STEP * volume
+
+
+def status_width(level: int) -> int:
+    """Give the width of the picture that tells the game the start-up is at `level` percent."""
+    return STATUS_WIDTH_BASE + STATUS_WIDTH_STEP * max(0, min(STATUS_READY, level))
+
+
+def steps_said(text: str) -> int:
+    """Count the start-up steps the engine's log `text` says are done, looked for in order."""
+    done, place = 0, 0
+    for number, says in enumerate(BOOT_STEPS, start=1):
+        found = text.find(says, place)
+        if found >= 0:
+            done, place = number, found + len(says)
+    return done
+
+
+def status_level() -> int:
+    """How far the voices' start-up is: the percentage of its steps that are done, 100 once they can speak."""
+    if state.ready:
+        return STATUS_READY
+    if gsv.process is None:  # not launched: the log is the last run's
+        return 0
+    try:
+        text = gsv.log_file.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        text = ""
+    # The engine's launch and the listener's start are a step each.
+    return 100 * (1 + steps_said(text)) // (len(BOOT_STEPS) + 2)
 
 
 def picture(data: bytes) -> Response:
@@ -200,9 +239,42 @@ def make_ready(heroes: list[str], still_wanted: Callable[[], bool]) -> None:
             f"{', '.join(HEROES[h]['name'] for h in loaded)} ({len(gsv.held)} held)")
 
 
+def boot(heroes: list[str]) -> None:
+    """Start the speech engine and the game's listener, and stop the server if that fails."""
+    try:
+        print("Starting GPT-SoVITS ...")
+        gsv.start(heroes[0])
+        if state.stopping:
+            gsv.stop()
+            return
+        print("Warming up (first synthesis compiles GPU kernels) ...")
+        hero_voice(heroes[0]).synthesise(WARM_UP_TEXT)
+        speaker = state.speaker = Speaker(addon.volume())
+        state.game_chat = GameChat(
+            speak=lambda hero, text: hero_voice(hero).stream(text),
+            voiced=lambda: [h for h in available_heroes() if fine_tuned(h)],
+            fallback_hero=state.game_hero,
+            speaker=speaker,
+            pause=lambda hero: hero_voice(hero).sentence_pause,
+            prepare=make_ready,
+        )
+        state.ready = True
+        print("Ready.")
+    except BaseException as error:  # SystemExit too, which the engine raises
+        if state.stopping:
+            return  # the engine was stopped under it
+        if isinstance(error, SystemExit):
+            print(error)
+        else:
+            traceback.print_exc()
+        state.failed = True
+        if state.server is not None:
+            state.server.should_exit = True
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Start the speech engine and the game's listener before the first request, and stop them at the end."""
+    """Start the speech engine and the game's listener in the background, and stop them at the end."""
     heroes = available_heroes()
     if not heroes:
         raise SystemExit("No extracted heroes - run `dlv-extract --hero ratking` first")
@@ -210,24 +282,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if behind:
         print(f"Voices from another release than this version expects ({weights.RELEASE}): "
               f"{', '.join(HEROES[h]['name'] for h in behind)}. Run `uv run dlv-download`.")
-    print("Starting GPT-SoVITS ...")
-    gsv.start(heroes[0])
-    print("Warming up (first synthesis compiles GPU kernels) ...")
-    hero_voice(heroes[0]).synthesise(WARM_UP_TEXT)
-    speaker = state.speaker = Speaker(addon.volume())
-    state.game_chat = GameChat(
-        speak=lambda hero, text: hero_voice(hero).stream(text),
-        voiced=lambda: [h for h in available_heroes() if fine_tuned(h)],
-        fallback_hero=state.game_hero,
-        speaker=speaker,
-        pause=lambda hero: hero_voice(hero).sentence_pause,
-        prepare=make_ready,
-    )
-    print("Ready.")
+    booting = threading.Thread(target=boot, args=(heroes,), name="boot", daemon=True)
+    booting.start()
     try:
         yield
     finally:
-        speaker.close()
+        state.stopping = True
+        gsv.stop()
+        booting.join()  # it may have been about to launch the engine or open the loudspeaker
+        if state.speaker is not None:
+            state.speaker.close()
         gsv.stop()
 
 
@@ -260,6 +324,8 @@ def speak(request: SpeakRequest) -> SpeakReply:
         raise HTTPException(404, f"Unknown hero '{request.hero}'")
     if not request.text.strip():
         raise HTTPException(400, "Empty message")
+    if not state.ready:
+        raise HTTPException(503, "The voices are still starting: try again in a moment")
     try:
         said = hero_voice(request.hero).say(request.text[:MAX_MESSAGE_CHARS])
     except RuntimeError as error:
@@ -306,6 +372,9 @@ def game_chat(token: str = Query("", alias="t"), session: str = Query("", alias=
     check_token(token)
     if state.game_chat is not None:
         state.game_chat.receive(session, number, kind, player, hero, message[:MAX_MESSAGE_CHARS], channel, side)
+    elif kind in ("text", "ping"):
+        log(f"{player or '?'} ({hero or 'hero unknown'}) [{channel}] {message[:MAX_MESSAGE_CHARS]!r}: "
+            f"not spoken, the voices are still starting ({status_level()}%)")
     if described:
         note_debug(f"{kind}\ttop bar players: {top_bar}\t{described}")
     return picture(PIXEL)
@@ -351,6 +420,13 @@ def game_volume(token: str = Query("", alias="t"), volume: int | None = Query(No
     return picture(transparent_png(volume_width(addon.volume()), VOLUME_PICTURE_HEIGHT))
 
 
+@app.get("/game/status.png")
+def game_status(token: str = Query("", alias="t")) -> Response:
+    """Tell the game how far the voices' start-up is, as a picture's width (`status_width`)."""
+    check_token(token)
+    return picture(transparent_png(status_width(status_level()), VOLUME_PICTURE_HEIGHT))
+
+
 @app.get("/game/recent", response_model=None)
 def game_recent() -> list[Row]:
     """List the latest chat rows the game reported and what was done with each."""
@@ -376,7 +452,10 @@ def main() -> None:
     if args.volume is not None:
         addon.set_volume(args.volume)
     gsv.max_voices = args.voices if args.voices > 0 else gpu.suited_voices()
-    uvicorn.run(app, host=HOST, port=args.port, log_level="warning")
+    state.server = uvicorn.Server(uvicorn.Config(app, host=HOST, port=args.port, log_level="warning"))
+    state.server.run()
+    if state.failed or not state.server.started:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

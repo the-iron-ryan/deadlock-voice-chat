@@ -40,7 +40,7 @@ card with the game.
   ([details](docs/in-game.md#video-memory)).
 - **NVIDIA cards:** must be a GTX 16, RTX 20 or anything newer, with at least driver v580 or
   later. The GTX 10 series and older cards do not work due to a PyTorch limitation - sorry 1080 Ti fanboys :(
-- **NVIDIA and Windows are experimental.** I made the mod and only officially tested it on Linux CachyOS with an AMD card. I've made it windows compatible, and worked with AI to create a windows setup installer. I'm working with some friends of mine with Windows PCs to get this formally tested. Stay tuned.
+
 
 ## Install
 
@@ -72,70 +72,34 @@ then unpack it). Double-click `install.bat`, which will run the installer throug
 |---|---|
 | ![The installer in a terminal: the list of heroes to tick](docs/images/installer-terminal.png) | ![The installer's window on Windows](docs/images/installer-windows.png) |
 
-The installer finds your graphics card and your copy of Deadlock, and lets you
-choose:
+The installer locates your GPU and local copy of Deadlock. It'll let you choose the following options/settings:
 
-- **which heroes' voices to download** (all 45 are 14.8 GB);
-- **or to train the voices yourself** in place of downloading them. That takes
-  about a day and about 115 GB of disk space for all 45 of them, and a graphics
-  card with 16 GB of video memory or more is recommended.
-  Downloading is the default. If you choose to train, the installer's last
-  page has a **Start training** button;
-- **how many voices to keep loaded** on the graphics card: 1, 6 or 12, with
-  the one that suits your card already picked;
-- whether to put the add-on into the game's folder, after showing what that
-  changes.
+- **Which heroes' voices to download** (all of them are ~15 GB);
+- **OR you can train the voices yourself with your own game files.** Do note that this takes
+  *a looong time*, and about 115 GB of disk space for all 45 of them. You'll also need a GPU 
+  with at least 16 GB of VRAM.
+- **How many voices to keep loaded** on the graphics card: 1, 6 or 12. The best choice will be recommended depending on your GPU's VRAM.
 
 Then it sets up the speech engine, the voices, each hero's lines from your own
-game files, the add-on, and starting with the game. If it is interrupted, run
-it again: finished steps are skipped and downloads resume.
+game files, the add-on, and starting with the game. If the installer gets interrupted 
+for any reason, simply just re-run it. It'll pickup where it left off.
 
-Everything is fetched by [uv](https://docs.astral.sh/uv/), which brings Python
-with it. If you do not have uv, the scripts ask before installing it, and the
-Windows program keeps its own copy inside the mod's folder.
+Everything is fetched by [uv](https://docs.astral.sh/uv/), which fetches Python 3.12 and all the required Python packages for the voice server. If you do not have uv, no worries! The installer will fetch the most up to date and compatible version for you.
 
-**To update**, after a Deadlock update or after getting new code, run
+### Updating
+
+**To update**, after a Deadlock update or after a new release of the `deadlock-voice-chat` mod, run
 `scripts/update.sh` (`scripts\update.bat` on Windows). It repeats the
-installation with the choices you made and asks nothing. To change those
-choices, run the installer again.
+installation with the choices you've already selected from the installer script/executable. To change any of those settings feel free to just run the installer again.
+
+### Uninstalling
 
 **To uninstall**, run `uv run dlv-autostart remove`, then
 `uv run dlv-addon remove`, and delete the folder.
 
-**Without the questions:** `uv run dlv-install --yes` installs everything
-without asking. `--hero haze --hero bebop` limits it to those voices,
-`--voices 6` sets how many stay loaded, `--train --start-training` trains the
-voices here and downloads none, and `uv run dlv-install --help` lists the
-rest.
+## Fun Details
 
-## Usage
-
-Once installed there is nothing to start: launch Deadlock, and typed chat is
-spoken in the voice of the hero whose player typed it
-([more below](#in-the-game)).
-
-There is also a chat page in your browser, for trying the voices without the
-game. Start it from the repository folder:
-
-```sh
-uv run dlv-chat
-```
-
-Wait until the terminal prints `Ready.`, then open <http://127.0.0.1:8765>.
-
-1. Pick a hero under **Chatting as**. Only heroes whose voice lines you have
-   extracted are listed.
-2. Type a message (up to 300 characters) and press Enter or click **Speak**.
-3. It plays as soon as it is ready. **Play again** repeats it.
-
-Under each message the page shows what was spoken, if shorthand or spelling
-was corrected, and whether you heard a synthesised voice or the hero's
-original recording (used when the message is a line they say in the game).
-
-If a hero has not been trained yet, the page says "Not fine-tuned yet" and
-uses the base model, which copies the sound of the voice but not the accent.
-
-Punctuation controls the delivery:
+Punctuation will control how things are said:
 
 | You type | You get |
 |---|---|
@@ -144,22 +108,18 @@ Punctuation controls the delivery:
 | `!` | a raised voice |
 | `!!` or ALL CAPS | a full shout |
 
-To stop it, press Ctrl+C in the terminal. To use another port, run
-`uv run dlv-chat --port 9000`.
+Other fun things:
+- If a character has a laugh in their game voice lines (like Doorman or Baba), it'll be played anytime someone types in 'lol', 'haha', 'lmao', etc. 
+- If you have Steam profanity filters on, you get a fun comedic bonus. Any profane words that come back as *****, will be bleeped. More specifically, the server will try to guess which specific word it was and attach prefix and suffix sounds. So 'fuck' bleeped will sound like 'f\*\*k' - where the 'f' and 'k' sound still come through. This of course doesn't work for slurs. Slurs will get bleeped out entirely, for any degenerates that would bother to say such things in chat....
+- Sinclair has two voices: one for Henry and one for Savanah. Every time Sinclair speaks, the server will randomly choose a voice to use.
 
-## In the game
 
-`uv run dlv-install` builds a small interface add-on from your own copy of the
-game, puts it in the game's addons folder (it says what it changes and asks
-first), and sets the voices to start whenever Deadlock starts. Details, and how
-to take it out again: [docs/in-game.md](docs/in-game.md).
-
-### Settings
+## Settings
 
 The mod's setting is in the game's own settings menu, with the volume
 sliders: **Settings → Audio → Volume → Chat Voices (Mod)**. It sets how loud
 the hero voices are. A hero says "Voice check" when you let go of the slider,
-so you can set it by ear, and the level is remembered.
+so you can set it by ear. The voice volume will be remembered between game launches.
 
 ![The "Chat Voices (Mod)" slider under Volume in Deadlock's audio settings](docs/images/volume-setting.png)
 
@@ -171,29 +131,25 @@ The trained voices are published at
 them separately:
 
 ```sh
-uv run dlv-download                 # every hero
-uv run dlv-download --hero haze     # just one; repeat --hero for more
+uv run dlv-download                 # fetch every hero
+uv run dlv-download --hero haze     # Only download Haze's voice
 ```
 
 Each voice is about 330 MB. It is a [GPT-SoVITS](https://github.com/bilibili/GPT-SoVITS)
 v2ProPlus model, fine-tuned on that hero's voice lines. `--hero` takes the name
-the game's files use, such as `hornet` for Vindicta; the
-[hero pages](docs/heroes/README.md) list them all.
+the *game's files* use, so `hornet` for Vindicta. I'll maybe work on changing this later, but its a bit cleaner from a dev perspective.
 
 No game audio is included. The mod also needs short clips of each hero for the
 voice to imitate, and it takes those from your own copy of Deadlock.
 
-The voices and the code are released together, so each version of the code
-downloads the voices it was tuned for. Voices you trained yourself are never
-overwritten unless you ask for it with `--force`.
 
 ## Training a voice yourself
 
-To train every voice yourself and download none, choose **Train them yourself
+To train every voice yourself, choose **Train them yourself
 on this PC** in the [installer](#install): it leaves the heroes you ticked to
-train and starts the training from its last page. It runs in the background
-for about 45 minutes a voice; `data/logs/status.txt` shows how far it is, and
-`uv run dlv-add-hero --stop` ends it.
+train and starts the training from its last page. It runs in the background and will probably take about 45min-1hr, depending on your GPU.
+
+`data/logs/status.txt` captures all training output and run `uv run dlv-add-hero --stop` to end all training.
 
 You can also retrain a single hero, or train a new one when Valve adds them.
 After [installing](#install), close the game and run these, with the hero's
@@ -210,10 +166,33 @@ uv run dlv-chat                     # listen to it in your browser
 - **Training needs A LOT of VRAM.** If it stops because the card is full, run
   `uv run dlv-train --hero haze --batch-size 4`, then
   `uv run dlv-add-hero haze --check-only` for the testing part.
-- **Listen to it after training.** See the [usage](#usage) section for how to listen to voices on a local web UI. Useful if you want to quickly test without launching Deadlock.
+- **Listen to it after training.** See the next section for how to listen to voices on a local web UI. Useful if you want to quickly test without launching Deadlock.
 
 The [developer guide](docs/development.md#adding-a-hero) covers each step,
 including how to fix mispronounced words.
+
+## Testing and Playing Voices outside Deadlock
+
+There is also a chat page you can launch in your browser, for testing the voices without the
+game. Start it from the repository folder:
+
+```sh
+uv run dlv-chat
+```
+
+Wait until the terminal prints `Ready.`, then open <http://127.0.0.1:8765>.
+
+1. Pick a hero under **Chatting as**. Only heroes whose voice lines you have
+   extracted are listed.
+2. Type a message and press Enter or click **Speak**.
+3. It plays as soon as it is ready. **Play again** repeats it.
+
+Under each message the page shows what was spoken, if shorthand or spelling
+was corrected, and whether you heard a synthesised voice or the hero's
+original recording (used when the message is a line they say in the game).
+
+To stop it, press Ctrl+C in the terminal. To use another port, run
+`uv run dlv-chat --port 9000`.
 
 ## How it works
 
