@@ -194,7 +194,7 @@ class Training(unittest.TestCase):
 
     def test_downloading_is_the_choice_unless_training_was_chosen(self):
         self.assertEqual([key for key, _, _ in wizard.SOURCES], ["download", "train"])
-        self.assertIn("recommended", wizard.SOURCES[0][2])
+        self.assertIn("Recommended", wizard.SOURCES[0][2])
         self.assertFalse(wizard.Choices.at_first(fakes.facts()).train)
         self.assertTrue(wizard.Choices.at_first(fakes.facts(saved_train=True)).train)
         asked = mock.Mock(voices=None, game_hero=None, volume=None, no_autostart=False, no_addon=False, gpu=None)
@@ -202,8 +202,8 @@ class Training(unittest.TestCase):
         self.assertFalse(wizard.Choices.at_first(fakes.facts(saved_train=True), asked).train)
 
     def test_the_warning_says_a_day_and_the_recommended_card_and_nothing_of_this_one(self):
-        card = "A graphics card with 16 GB of video memory or more is recommended."
-        self.assertEqual(wizard.train_warning(len(HEROES)), "Training all voices takes about a day. " + card)
+        card = "You'll also need a GPU with 16 GB or more of VRAM"
+        self.assertEqual(wizard.train_warning(len(HEROES)), "Training all voices takes about a day or so of time. " + card)
         self.assertEqual(wizard.train_warning(3), card)  # how long a few voices take is not said
 
     def test_only_voices_that_are_not_here_are_left_to_train(self):

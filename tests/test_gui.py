@@ -130,7 +130,7 @@ class Window(unittest.TestCase):
         window.source.set("train")
         window.count_voices()
         warning = window.lead.cget("text")
-        for expected in ("Training all voices takes about a day", "16 GB of video memory or more is recommended"):
+        for expected in ("Training all voices takes about a day", "16 GB or more of VRAM"):
             self.assertIn(expected, warning)
         self.assertNotIn("This card", warning)
         self.assertEqual(window.notes["haze"].cget("text"), "to train")
@@ -144,7 +144,7 @@ class Window(unittest.TestCase):
         window.go_next()
         plan = texts(window.plan)
         self.assertIn("none downloaded: 3 to train on this PC; you start it at the end", plan)
-        self.assertIn("16 GB of video memory or more is recommended", plan)
+        self.assertIn("16 GB or more of VRAM", plan)
         self.assertNotIn("about a day", plan)  # only said when every voice is to be trained
         self.assertFalse(window.train.winfo_manager())  # only at the end
         window.go_next()
@@ -177,7 +177,7 @@ class Window(unittest.TestCase):
         window = self.window(fakes.facts(saved_train=True), starts=(False, "Deadlock is running. Close the game"))
         window.go_next()
         self.assertEqual(window.source.get(), "train")  # as chosen the time before
-        self.assertIn("16 GB of video memory or more is recommended", window.lead.cget("text"))
+        self.assertIn("16 GB or more of VRAM", window.lead.cget("text"))
         for _ in range(3):
             window.go_next()
         self.finished(window)

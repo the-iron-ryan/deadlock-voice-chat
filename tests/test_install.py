@@ -322,7 +322,7 @@ class Main(unittest.TestCase):
 
     def test_in_plain_text_the_training_is_asked_about_by_itself(self):
         steps, _, _ = self.run_main("--plain", "--train", agreed=True)
-        self.assertIn("Start training 2 voices now? A graphics card with 16 GB", steps.agreed.call_args.args[0])
+        self.assertIn("Start training 2 voices now? You'll also need a GPU with 16 GB", steps.agreed.call_args.args[0])
         steps.start_training.assert_called_once()
         steps, printed, _ = self.run_main("--plain", "--train", agreed=False)
         steps.start_training.assert_not_called()
