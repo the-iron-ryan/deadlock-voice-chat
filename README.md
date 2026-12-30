@@ -3,9 +3,7 @@
 </h1>
 
 <p align="center">
-  <a href="https://youtu.be/hls3m_0pgTc">
-    <img src="https://img.youtube.com/vi/hls3m_0pgTc/maxresdefault.jpg" width="800" alt="Watch the demo video on YouTube">
-  </a>
+  Check out the full gameplay video <a href="https://youtu.be/y_4KPfNDQsc">here on YouTube</a>.
 </p>
 
 ## What is this?
