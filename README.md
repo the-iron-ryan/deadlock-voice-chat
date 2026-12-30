@@ -2,6 +2,12 @@
   <img src="docs/images/logo.png" width="800" alt="Deadlock Voice Chat">
 </h1>
 
+<p align="center">
+  <a href="https://youtu.be/hls3m_0pgTc">
+    <img src="https://img.youtube.com/vi/hls3m_0pgTc/maxresdefault.jpg" width="800" alt="Watch the demo video on YouTube">
+  </a>
+</p>
+
 ## What is this?
 
 Ever had a match where people flame in chat? Call you names and tell you that you're trash? Well, now, with the power of AI, you can have chat spoken aloud - and in the voices of all your least favorite heroes!
@@ -12,7 +18,7 @@ This mod was written with assistance of an AI agent. All important code lives in
 
 ## Heroes
 
-Every playable hero has a voice so far. Some are better than others, and some are still a WIP.
+Every playable hero has a voice so far. Some are better than others, and there's a bit of room for improvment still. Stay tuned for updates.
 
 How each one was set up, and what is weak about it, is on its
 [hero page](docs/heroes/).
