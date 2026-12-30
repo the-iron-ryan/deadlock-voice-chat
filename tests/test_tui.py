@@ -86,6 +86,7 @@ class Wizard(unittest.IsolatedAsyncioTestCase):
         async with app.run_test(size=(120, 40)) as pilot:
             await forward(pilot)
             await pilot.click("#none")
+            await pilot.pause()
             self.assertIn("nothing to download", shown(app, "totals"))
             heroes = app.query_one("#heroes", SelectionList)
             heroes.select("haze")
