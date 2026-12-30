@@ -2,6 +2,10 @@
   <img src="docs/images/logo.png" width="800" alt="Deadlock Voice Chat">
 </h1>
 
+
+https://github.com/user-attachments/assets/791336fc-1782-4f60-a04c-d16337c2da63
+
+
 <p align="center">
   Check out the full gameplay video <a href="https://youtu.be/y_4KPfNDQsc">here on YouTube</a>.
 </p>
