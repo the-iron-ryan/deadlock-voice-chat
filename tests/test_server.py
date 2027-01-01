@@ -32,6 +32,42 @@ class StepsSaid(unittest.TestCase):
         self.assertLess(server.status_width(100), 350)
 
 
+class FakeEngine:
+    """Stands in for the engine: a card with room for `room` voices, which parks the others or does not."""
+
+    def __init__(self, room, parks):
+        self.held, self.room, self.can_park, self.used = [], room, parks, []
+
+    def has_room(self):
+        return len(self.held) < self.room
+
+    def parks(self):
+        return self.can_park
+
+    def use(self, hero):
+        self.used.append(hero)
+        if hero in self.held:
+            return False
+        self.held = (self.held + [hero])[-self.room:]
+        return True
+
+
+class MadeReady(unittest.TestCase):
+    def ready(self, room, parks):
+        engine = FakeEngine(room, parks)
+        voice = mock.Mock(level_references=[])
+        with mock.patch.object(server, "gsv", engine), mock.patch.object(server, "hero_voice", lambda hero: voice):
+            server.make_ready(["haze", "viper", "ratking"], lambda: True)
+        return engine
+
+    def test_voices_the_card_has_no_room_for_are_left_for_when_they_speak(self):
+        self.assertEqual(self.ready(room=2, parks=False).used, ["haze", "viper"])
+
+    def test_where_voices_are_parked_in_memory_every_hero_is_made_ready(self):
+        engine = self.ready(room=2, parks=True)
+        self.assertEqual((engine.used, engine.held), (["haze", "viper", "ratking"], ["viper", "ratking"]))
+
+
 class WhileStarting(unittest.TestCase):
     """The server's answers before and after the voices can speak; no engine is started."""
 

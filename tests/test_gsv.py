@@ -16,11 +16,11 @@ GIB = 2**30
 
 
 class Answer:
-    def __init__(self, status_code=200, loaded=True):
-        self.status_code, self.text, self.loaded = status_code, "no room", loaded
+    def __init__(self, status_code=200, loaded=True, **more):
+        self.status_code, self.text, self.loaded, self.more = status_code, "no room", loaded, more
 
     def json(self):
-        return {"loaded": self.loaded}
+        return {"loaded": self.loaded, **self.more}
 
 
 class FakeApi:
@@ -32,8 +32,11 @@ class FakeApi:
 
     def __init__(self, free, refuse=()):
         self.on_card, self.dropped, self.free, self.refuse = [], [], free, list(refuse)
+        self.parks = False  # whether it says that it parks voices in memory
 
     def get(self, url, params=None):
+        if url.endswith("/voices"):
+            return Answer(parks=self.parks)
         hero = params["gpt"].split("/")[-2]
         if url.endswith("/voice/drop"):
             self.dropped.append(hero)
@@ -111,6 +114,21 @@ class Held(unittest.TestCase):
         s.use("c")
         s.use("d")              # refused once
         self.assertEqual((sorted(s.http.dropped), s.held), (["a", "b"], ["c", "d"]))
+
+
+class Parked(unittest.TestCase):
+    def test_the_server_says_whether_a_voice_that_leaves_the_card_is_parked(self):
+        s, _, patch = server()
+        self.addCleanup(patch.stop)
+        self.assertFalse(s.parks())
+        s.http.parks = True
+        self.assertTrue(s.parks())
+
+    def test_a_server_that_does_not_answer_parks_nothing(self):
+        s, _, patch = server()
+        self.addCleanup(patch.stop)
+        s.http.get = mock.Mock(side_effect=gsv.httpx.ConnectError("gone"))
+        self.assertFalse(s.parks())
 
 
 class Kept(unittest.TestCase):

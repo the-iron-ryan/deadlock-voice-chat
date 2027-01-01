@@ -46,6 +46,7 @@ import base64
 import collections
 import concurrent.futures
 import functools
+import gc
 import math
 import os
 import re
@@ -57,6 +58,7 @@ from typing import Any, TypeVar
 
 import api_v2  # upstream: reads the arguments, loads the first voice, defines APP
 import numpy as np
+import psutil
 import soundfile
 import torch
 import torchaudio
@@ -204,6 +206,22 @@ async def meet_steps() -> None:
     print(f"gsv_api: has met every length after {time.perf_counter() - started:.1f} s", flush=True)
 
 
+def moved(value: Any, device: Any, seen: dict[int, Any]) -> Any:
+    """Give `value` with every tensor inside it on `device`; a tensor met twice stays one tensor."""
+    if id(value) in seen:
+        return seen[id(value)]
+    if isinstance(value, torch.Tensor):
+        new = value.to(device)
+    elif isinstance(value, (list, tuple)):
+        new = type(value)(moved(item, device, seen) for item in value)
+    elif isinstance(value, dict):
+        new = {key: moved(item, device, seen) for key, item in value.items()}
+    else:
+        return value
+    seen[id(value)] = new
+    return new
+
+
 class Voice:
     """One hero's two models, as the pipeline holds them while it is that hero's turn.
 
@@ -247,9 +265,41 @@ class Voice:
         """Let go of the accelerator upstream made for this voice, if it made one."""
         if self.accel is not None:
             self.accel.close()
+            self.accel = None
 
+    def move(self, device: Any) -> None:
+        """Move both models, and what is known about each reference clip, to `device`."""
+        self.t2s_model.to(device)
+        self.vits_model.to(device)
+        seen: dict[int, Any] = {}
+        self.prompts = collections.OrderedDict((key, moved(cache, device, seen))
+                                               for key, cache in self.prompts.items())
+
+    def park(self) -> None:
+        """Take this voice off the card and keep it in the computer's own memory."""
+        self.close()
+        self.move("cpu")
+
+    def unpark(self) -> None:
+        """Put this voice back on the card, or leave it parked, whole, if the card has no room."""
+        try:
+            self.move(pipeline.configs.device)
+        except BaseException:
+            self.move("cpu")
+            raise
+
+
+# A voice that leaves the card is parked in the computer's own memory, where
+# it is whole and ready: putting it back is a copy, not a second or more of
+# reading and unpacking two files. At most DLV_RAM_VOICES are parked (none
+# unless that is set), and none that would leave the computer less than
+# DLV_RAM_FLOOR_GIB of memory free: the game comes first.
+RAM_VOICES: int = int(os.environ.get("DLV_RAM_VOICES", "0"))
+RAM_FLOOR: int = int(float(os.environ.get("DLV_RAM_FLOOR_GIB", "4")) * 2**30)
+PARKED_BYTES: int = int(0.6 * 2**30)  # what one parked voice takes, about
 
 held_voices: dict[VoiceKey, Voice] = {}
+parked_voices: collections.OrderedDict[VoiceKey, Voice] = collections.OrderedDict()  # parked longest ago first
 current_voice: VoiceKey = (pipeline.configs.t2s_weights_path, pipeline.configs.vits_weights_path)
 if all(os.path.isfile(path) for path in current_voice):
     held_voices[current_voice] = Voice(*current_voice)
@@ -265,12 +315,22 @@ def use_voice(gpt: str, sovits: str) -> bool:
     """
     global current_voice
     key = (gpt, sovits)
+    if key in parked_voices and parked_voices[key].stale():
+        del parked_voices[key]
     held = held_voices.get(key)
     if held is not None and held.stale():
-        drop_voice(key, even_current=True)
+        drop_voice(key, even_current=True, park=False)
         held = None
     if current_voice in held_voices:
         held_voices[current_voice].accel = pipeline.t2s_accel  # made lazily, on first use
+    if held is None and key in parked_voices:
+        started = time.perf_counter()
+        parked_voices[key].unpark()
+        held = held_voices[key] = parked_voices.pop(key)
+        print(f"gsv_api: a parked voice is back on the card after {time.perf_counter() - started:.2f} s", flush=True)
+        read = False
+    else:
+        read = held is None
     if held is not None:
         held.give()
     else:
@@ -289,11 +349,23 @@ def use_voice(gpt: str, sovits: str) -> bool:
         tidy_later()
     current_voice = key
     pipeline.prompt_cache = blank_prompt()
-    return held is None
+    return read
 
 
-def drop_voice(key: VoiceKey, even_current: bool = False) -> bool:
-    """Let go of a held voice and free its memory.
+def ram_free() -> int:
+    """Give the bytes of the computer's own memory that are free to use."""
+    return psutil.virtual_memory().available
+
+
+def trim_parked() -> None:
+    """Forget the voices parked longest ago while there are too many, or the computer runs short of memory."""
+    while parked_voices and (len(parked_voices) > RAM_VOICES or ram_free() < RAM_FLOOR):
+        parked_voices.popitem(last=False)
+        gc.collect()  # a model refers to itself, so only this frees it
+
+
+def drop_voice(key: VoiceKey, even_current: bool = False, park: bool = True) -> bool:
+    """Take a held voice off the card and free its video memory, parking it if that is wanted and allowed.
 
     Returns
     -------
@@ -303,7 +375,13 @@ def drop_voice(key: VoiceKey, even_current: bool = False) -> bool:
     """
     if key not in held_voices or (key == current_voice and not even_current):
         return False
-    held_voices.pop(key).close()
+    voice = held_voices.pop(key)
+    if park and RAM_VOICES and key != current_voice:
+        voice.park()
+        parked_voices[key] = voice
+        trim_parked()
+    else:
+        voice.close()
     upstream_tidy()  # now: the point of dropping a voice is to free its memory
     return True
 
@@ -360,10 +438,13 @@ def video_memory() -> dict[str, int]:
 
 
 def status() -> dict[str, Any]:
-    """Give what `/voices` answers: the current voice, the held ones, their reference clips, the memory."""
+    """Give what `/voices` answers: the current voice, the held and the parked ones, their clips, the memory."""
     return {
         "current": list(current_voice),
         "held": [list(key) for key in held_voices],
+        "parked": [list(key) for key in parked_voices],
+        "ram_free": ram_free(),
+        "parks": RAM_VOICES > 0 and ram_free() >= RAM_FLOOR + PARKED_BYTES,
         "references": {key[0]: len(voice.prompts) for key, voice in held_voices.items()},
         **video_memory(),
     }

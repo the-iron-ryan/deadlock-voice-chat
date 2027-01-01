@@ -145,3 +145,11 @@ server:
   vram_headroom_gib: 1.5
   # If the card fills to within this all the same, voices are let go.
   vram_floor_gib: 0.75
+  # A voice that leaves the card is parked in the computer's own memory, so
+  # that putting it back is a copy and not a second or more of reading files.
+  # At most this many are parked (a full match is twelve heroes); 0 turns
+  # parking off, and a voice that leaves the card is then forgotten.
+  ram_voices: 12
+  # ... and none that would leave the computer less than this much memory
+  # free: the game comes first, and the voices parked longest ago are forgotten.
+  ram_floor_gib: 4

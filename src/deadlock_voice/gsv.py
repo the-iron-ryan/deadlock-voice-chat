@@ -77,6 +77,8 @@ STARTUP_TIMEOUT_SECONDS: float = SERVER["startup_timeout_seconds"]
 VOICE_BYTES: int = int(SERVER["voice_gib"] * GIB)
 VRAM_HEADROOM: int = int(SERVER["vram_headroom_gib"] * GIB)
 VRAM_FLOOR: int = int(SERVER["vram_floor_gib"] * GIB)
+RAM_VOICES: int = SERVER["ram_voices"]
+RAM_FLOOR_GIB: float = SERVER["ram_floor_gib"]
 
 # One letter of a spoken line: the letter, and where it starts and ends in seconds.
 Letter = tuple[str, float, float]
@@ -433,7 +435,9 @@ class GsvServer:
     One process holds several heroes' weights on the video card at once, so
     that a change of speaker is a swap and not a second of reading from disk.
     `use()` picks who speaks. At most `max_voices` are held, fewer when the
-    card is short of room: the voice used longest ago gives way.
+    card is short of room: the voice used longest ago gives way. The server
+    parks it in the computer's own memory if there is room (`parks`), from
+    where it is back on the card in a fraction of the time.
 
     A second server, on another port, can run beside the first.
     """
@@ -502,7 +506,12 @@ class GsvServer:
             [str(GSV_PYTHON), "-s", str(SCRIPTS_DIR / "gsv_api.py"), "-a", "127.0.0.1",
              "-p", str(self.port), "-c", str(settings)],
             # Unbuffered: the voice server reads the log for how far the start is.
-            cwd=GSV_DIR, env=gsv_env({"DLV_DEVICE": gpu.device(), "PYTHONUNBUFFERED": "1"}),
+            cwd=GSV_DIR, env=gsv_env({
+                "DLV_DEVICE": gpu.device(), "PYTHONUNBUFFERED": "1",
+                # (What is set already wins, which is how a test turns parking off.)
+                "DLV_RAM_VOICES": os.environ.get("DLV_RAM_VOICES", str(RAM_VOICES)),
+                "DLV_RAM_FLOOR_GIB": os.environ.get("DLV_RAM_FLOOR_GIB", str(RAM_FLOOR_GIB)),
+            }),
             stdout=log, stderr=subprocess.STDOUT,
         )
         self.speaker = hero
@@ -564,6 +573,13 @@ class GsvServer:
         """Tell whether one more voice could be loaded without another giving way."""
         return len(self.held_weights) < self.max_voices and self.free_vram() >= VOICE_BYTES + VRAM_HEADROOM
 
+    def parks(self) -> bool:
+        """Tell whether a voice that left the card now would be parked in memory, not forgotten."""
+        try:
+            return bool(self.memory().get("parks"))
+        except (httpx.HTTPError, ValueError):
+            return False
+
     def make_room(self, hero: str) -> None:
         """Let go of the voices used longest ago, as far as needed, before `hero` speaks.
 
@@ -591,7 +607,7 @@ class GsvServer:
             return float("inf")
 
     def drop(self, hero: str) -> None:
-        """Take `hero`'s weights off the card, unless `hero` is the current speaker."""
+        """Take `hero`'s weights off the card, unless `hero` is the current speaker. The server may park them."""
         if hero == self.speaker or hero not in self.held_weights:
             return
         weights = self.held_weights.pop(hero)
@@ -599,7 +615,7 @@ class GsvServer:
             self.http.get(f"{self.url}/voice/drop", params={"gpt": weights[0], "sovits": weights[1]})
 
     def memory(self) -> dict[str, Any]:
-        """Ask the server what it holds: the `held` weights, and PyTorch's `allocated`, `reserved` and `free` bytes."""
+        """Ask the server what it holds (`held`, `parked`), whether it `parks`, and PyTorch's bytes of video memory."""
         return self.http.get(self.url + "/voices").json()
 
     def takes(self, text: str, reference_wav: Path, reference_text: str, seed: int = -1, takes: int = 1,

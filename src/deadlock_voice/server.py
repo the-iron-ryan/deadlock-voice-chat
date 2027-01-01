@@ -215,7 +215,9 @@ def make_ready(heroes: list[str], still_wanted: Callable[[], bool]) -> None:
     otherwise wait a second for, and its three mood clips worked out. It is
     done one step at a time, so that a message that arrives meanwhile waits
     for one step at most, and it stops as soon as `still_wanted()` is false.
-    Voices the card has no room for are left to be loaded when they speak.
+    A voice the card has no room for takes the place of another, which is
+    parked in the computer's memory; where nothing can be parked, such voices
+    are left to be loaded when they speak.
     """
     started = time.monotonic()
     loaded: list[str] = []
@@ -223,7 +225,7 @@ def make_ready(heroes: list[str], still_wanted: Callable[[], bool]) -> None:
         with gsv_lock:
             if not still_wanted():
                 return
-            if hero not in gsv.held and not gsv.has_room():
+            if hero not in gsv.held and not gsv.has_room() and not gsv.parks():
                 continue
             if gsv.use(hero):
                 loaded.append(hero)
