@@ -12,7 +12,7 @@ import psutil
 import fakes
 from deadlock_voice import gpu, logo, paths, wizard
 from deadlock_voice.heroes import HEROES
-from deadlock_voice.install import STEPS, recommended_voices
+from deadlock_voice.install import STEPS, recommended_quality
 
 GB = 2**30
 
@@ -65,45 +65,45 @@ class Menu(unittest.TestCase):
     def card(self, mib):
         return gpu.Card("nvidia", "A card", mib * 2**20, 0)
 
-    def test_three_choices_and_the_cards_own_is_marked_and_preselected(self):
-        for mib, voices in ((8176, 1), (12282, 6), (16376, 6), (24560, 12)):
-            lines, start = wizard.voices_menu(fakes.facts(card=self.card(mib)))
-            self.assertEqual([line.voices for line in lines], [1, 6, 12])
-            self.assertEqual([line.voices for line in lines if line.recommended], [voices])
-            self.assertEqual(start, voices)
+    def test_two_choices_and_the_cards_own_is_marked_and_preselected(self):
+        for mib, quality in ((8176, "low"), (12282, "low"), (16376, "low"), (24560, "high")):
+            lines, start = wizard.quality_menu(fakes.facts(card=self.card(mib)))
+            self.assertEqual([line.quality for line in lines], ["high", "low"])
+            self.assertEqual([line.quality for line in lines if line.recommended], [quality])
+            self.assertEqual(start, quality)
 
-    def test_a_laptops_small_card_gets_one_voice_and_is_not_refused(self):
+    def test_a_laptops_small_card_gets_low_quality_and_is_not_refused(self):
         found = fakes.facts(card=gpu.Card("nvidia", "NVIDIA GeForce RTX 4050 Laptop GPU", 6141 * 2**20, 0))
-        self.assertEqual(wizard.voices_menu(found)[1], 1)
+        self.assertEqual(wizard.quality_menu(found)[1], "low")
         self.assertEqual(found.problems, [])
         self.assertTrue(any("6 GB" in note for note in found.notes))  # said, and no more than said
 
     def test_what_was_chosen_before_stays_chosen(self):
-        lines, start = wizard.voices_menu(fakes.facts(saved={"voices": 12}))
-        self.assertEqual((start, len(lines)), (12, 3))
-        lines, start = wizard.voices_menu(fakes.facts(saved={"voices": 4}))
-        self.assertEqual((start, lines[-1].voices, lines[-1].label), (4, 4, "Your setting: 4 voices"))
+        lines, start = wizard.quality_menu(fakes.facts(saved={"quality": "high"}))
+        self.assertEqual((start, len(lines)), ("high", 2))
+        # The number of voices an older install saved is no longer a choice: the card decides.
+        self.assertEqual(wizard.quality_menu(fakes.facts(saved={"voices": 1}))[1], "low")
 
     def test_without_a_card_nothing_is_marked(self):
-        lines, start = wizard.voices_menu(fakes.facts(card=None))
-        self.assertEqual((start, [line for line in lines if line.recommended]), (12, []))
+        lines, start = wizard.quality_menu(fakes.facts(card=None))
+        self.assertEqual((start, [line for line in lines if line.recommended]), ("high", []))
 
     def test_the_numbers_are_stated_plainly(self):
-        said = " ".join(f"{line.label} {line.detail}" for line in wizard.voices_menu(fakes.facts())[0])
+        said = " ".join(f"{line.label} {line.detail}" for line in wizard.quality_menu(fakes.facts())[0])
         said = f"{said} {wizard.VOICES_HELP} {wizard.RECOMMENDED}".lower()
         for word in ("estimate", "untested", "not tried", "24 gb", "measured"):
             self.assertNotIn(word, said)
-        self.assertIn("about 6.3 GB", wizard.voices_menu(fakes.facts())[0][1].memory)
+        self.assertIn("up to 6 GB", wizard.quality_menu(fakes.facts())[0][1].memory)
 
     def test_the_volume_is_said_to_be_in_the_game_too(self):
         self.assertIn(wizard.SLIDER, wizard.VOLUME_HELP)
         self.assertIn(wizard.SLIDER, wizard.LOUDNESS_HELP)
 
-    def test_the_menu_has_a_line_for_every_number_a_card_is_recommended(self):
-        # The lines' wording is in installer.yaml and the cards' limits are the graphics module's own.
-        recommended = {recommended_voices(gib * GB) for gib in range(0, 64)}
-        self.assertEqual(recommended, set(wizard.TIER_LABELS))
-        self.assertEqual(set(wizard.TIER_CARDS), set(wizard.TIER_LABELS))
+    def test_the_menu_has_a_line_for_every_quality_a_card_is_recommended(self):
+        # The lines' wording is in installer.yaml and the cards' limit is the graphics module's own.
+        recommended = {recommended_quality(gib * GB) for gib in range(0, 64)}
+        self.assertEqual(recommended, set(wizard.QUALITY_LABELS))
+        self.assertEqual(tuple(wizard.QUALITY_LABELS), gpu.QUALITIES)
 
     def test_a_player_whose_hero_is_unknown_is_not_spoken_or_speaks_as_any_hero(self):
         choices = wizard.unknown_hero_choices()
@@ -123,11 +123,11 @@ class Review(unittest.TestCase):
     def test_a_first_install(self):
         found = fakes.facts()
         rows = wizard.hero_rows(found)
-        planned = wizard.summary(found, rows, {"haze", "atlas"}, wizard.Choices(voices=6))
+        planned = wizard.summary(found, rows, {"haze", "atlas"}, wizard.Choices(quality="low"))
         lines = dict(planned.lines)
         self.assertEqual(lines["Voices"], "download 2, 656 MB")
         self.assertIn("about 10.0 GB", lines["Speech engine"])
-        self.assertIn("6, about 6.3 GB", lines["Voices kept loaded"])
+        self.assertEqual(lines["Voice quality"], "Low quality, up to 6 GB of video memory")
         self.assertEqual(lines["Add-on"], "put into the game's folder")
         self.assertFalse(planned.short)
         self.assertEqual(planned.disk, wizard.ENGINE_BYTES + 656_000_000 + 2 * wizard.LINES_BYTES)
@@ -151,14 +151,14 @@ class Review(unittest.TestCase):
         self.assertIn("laptop", wizard.NO_CARD)
 
     def test_the_plain_installer_is_told_everything(self):
-        chosen = wizard.Choices(heroes=["haze", "atlas"], voices=6, game_hero="viper", volume=70, autostart=False,
+        chosen = wizard.Choices(heroes=["haze", "atlas"], quality="low", game_hero="viper", volume=70, autostart=False,
                                 addon=False, gpu="amd")
         self.assertEqual(wizard.command(chosen)[1:], [
-            "-u", "-m", "deadlock_voice.install", "--yes", "--voices", "6", "--game-hero", "viper", "--download",
+            "-u", "-m", "deadlock_voice.install", "--yes", "--quality", "low", "--game-hero", "viper", "--download",
             "--hero", "haze", "--hero", "atlas", "--volume", "70", "--gpu", "amd", "--no-autostart", "--no-addon"])
         # Downloading is said too, or the installer would go by what was chosen the time before.
         self.assertEqual(wizard.command(wizard.Choices())[1:], [
-            "-u", "-m", "deadlock_voice.install", "--yes", "--voices", "12", "--game-hero", "none", "--download",
+            "-u", "-m", "deadlock_voice.install", "--yes", "--quality", "high", "--game-hero", "none", "--download",
             "--hero", "all"])
         trained = wizard.command(wizard.Choices(train=True))
         self.assertIn("--train", trained)
@@ -166,27 +166,26 @@ class Review(unittest.TestCase):
         self.assertNotIn("--start-training", trained)  # that is the last page's button, pressed or not
 
     def test_the_recommended_line_follows_the_card_and_any_other_is_kept_as_chosen(self):
-        # Passed on as 0: the voice server then asks which card is in use, each time it starts.
+        # Passed on as "auto": the voice server then asks which card is in use, each time it starts.
         laptop = fakes.facts(card=gpu.Card("amd", "AMD Radeon RX 7700S", 8176 * 2**20, 0, chip="gfx1102"))
         chosen = wizard.Choices.at_first(laptop)
-        self.assertEqual((chosen.voices, chosen.suits), (1, 1))
+        self.assertEqual((chosen.quality, chosen.suits), ("low", "low"))
         arguments = wizard.command(chosen)
-        self.assertEqual(arguments[arguments.index("--voices") + 1], "0")
-        chosen.voices = 6  # the user's own pick
+        self.assertEqual(arguments[arguments.index("--quality") + 1], "auto")
+        chosen.quality = "high"  # the user's own pick
         arguments = wizard.command(chosen)
-        self.assertEqual(arguments[arguments.index("--voices") + 1], "6")
+        self.assertEqual(arguments[arguments.index("--quality") + 1], "high")
         # Chosen so last time: the menu starts on this card's line again.
-        self.assertEqual(wizard.voices_menu(fakes.facts(saved={"voices": 0}))[1], 6)
-        self.assertEqual(len(wizard.voices_menu(fakes.facts(saved={"voices": 0}))[0]), 3)
+        self.assertEqual(wizard.quality_menu(fakes.facts(saved={"quality": "auto"}))[1], "low")
         self.assertIn("follows the graphics card", wizard.VOICES_HELP)
 
     def test_choices_start_from_last_time_and_the_command_line(self):
-        found = fakes.facts(saved={"game_hero": "viper", "voices": 12}, saved_addon=False)
+        found = fakes.facts(saved={"game_hero": "viper", "quality": "high"}, saved_addon=False)
         chosen = wizard.Choices.at_first(found)
-        self.assertEqual((chosen.voices, chosen.game_hero, chosen.addon, chosen.autostart), (12, "viper", False, True))
-        asked = mock.Mock(voices=1, game_hero="none", volume=40, no_autostart=True, no_addon=False, gpu=None)
+        self.assertEqual((chosen.quality, chosen.game_hero, chosen.addon, chosen.autostart), ("high", "viper", False, True))
+        asked = mock.Mock(quality="high", game_hero="none", volume=40, no_autostart=True, no_addon=False, gpu=None)
         chosen = wizard.Choices.at_first(fakes.facts(saved={"game_hero": "viper"}), asked)
-        self.assertEqual((chosen.voices, chosen.game_hero, chosen.volume, chosen.autostart), (1, None, 40, False))
+        self.assertEqual((chosen.quality, chosen.game_hero, chosen.volume, chosen.autostart), ("high", None, 40, False))
 
 
 class Training(unittest.TestCase):
@@ -197,7 +196,7 @@ class Training(unittest.TestCase):
         self.assertIn("Recommended", wizard.SOURCES[0][2])
         self.assertFalse(wizard.Choices.at_first(fakes.facts()).train)
         self.assertTrue(wizard.Choices.at_first(fakes.facts(saved_train=True)).train)
-        asked = mock.Mock(voices=None, game_hero=None, volume=None, no_autostart=False, no_addon=False, gpu=None)
+        asked = mock.Mock(quality=None, game_hero=None, volume=None, no_autostart=False, no_addon=False, gpu=None)
         asked.train = False  # --download, after training was chosen the time before
         self.assertFalse(wizard.Choices.at_first(fakes.facts(saved_train=True), asked).train)
 
@@ -386,7 +385,7 @@ class Pages(unittest.TestCase):
                               lambda arguments, voices: fakes.FakeRunner(arguments, voices, **runner), self.start)
 
     def arguments(self, **given):
-        return mock.Mock(**{"hero": None, "voices": None, "game_hero": None, "volume": None, "no_autostart": False,
+        return mock.Mock(**{"hero": None, "quality": None, "game_hero": None, "volume": None, "no_autostart": False,
                             "no_addon": False, "gpu": None, "train": False, **given})
 
     def install(self, session):
@@ -436,10 +435,9 @@ class Pages(unittest.TestCase):
     def test_it_starts_from_last_time_and_the_command_line(self):
         session = self.session()
         self.assertEqual(len(session.ticked), len(session.rows))
-        session = self.session(args=self.arguments(hero=["haze", "magician_savannah"], voices=4, volume=40))
+        session = self.session(args=self.arguments(hero=["haze", "magician_savannah"], quality="high", volume=40))
         self.assertEqual(session.ticked, {"haze", "magician"})  # either of Sinclair's voices ticks his row
-        self.assertEqual([line.voices for line in session.menu], [1, 6, 12, 4])  # off the menu: a line of its own
-        self.assertEqual((session.choices.voices, session.shown_volume), (4, 40))
+        self.assertEqual((session.choices.quality, session.shown_volume), ("high", 40))
         self.assertEqual(len(self.session(args=self.arguments(hero=["all"])).ticked), len(HEROES) - 1)
 
     def test_a_volume_that_changes_nothing_is_not_set(self):

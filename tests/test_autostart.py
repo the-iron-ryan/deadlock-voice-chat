@@ -38,10 +38,12 @@ class Decide(unittest.TestCase):
 
 class Service(unittest.TestCase):
     def test_options_reach_the_server_and_the_service(self):
-        options = {"game_hero": "viper", "voices": 6}
-        self.assertEqual(server_command(options)[3:], ["--game-hero", "viper", "--voices", "6"])
+        options = {"game_hero": "viper", "quality": "low"}
+        self.assertEqual(server_command(options)[3:], ["--game-hero", "viper", "--quality", "low"])
+        # "auto", and the number of voices an older install saved, are left to the server.
+        self.assertEqual(server_command({"quality": "auto", "voices": 6})[3:], [])
         unit = unit_text(options)
-        self.assertIn("-m deadlock_voice.autostart run --game-hero viper --voices 6\n", unit)
+        self.assertIn("-m deadlock_voice.autostart run --game-hero viper --quality low\n", unit)
         self.assertIn("WantedBy=default.target", unit)
 
     def test_loudness_is_not_the_services_to_pass_on(self):
@@ -82,7 +84,7 @@ class SavedOptions(unittest.TestCase):
                 return autostart.saved_options()
 
     def test_what_was_chosen_is_read_back(self):
-        self.assertEqual(self.saved('{"game_hero": "viper", "voices": 6}'), {"game_hero": "viper", "voices": 6})
+        self.assertEqual(self.saved('{"game_hero": "viper", "quality": "low"}'), {"game_hero": "viper", "quality": "low"})
 
     def test_nothing_was_chosen_before_the_first_install(self):
         self.assertEqual(self.saved(None), {})

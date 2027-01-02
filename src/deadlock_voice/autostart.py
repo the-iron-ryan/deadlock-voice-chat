@@ -1,6 +1,6 @@
 """Start the voices with the game, and stop them when the game closes.
 
-    uv run dlv-autostart install [--game-hero CODENAME] [--volume N] [--voices N]
+    uv run dlv-autostart install [--game-hero CODENAME] [--volume N] [--quality high|low|auto]
     uv run dlv-autostart remove
     uv run dlv-autostart status
     uv run dlv-autostart run ...     what the installed service runs
@@ -41,6 +41,7 @@ import psutil
 from . import config
 from .addon import ADDON_DIR, PORT, game_is_running, set_volume, volume, volume_file
 from .files import read_json, write_json
+from .gpu import QUALITIES
 from .paths import LOGS_DIR, PROJECT_ROOT
 from .system import WINDOWS, background, command_lines, file_name, stop_tree
 
@@ -76,7 +77,7 @@ class Options(TypedDict, total=False):
     """What `install` was told and autostart.json remembers; a missing or None entry means it was not chosen."""
 
     game_hero: str | None
-    voices: int | None
+    quality: str | None  # "auto": what suits the card in use each time the voices start
 
 
 def is_training(command: list[str]) -> bool:
@@ -134,8 +135,8 @@ def server_command(options: Options) -> list[str]:
     command = [str(python.with_name("python.exe") if is_windowless() else python), "-m", "deadlock_voice.server"]
     if options.get("game_hero"):
         command += ["--game-hero", options["game_hero"]]
-    if options.get("voices") is not None:
-        command += ["--voices", str(options["voices"])]
+    if options.get("quality") in QUALITIES:
+        command += ["--quality", options["quality"]]
     return command
 
 
@@ -416,10 +417,11 @@ def main() -> None:
     parser.add_argument("--volume", type=int,
                         help="loudness, 0 to 100: the same setting as the slider under Audio in the "
                              "game's settings (default: as last set, or 50)")
-    parser.add_argument("--voices", type=int, help="how many heroes' voices to keep on the video card "
-                                                   "(0: what suits the card in use, 1, 6 or 12 by its memory)")
+    parser.add_argument("--quality", choices=[*QUALITIES, "auto"],
+                        help="high: the voices in full precision. low: in half precision, for less video memory. "
+                             "auto: what suits the card in use (default: as last chosen, or auto)")
     args = parser.parse_args()
-    options: Options = {"game_hero": args.game_hero, "voices": args.voices}
+    options: Options = {"game_hero": args.game_hero, "quality": args.quality}
     if args.volume is not None and args.action in ("install", "run"):
         set_volume(args.volume)
     if args.action == "install":

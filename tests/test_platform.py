@@ -157,16 +157,16 @@ class Cards(unittest.TestCase):
             with mock.patch.object(gpu, "installed_for", lambda: "nvidia"):
                 self.assertEqual(gpu.missing_chip(), "")
 
-    def test_voices_kept_loaded_go_by_the_card_that_is_in_use_now(self):
+    def test_the_quality_goes_by_the_card_that_is_in_use_now(self):
         laptop = gpu.Card("amd", "RX 7700S", 8176 * 2**20, 0, chip="gfx1102")
         home = gpu.Card("amd", "RX 7900 XTX", 24560 * 2**20, 0, chip="gfx1100")
         with mock.patch.object(gpu, "installed_for", lambda: "amd"):
-            for cards, voices in (([laptop], 1), ([laptop, home], 12), ([], 12)):
+            for cards, quality in (([laptop], "low"), ([laptop, home], "high"), ([], "high")):
                 with mock.patch.object(gpu, "amd_cards", lambda cards=cards: cards):
-                    self.assertEqual(gpu.suited_voices(), voices)
+                    self.assertEqual(gpu.suited_quality(), quality)
         with mock.patch.object(gpu, "installed_for", lambda: "nvidia"), \
                 mock.patch.object(gpu, "nvidia_cards", lambda: [gpu.Card("nvidia", "RTX 4070", 12282 * 2**20, 0)]):
-            self.assertEqual(gpu.suited_voices(), 6)
+            self.assertEqual(gpu.suited_quality(), "low")
 
     @unittest.skipIf(os.name == "nt", "ROCm's own variable is for Linux; on Windows the card is not chosen this way")
     def test_rocm_is_shown_the_real_card_of_a_laptop_and_not_its_built_in_graphics(self):

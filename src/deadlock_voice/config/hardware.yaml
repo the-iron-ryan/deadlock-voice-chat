@@ -26,16 +26,13 @@ nvidia:
   # The first driver that knows it, which is the version a player is asked to update to.
   oldest_driver: "580"
 
-voices:
-  # How many voices to keep on the graphics card, by how much memory the card has.
-  # The limits sit half a GiB under 12 and 20, because a card reports a little
-  # less than the size on its box.
-  tiers:
-    - {from_gib: 0.0, voices: 1}
-    - {from_gib: 11.5, voices: 6}
-    - {from_gib: 19.5, voices: 12}
-  # The number for a card whose memory cannot be asked: a full match's twelve.
-  when_card_unknown: 12
+quality:
+  # The voices are held in full precision ("high") on a card with at least this
+  # much memory and in half precision ("low") on a smaller one. It sits half a
+  # GiB under 20, because a card reports a little less than the size on its box.
+  high_from_gib: 19.5
+  # The setting for a card whose memory cannot be asked.
+  when_card_unknown: high
 
 ffmpeg:
   # Windows has no package manager to rely on, so ffmpeg is fetched there.

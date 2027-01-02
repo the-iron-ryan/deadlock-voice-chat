@@ -38,10 +38,10 @@ OLDEST_NVIDIA: tuple[int, int] = tuple(SETTINGS["nvidia"]["oldest_capability"])
 CUDA_OF_DRIVER: int = SETTINGS["nvidia"]["driver_cuda_major"]
 NVIDIA_DRIVER: str = SETTINGS["nvidia"]["oldest_driver"]
 
-# (from this many GiB of card memory, voices to keep loaded), smallest card first.
-VOICE_TIERS: tuple[tuple[float, int], ...] = tuple(
-    (float(tier["from_gib"]), int(tier["voices"])) for tier in SETTINGS["voices"]["tiers"])
-VOICES_WHEN_CARD_UNKNOWN: int = SETTINGS["voices"]["when_card_unknown"]
+Quality = Literal["high", "low"]
+QUALITIES: tuple[Quality, ...] = ("high", "low")
+HIGH_QUALITY_BYTES: int = int(SETTINGS["quality"]["high_from_gib"] * 2**30)
+QUALITY_WHEN_CARD_UNKNOWN: Quality = SETTINGS["quality"]["when_card_unknown"]
 
 # What the engine was installed for (engine.py has it written): {"gpu": make, "torch": version}.
 ENGINE_RECORD: Path = ENGINE_VENV / "engine.json"
@@ -278,19 +278,19 @@ def in_use() -> Card | None:
     return largest(nvidia_cards() if make == "nvidia" else amd_cards() if make == "amd" else [])
 
 
-def recommended_voices(card_bytes: int) -> int:
-    """Give how many voices to keep loaded on a card with this much memory."""
-    return max(voices for limit, voices in VOICE_TIERS if card_bytes >= limit * 2**30)
+def recommended_quality(card_bytes: int) -> Quality:
+    """Give the quality to hold the voices in on a card with this much memory."""
+    return "high" if card_bytes >= HIGH_QUALITY_BYTES else "low"
 
 
-def suited_voices() -> int:
-    """Give how many voices suit the card that is in use now, or a full match's twelve if it cannot be asked.
+def suited_quality() -> Quality:
+    """Give the quality that suits the card in use now, or the one for a card that cannot be asked.
 
     This is asked each time the voices start, so that a PC used with two cards
-    in turn (a laptop's own, and a larger one at home) gets each card's number.
+    in turn (a laptop's own, and a larger one at home) gets each card's setting.
     """
     card = in_use()
-    return recommended_voices(card.total) if card and card.total else VOICES_WHEN_CARD_UNKNOWN
+    return recommended_quality(card.total) if card and card.total else QUALITY_WHEN_CARD_UNKNOWN
 
 
 def device() -> Literal["cpu", "cuda"]:

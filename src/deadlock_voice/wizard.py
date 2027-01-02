@@ -29,8 +29,8 @@ import psutil
 
 from . import add_hero, addon, autostart, config, engine, gpu, weights
 from .heroes import HEROES
-from .install import (REPORT, STEPS, TRAIN_HINT, plural, recommended_voices, saved_choices, start_training,
-                      train_warning, voices_memory)
+from .install import (REPORT, STEPS, TRAIN_HINT, recommended_quality, saved_choices, start_training,
+                      train_warning)
 from .paths import LOGS_DIR, PROJECT_ROOT, find_game_dir
 from .system import WINDOWS, background, stop_tree
 
@@ -52,10 +52,9 @@ LEAST_RAM: int = SETTINGS["minimum"]["ram_gib"] * 2**30
 CARD_SLACK_BYTES: int = 2**29
 RAM_SLACK_BYTES: int = 2**30
 
-# How many voices are kept loaded where neither a card nor an earlier choice says: a full match.
-FULL_MATCH_VOICES: int = 12
-TIER_LABELS: dict[int, str] = {tier["voices"]: tier["label"] for tier in SETTINGS["voice_tiers"]}
-TIER_CARDS: dict[int, str] = {tier["voices"]: tier["cards"] for tier in SETTINGS["voice_tiers"]}
+QUALITY_LABELS: dict[str, str] = {line["key"]: line["label"] for line in SETTINGS["qualities"]}
+QUALITY_CARDS: dict[str, str] = {line["key"]: line["cards"] for line in SETTINGS["qualities"]}
+QUALITY_MEMORY: dict[str, str] = {line["key"]: line["memory"] for line in SETTINGS["qualities"]}
 
 TITLE: str = TEXTS["title"]
 SLIDER: str = TEXTS["slider"]
@@ -121,7 +120,7 @@ class WatcherOptions(TypedDict, total=False):
     """The options the watcher was installed with last time, as autostart keeps them."""
 
     game_hero: str | None
-    voices: int  # 0: what suits the card that is in use
+    quality: str  # "auto": what suits the card that is in use
 
 
 def gb(size: float) -> str:
@@ -242,9 +241,9 @@ class Facts:
         return [hero for hero, state in self.states.items() if state != "missing"]
 
     @property
-    def suited_voices(self) -> int | None:
-        """How many voices suit the card that was found; None without a card."""
-        return recommended_voices(self.card.total) if self.card else None
+    def suited_quality(self) -> str | None:
+        """The quality that suits the card that was found; None without a card."""
+        return recommended_quality(self.card.total) if self.card else None
 
     def is_here(self, hero: str) -> bool:
         """Tell whether the hero's voice is here, downloaded or trained."""
@@ -422,7 +421,7 @@ def voices_totals(facts: Facts, rows: list[HeroRow], ticked: set[str], train: bo
 
 @dataclass(frozen=True)
 class MenuLine:
-    """One choice of how many voices to keep on the graphics card.
+    """One choice of how the voices are held on the graphics card.
 
     Attributes
     ----------
@@ -432,7 +431,7 @@ class MenuLine:
         The video memory it takes.
     """
 
-    voices: int
+    quality: str
     label: str
     cards: str
     memory: str
@@ -441,24 +440,16 @@ class MenuLine:
     @property
     def detail(self) -> str:
         """The cards it is for and the memory it takes, as one phrase."""
-        takes = f"takes {self.memory} of video memory"
-        return f"{self.cards}, {takes}" if self.cards else takes
+        return f"{self.cards}, takes {self.memory} of video memory"
 
 
-def memory_taken(voices: int) -> str:
-    """Write the video memory this many voices take, such as "about 6.3 GB"."""
-    return f"about {voices_memory(voices) / 2**30:.1f} GB"
-
-
-def voices_menu(facts: Facts) -> tuple[list[MenuLine], int]:
-    """Give the menu's lines, and how many voices it starts on: as last time, else what suits the card."""
-    suits = facts.suited_voices
-    lines = [MenuLine(voices, label, TIER_CARDS[voices], memory_taken(voices), voices == suits)
-             for voices, label in TIER_LABELS.items()]
-    before = facts.saved.get("voices") or None  # 0: what suits the card, whichever is in use
-    if before is not None and before not in TIER_LABELS:
-        lines.append(MenuLine(before, f"Your setting: {plural(before, 'voice')}", "", memory_taken(before)))
-    return lines, before if before is not None else suits if suits is not None else FULL_MATCH_VOICES
+def quality_menu(facts: Facts) -> tuple[list[MenuLine], str]:
+    """Give the menu's lines, and the quality it starts on: as last time, else what suits the card."""
+    suits = facts.suited_quality
+    lines = [MenuLine(quality, label, QUALITY_CARDS[quality], QUALITY_MEMORY[quality], quality == suits)
+             for quality, label in QUALITY_LABELS.items()]
+    before = facts.saved.get("quality")  # "auto": what suits the card, whichever is in use
+    return lines, before if before in QUALITY_LABELS else suits or gpu.QUALITY_WHEN_CARD_UNKNOWN
 
 
 def unknown_hero_choices() -> list[tuple[str, str]]:
@@ -478,9 +469,9 @@ class Choices:
     ----------
     heroes : list[str] | None
         The heroes whose voices are wanted; None is all of them.
-    suits : int | None
-        How many voices suit this card. Where that number is the one chosen,
-        the number follows whichever card is in use later.
+    suits : str | None
+        The quality that suits this card. Where that is the one chosen, the
+        quality follows whichever card is in use later.
     game_hero : str | None
         The voice for a player whose hero is not known; None for not speaking them.
     volume : int | None
@@ -490,8 +481,8 @@ class Choices:
     """
 
     heroes: list[str] | None = None
-    voices: int = FULL_MATCH_VOICES
-    suits: int | None = None
+    quality: str = gpu.QUALITY_WHEN_CARD_UNKNOWN
+    suits: str | None = None
     game_hero: str | None = None
     volume: int | None = None
     autostart: bool = True
@@ -502,13 +493,16 @@ class Choices:
     @classmethod
     def at_first(cls, facts: Facts, args: argparse.Namespace | None = None) -> Choices:
         """Give the choices before anything is touched: as last time, with the command line's on top."""
-        chosen = cls(voices=voices_menu(facts)[1], game_hero=facts.saved.get("game_hero"),
-                     suits=facts.suited_voices, autostart=facts.can_autostart and facts.saved_autostart,
+        chosen = cls(quality=quality_menu(facts)[1], game_hero=facts.saved.get("game_hero"),
+                     suits=facts.suited_quality, autostart=facts.can_autostart and facts.saved_autostart,
                      addon=facts.saved_addon, train=facts.saved_train)
         if args is not None:
             if isinstance(getattr(args, "train", None), bool):  # install.py has settled it from last time
                 chosen.train = args.train
-            chosen.voices = args.voices or chosen.voices
+            if args.quality in QUALITY_LABELS:
+                chosen.quality = args.quality
+            elif args.quality == "auto":
+                chosen.quality = chosen.suits or chosen.quality
             if args.game_hero:
                 chosen.game_hero = None if args.game_hero == "none" else args.game_hero
             chosen.volume = args.volume
@@ -520,10 +514,10 @@ class Choices:
 
 def command(choices: Choices) -> list[str]:
     """Give the plain installer's command line, told everything, so that it asks nothing."""
-    # The line recommended for the card is passed on as 0, "what suits the card in use": the voice
-    # server then asks each time it starts, and a PC with two cards in turn gets each card's number.
-    voices = 0 if choices.voices == choices.suits else choices.voices
-    made = [sys.executable, "-u", "-m", "deadlock_voice.install", "--yes", "--voices", str(voices),
+    # The line recommended for the card is passed on as "auto", what suits the card in use: the voice
+    # server then asks each time it starts, and a PC with two cards in turn gets each card's quality.
+    quality = "auto" if choices.quality == choices.suits else choices.quality
+    made = [sys.executable, "-u", "-m", "deadlock_voice.install", "--yes", "--quality", quality,
             "--game-hero", choices.game_hero or "none", "--train" if choices.train else "--download"]
     for hero in choices.heroes if choices.heroes is not None else ["all"]:
         made += ["--hero", hero]
@@ -589,7 +583,8 @@ def summary(facts: Facts, rows: list[HeroRow], ticked: set[str], choices: Choice
         lines.append(("", f"{kept} unticked voice{'s are' if kept != 1 else ' is'} already here and "
                           f"stay{'' if kept != 1 else 's'}: nothing is deleted"))
     lines.append(("Heroes' lines", "taken from your own copy of the game"))
-    lines.append(("Voices kept loaded", f"{choices.voices}, {memory_taken(choices.voices)} of video memory"))
+    lines.append(("Voice quality", f"{QUALITY_LABELS[choices.quality]}, "
+                                   f"{QUALITY_MEMORY[choices.quality]} of video memory"))
     lines.append(("Unknown hero", f"spoken as {HEROES[choices.game_hero]['name']}" if choices.game_hero
                   else "not spoken"))
     if choices.volume is not None:
@@ -845,10 +840,7 @@ class Session:
         if args is not None and args.hero:
             self.ticked = {row.key for row in self.rows if "all" in args.hero or set(row.heroes) & set(args.hero)}
         self.choices: Choices = Choices.at_first(facts, args)
-        self.menu: list[MenuLine] = voices_menu(facts)[0]
-        if self.choices.voices not in [line.voices for line in self.menu]:  # --voices N, off the menu
-            self.facts.saved = {**facts.saved, "voices": self.choices.voices}
-            self.menu = voices_menu(self.facts)[0]
+        self.menu: list[MenuLine] = quality_menu(facts)[0]
         self.make_runner: RunnerFactory = make_runner or Runner
         self.start = start
         self.runner: Runner | None = None

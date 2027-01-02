@@ -156,9 +156,11 @@ server:
   # ... and none that would leave the computer less than this much memory
   # free: the game comes first, and the voices parked longest ago are forgotten.
   ram_floor_gib: 4
-  # Whether each voice is held in half precision: a little over half the video
-  # memory for a voice (0.34 GiB, not 0.6), for cards too small to hold a match's
-  # voices otherwise. The takes differ from full precision's for the same seed.
+  # Whether each voice is held in half precision, unless the caller says
+  # otherwise: a little over half the video memory for a voice (0.34 GiB, not
+  # 0.6), for cards too small to hold a match's voices otherwise. The takes
+  # differ from full precision's for the same seed. The voice server in the
+  # game says so itself (its "low" quality); measuring and training do not.
   # Only the RX 7000 series does it; other cards hold full precision whatever
-  # this says.
+  # is asked.
   half_voices: false

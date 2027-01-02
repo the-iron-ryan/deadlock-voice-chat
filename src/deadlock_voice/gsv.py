@@ -443,10 +443,11 @@ class GsvServer:
     A second server, on another port, can run beside the first.
     """
 
-    def __init__(self, port: int = SERVER_PORT, max_voices: int = MAX_VOICES) -> None:
+    def __init__(self, port: int = SERVER_PORT, max_voices: int = MAX_VOICES, half_voices: bool = HALF_VOICES) -> None:
         self.url: str = f"http://127.0.0.1:{port}"
         self.port: int = port
         self.max_voices: int = max(1, max_voices)
+        self.half_voices: bool = half_voices  # read when the server starts
         self.process: subprocess.Popen[bytes] | None = None
         self.speaker: str | None = None
         # hero -> (gpt weights, sovits weights), used longest ago first; `held` lists the heroes
@@ -512,7 +513,7 @@ class GsvServer:
                 # (What is set already wins, which is how a test turns parking off.)
                 "DLV_RAM_VOICES": os.environ.get("DLV_RAM_VOICES", str(RAM_VOICES)),
                 "DLV_RAM_FLOOR_GIB": os.environ.get("DLV_RAM_FLOOR_GIB", str(RAM_FLOOR_GIB)),
-                "DLV_HALF_VOICES": os.environ.get("DLV_HALF_VOICES", str(int(HALF_VOICES))),
+                "DLV_HALF_VOICES": os.environ.get("DLV_HALF_VOICES", str(int(self.half_voices))),
             }),
             stdout=log, stderr=subprocess.STDOUT,
         )

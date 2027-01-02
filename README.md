@@ -40,11 +40,9 @@ card with the game.
 
 ### Important Details/FAQ
 
-- **How much VRAM do I need?** about 2.3 GB for one voice loaded, and
-  0.8 GB more for each additional voice. So, All twelve heroes of a match take around
-  ~11GB.
-- **With a card with less than 12 GB of VRAM, the mod still works.** Fewer voices will stay loaded perpetually in the card's memory. This means it will often take a few seconds or two longer to hear a character's voice that hasn't talked in a while. The installer
-  picks 1, 6 or 12 voices to suit your card, and you can change that there
+- **How much VRAM do I need?** All twelve heroes of a match take around ~10 GB in high
+  quality, and up to ~6 GB in low quality.
+- **With a card with less than 20 GB of VRAM, the mod still works.** The installer picks the low quality setting for it, which holds the voices in half precision (on Radeon RX 7000 cards) and takes about half the VRAM. On a small card fewer voices stay loaded in the card's memory; the rest wait in your PC's own memory, so a character that hasn't talked in a while takes about half a second longer to be heard. You can change the setting in the installer
   ([details](docs/in-game.md#video-memory)).
 - **NVIDIA cards:** must be a GTX 16, RTX 20 or anything newer, with at least driver v580 or
   later. The GTX 10 series and older cards do not work due to a PyTorch limitation - sorry 1080 Ti fanboys :(
@@ -86,7 +84,7 @@ The installer locates your GPU and local copy of Deadlock. It'll let you choose 
 - **OR you can train the voices yourself with your own game files.** Do note that this takes
   *a looong time*, and about 115 GB of disk space for all 45 of them. You'll also need a GPU 
   with at least 16 GB of VRAM.
-- **How many voices to keep loaded** on the graphics card: 1, 6 or 12. The best choice will be recommended depending on your GPU's VRAM.
+- **Voice quality**: high (full precision) or low (half precision, about half the VRAM). The best choice will be recommended depending on your GPU's VRAM.
 
 Then it sets up the speech engine, the voices, each hero's lines from your own
 game files, the add-on, and starting with the game. If the installer gets interrupted 

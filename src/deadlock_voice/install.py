@@ -1,7 +1,7 @@
 """Put the mod into the game, or bring an installed one up to date, on Linux and Windows.
 
     ./install.sh, or install.bat on Windows      the same, and fetches uv if it is missing
-    uv run dlv-install [--hero CODENAME ...] [--voices N] [--game-hero CODENAME]
+    uv run dlv-install [--hero CODENAME ...] [--quality high|low|auto] [--game-hero CODENAME]
                        [--volume N] [--gpu nvidia|amd|cpu] [--no-autostart]
                        [--no-addon] [--train [--start-training] | --download]
                        [--gui | --plain | --yes | --update]
@@ -43,8 +43,8 @@ from . import add_hero, addon, autostart, config, engine, weights
 from .dataset import dataset_dir
 from .extract import extract, write_game_terms
 from .files import read_json, write_json
-from .gpu import VOICE_TIERS, recommended_voices  # noqa: F401  (the wizard and the tests ask for them here)
-from .gsv import GSV_PYTHON, VOICE_BYTES, GsvServer
+from .gpu import QUALITIES, recommended_quality  # noqa: F401  (the wizard and the tests ask for them here)
+from .gsv import GSV_PYTHON, GsvServer
 from .heroes import HEROES
 from .paths import MODELS_DIR, PROJECT_ROOT, TOOLS_DIR, find_game_dir
 from .system import WINDOWS, ensure_ffmpeg
@@ -62,7 +62,6 @@ CHOICES_FILE: Path = addon.ADDON_DIR / "install.json"
 
 TRAIN_TIME: str = SETTINGS["texts"]["train_time"]
 TRAIN_CARD: str = SETTINGS["texts"]["train_card"]
-FIRST_VOICE_BYTES: int = int(SETTINGS["video_memory"]["first_voice_gib"] * 2**30)
 MIN_COLUMNS: int = SETTINGS["terminal"]["min_columns"]
 MIN_LINES: int = SETTINGS["terminal"]["min_lines"]
 
@@ -84,11 +83,6 @@ def plural(count: int, noun: str) -> str:
 def train_warning(voices: int) -> str:
     """Give the warning about training: the card it wants, and how long it takes when every voice is trained."""
     return f"{TRAIN_TIME} {TRAIN_CARD}" if voices >= len(HEROES) else TRAIN_CARD
-
-
-def voices_memory(voices: int) -> int:
-    """Give the bytes of video memory the voices take while speaking, with this many kept loaded."""
-    return FIRST_VOICE_BYTES + (voices - 1) * VOICE_BYTES
 
 
 def saved_choices() -> SavedChoices:
@@ -333,10 +327,10 @@ def arguments_parser() -> argparse.ArgumentParser:
                              "such messages (the default)")
     parser.add_argument("--volume", type=int, metavar="N",
                         help="loudness, 0 to 100: the same setting as the slider under Audio in the game's settings")
-    parser.add_argument("--voices", type=int, metavar="N",
-                        help="how many heroes' voices to keep on the graphics card at once (default 12, a full "
-                             "match). 0: what suits the card in use each time the voices start, 1, 6 or 12 by "
-                             "its memory; the wizard's recommended line means this")
+    parser.add_argument("--quality", choices=[*QUALITIES, "auto"],
+                        help="high: the voices in full precision. low: in half precision, which takes a little over "
+                             "half the video memory. auto: what suits the card in use each time the voices start, "
+                             "which the wizard's recommended line means (default: as last time, and auto the first)")
     parser.add_argument("--gpu", choices=["nvidia", "amd", "cpu"],
                         help="the make of graphics card to install for (default: what is found)")
     parser.add_argument("--no-autostart", action="store_true", help="leave starting `dlv-chat` to you")
@@ -408,7 +402,7 @@ def main() -> None:
     if args.no_autostart:
         print("skipped (--no-autostart): start it yourself with  uv run dlv-chat")
     else:
-        autostart.install({"game_hero": args.game_hero, "voices": args.voices})
+        autostart.install({"game_hero": args.game_hero, "quality": args.quality})
     announce_step(REPORT)
     report(game_dir, chosen, args.train)
     if untrained:

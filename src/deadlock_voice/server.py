@@ -445,15 +445,15 @@ def main() -> None:
     parser.add_argument("--volume", type=int,
                         help="in the game: loudness, 0 to 100. Remembered, and the same setting as the "
                              "slider under Audio in the game's settings (default: as last set, or 50)")
-    parser.add_argument("--voices", type=int, default=gsv.max_voices,
-                        help="how many heroes' voices to keep on the video card at once, about 0.6 GiB "
-                             "each (default %(default)s, a full match; fewer are kept if the card is short of room). "
-                             "0: what suits the card in use, 1, 6 or 12 by its memory")
+    parser.add_argument("--quality", choices=gpu.QUALITIES,
+                        help="high: the voices in full precision. low: in half precision, which takes a little over "
+                             "half the video memory (on the RX 7000 series; other cards hold full precision). "
+                             "Default: what suits the card in use, high from 20 GB of memory")
     args = parser.parse_args()
     state.game_hero = args.game_hero
     if args.volume is not None:
         addon.set_volume(args.volume)
-    gsv.max_voices = args.voices if args.voices > 0 else gpu.suited_voices()
+    gsv.half_voices = (args.quality or gpu.suited_quality()) == "low"
     state.server = uvicorn.Server(uvicorn.Config(app, host=HOST, port=args.port, log_level="warning"))
     state.server.run()
     if state.failed or not state.server.started:

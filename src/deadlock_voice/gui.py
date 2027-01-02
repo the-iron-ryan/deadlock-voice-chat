@@ -94,7 +94,7 @@ class Window:
 
         self.ticks: dict[str, tk.BooleanVar] = {row.key: tk.BooleanVar(root, row.key in session.ticked)
                                                 for row in session.rows}
-        self.voices = tk.IntVar(root, session.choices.voices)
+        self.quality = tk.StringVar(root, session.choices.quality)
         self.unknown = tk.StringVar(root)
         self.volume = tk.IntVar(root, session.shown_volume)
         self.autostart = tk.BooleanVar(root, session.choices.autostart)
@@ -336,16 +336,16 @@ class Window:
             self.root.bind_all(sequence, wheel, add="+")
 
     def build_settings(self, page: ttk.Frame) -> None:
-        """Build the menu of how many voices to keep loaded, and the smaller options under it."""
+        """Build the menu of the quality the voices are held in, and the smaller options under it."""
         session = self.session
-        ttk.Label(page, text="Voices kept loaded", style="Head.TLabel").pack(anchor="w")
+        ttk.Label(page, text="Voice quality", style="Head.TLabel").pack(anchor="w")
         ttk.Label(page, style="Dim.TLabel", text=f"{TIERS_LEAD}.").pack(anchor="w", pady=(self.px(2), self.px(10)))
         tiers = ttk.Frame(page)
         tiers.pack(anchor="w", fill="x")
         for at, line in enumerate(session.menu):
             ttk.Label(tiers, text=self.sign("★") if line.recommended else "", style="Star.TLabel", width=2).grid(
                 row=at, column=0, sticky="w")
-            ttk.Radiobutton(tiers, text=line.label, variable=self.voices, value=line.voices).grid(
+            ttk.Radiobutton(tiers, text=line.label, variable=self.quality, value=line.quality).grid(
                 row=at, column=1, sticky="w", pady=self.px(2))
             ttk.Label(tiers, text=line.cards, style="Dim.TLabel").grid(row=at, column=2, sticky="w", padx=self.px(24))
             ttk.Label(tiers, text=f"{line.memory} of video memory", style="Dim.TLabel").grid(
@@ -495,7 +495,7 @@ class Window:
         """Take the pages as they stand into the session: what is ticked, and every choice."""
         session, chosen = self.session, self.session.choices
         session.ticked = {key for key, tick in self.ticks.items() if tick.get()}
-        chosen.voices = self.voices.get()
+        chosen.quality = self.quality.get()
         chosen.game_hero = self.spoken[self.unknown.get()] or None
         session.choose_volume(self.volume.get())
         chosen.autostart = self.autostart.get()

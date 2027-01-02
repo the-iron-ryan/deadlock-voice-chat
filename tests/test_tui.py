@@ -20,9 +20,9 @@ def shown(app: Installer, name: str) -> str:
     return said.getvalue() if hasattr(said, "getvalue") else said.get()
 
 
-def chosen_voices(app: Installer) -> int:
-    """The line of "voices kept loaded" that is switched on."""
-    on = [line.voices for line, button in zip(app.session.menu, app.query_one("#tiers", RadioSet).query(RadioButton))
+def chosen_quality(app: Installer) -> str:
+    """The line of "voice quality" that is switched on."""
+    on = [line.quality for line, button in zip(app.session.menu, app.query_one("#tiers", RadioSet).query(RadioButton))
           if button.value]
     assert len(on) == 1, on
     return on[0]
@@ -74,14 +74,14 @@ class Wizard(unittest.IsolatedAsyncioTestCase):
             self.assertIn("14.8 GB to download", shown(app, "totals"))
             await forward(pilot)
             self.assertEqual(app.session.page, "settings")
-            self.assertEqual(chosen_voices(app), 6)  # a 12 GB card
+            self.assertEqual(chosen_quality(app), "low")  # a 12 GB card
             buttons = list(app.query_one("#tiers", RadioSet).query(RadioButton))
-            self.assertEqual([button.has_class("-selected") for button in buttons], [False, True, False])  # highlighted too
-            await pilot.press("down", "enter")
-            self.assertEqual(chosen_voices(app), 12)
+            self.assertEqual([button.has_class("-selected") for button in buttons], [False, True])  # highlighted too
+            await pilot.press("up", "enter")
+            self.assertEqual(chosen_quality(app), "high")
             self.assertIn("NVIDIA GeForce RTX 4070", shown(app, "suits"))
 
-    async def test_two_heroes_one_voice_and_no_addon_reach_the_installer(self):
+    async def test_two_heroes_high_quality_and_no_addon_reach_the_installer(self):
         app = self.app()
         async with app.run_test(size=(120, 40)) as pilot:
             await forward(pilot)
@@ -95,15 +95,15 @@ class Wizard(unittest.IsolatedAsyncioTestCase):
             self.assertIn("2 of 44 ticked", shown(app, "totals"))
             self.assertIn("656 MB to download", shown(app, "totals"))
             await forward(pilot)
-            await pilot.click(app.query_one("#tiers", RadioSet).query(RadioButton).first())  # 1 voice
+            await pilot.click(app.query_one("#tiers", RadioSet).query(RadioButton).first())  # high quality
             await pilot.pause()
-            self.assertEqual(chosen_voices(app), 1)  # and the one that was on is off
+            self.assertEqual(chosen_quality(app), "high")  # and the one that was on is off
             app.query_one("#volume", Input).value = "70"
             await forward(pilot)
             self.assertEqual(app.session.page, "review")
             plan = shown(app, "plan")
             self.assertIn("download 2, 656 MB", plan)
-            self.assertIn("1, about 2.3 GB", plan)
+            self.assertIn("High quality, about 10 GB", plan)
             self.assertIn("70%", plan)
             self.assertEqual(str(app.query_one("#next", Button).label), "Install")
             app.query_one("#addon", Checkbox).value = False
@@ -114,7 +114,7 @@ class Wizard(unittest.IsolatedAsyncioTestCase):
             self.assertIn("Installed.", shown(app, "result"))
             self.assertIn("Voices: 2 (Abrams, Haze)", shown(app, "result"))
         arguments = self.runners[0].arguments
-        self.assertEqual(arguments[arguments.index("--voices") + 1], "1")
+        self.assertEqual(arguments[arguments.index("--quality") + 1], "high")
         self.assertEqual(sorted(arguments[at + 1] for at, word in enumerate(arguments) if word == "--hero"),
                          ["atlas", "haze"])
         self.assertEqual(arguments[arguments.index("--volume") + 1], "70")
@@ -219,7 +219,7 @@ class Wizard(unittest.IsolatedAsyncioTestCase):
                 await forward(pilot)
             await self.finished(pilot, app)
         arguments = self.runners[0].arguments
-        self.assertEqual(arguments[arguments.index("--voices") + 1], "0")
+        self.assertEqual(arguments[arguments.index("--quality") + 1], "auto")
         self.assertEqual((app.session.code, app.session.began), (0, True))
 
     async def test_back_keeps_what_was_chosen(self):
@@ -296,25 +296,24 @@ class Wizard(unittest.IsolatedAsyncioTestCase):
             await forward(pilot)
             self.assertIn(wizard.VOLUME_HELP, [str(hint.content) for hint in app.query(".hint")])
 
-    async def test_heroes_and_voices_named_on_the_command_line_are_set(self):
-        asked = mock.Mock(hero=["haze"], voices=4, game_hero=None, volume=None, no_autostart=False, no_addon=False, gpu=None)
+    async def test_heroes_and_quality_named_on_the_command_line_are_set(self):
+        asked = mock.Mock(hero=["haze"], quality="high", game_hero=None, volume=None, no_autostart=False, no_addon=False, gpu=None)
         app = self.app(args=asked)
         async with app.run_test(size=(120, 40)):
             self.assertEqual(app.session.ticked, {"haze"})
-            self.assertEqual([line.voices for line in app.session.menu], [1, 6, 12, 4])
-            self.assertEqual(app.session.choices.voices, 4)
+            self.assertEqual(app.session.choices.quality, "high")
 
-    async def test_a_laptop_card_is_offered_one_voice(self):
+    async def test_a_laptop_card_is_offered_low_quality(self):
         card = gpu.Card("amd", "AMD Radeon RX 7700S", 8176 * 2**20, 0, chip="gfx1102")
         app = self.app(fakes.facts(card=card))
         async with app.run_test(size=(120, 40)) as pilot:
             self.assertTrue(app.query_one("#next", Button).display)
             await forward(pilot)
             await forward(pilot)
-            self.assertEqual(chosen_voices(app), 1)
+            self.assertEqual(chosen_quality(app), "low")
             self.assertIn("AMD Radeon RX 7700S, 8 GB", shown(app, "suits"))
             await forward(pilot)
-            self.assertEqual((app.session.page, app.session.choices.voices), ("review", 1))
+            self.assertEqual((app.session.page, app.session.choices.quality), ("review", "low"))
 
 
 if __name__ == "__main__":

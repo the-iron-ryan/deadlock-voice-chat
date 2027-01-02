@@ -74,7 +74,7 @@ class Window(unittest.TestCase):
         self.assertEqual(len(window.session.ticked), len(HEROES) - 1)  # Sinclair's two voices are one box
         self.assertIn("14.8 GB to download", window.totals.cget("text"))
         window.go_next()
-        self.assertEqual(window.voices.get(), 6)  # a 12 GB card
+        self.assertEqual(window.quality.get(), "low")  # a 12 GB card
         said = texts(window.frames["settings"])
         self.assertIn("Recommended for your card: NVIDIA GeForce RTX 4070, 12 GB", said)
         self.assertIn(wizard.VOLUME_HELP, said)  # the volume can be changed in the game as well
@@ -84,7 +84,7 @@ class Window(unittest.TestCase):
         self.assertIs(gui.PAGES, tui.PAGES)
         self.assertEqual(tuple(self.window().frames), tui.PAGES)
 
-    def test_two_heroes_one_voice_and_no_addon_reach_the_installer(self):
+    def test_two_heroes_high_quality_and_no_addon_reach_the_installer(self):
         window = self.window()
         window.go_next()
         window.pick("none")
@@ -94,12 +94,12 @@ class Window(unittest.TestCase):
         window.count_voices()
         self.assertIn("2 of 44 ticked", window.totals.cget("text"))
         window.go_next()
-        window.voices.set(1)
+        window.quality.set("high")
         window.volume.set(70)
         window.go_next()
         self.assertEqual(window.session.page, "review")
         plan = texts(window.plan)
-        for expected in ("download 2, 656 MB", "1, about 2.3 GB", "70%"):
+        for expected in ("download 2, 656 MB", "High quality, about 10 GB", "70%"):
             self.assertIn(expected, plan)
         self.assertEqual(window.next.cget("text"), "Install")
         window.addon.set(False)
@@ -108,7 +108,7 @@ class Window(unittest.TestCase):
         window.go_next()
         self.finished(window)
         arguments = self.runners[0].arguments
-        self.assertEqual(arguments[arguments.index("--voices") + 1], "1")
+        self.assertEqual(arguments[arguments.index("--quality") + 1], "high")
         self.assertEqual(sorted(arguments[at + 1] for at, word in enumerate(arguments) if word == "--hero"),
                          ["atlas", "haze"])
         self.assertEqual(arguments[arguments.index("--volume") + 1], "70")
@@ -200,7 +200,7 @@ class Window(unittest.TestCase):
             window.go_next()
         self.finished(window)
         arguments = self.runners[0].arguments
-        self.assertEqual(arguments[arguments.index("--voices") + 1], "0")
+        self.assertEqual(arguments[arguments.index("--quality") + 1], "auto")
 
     def test_back_keeps_what_was_chosen(self):
         window = self.window()
@@ -248,19 +248,18 @@ class Window(unittest.TestCase):
         self.assertTrue(self.runners[0].stopped)
         self.assertIn("Stopped during", window.headline.cget("text"))
 
-    def test_a_laptop_card_is_offered_one_voice(self):
+    def test_a_laptop_card_is_offered_low_quality(self):
         card = gpu.Card("amd", "AMD Radeon RX 7700S", 8176 * 2**20, 0, chip="gfx1102")
         window = self.window(fakes.facts(card=card))
-        self.assertEqual(window.voices.get(), 1)
+        self.assertEqual(window.quality.get(), "low")
         window.root.update()
         self.assertTrue(window.next.winfo_manager())  # it can go on
 
-    def test_heroes_and_voices_named_on_the_command_line_are_set(self):
-        asked = mock.Mock(hero=["haze"], voices=4, game_hero=None, volume=None, no_autostart=False, no_addon=False, gpu=None)
+    def test_heroes_and_quality_named_on_the_command_line_are_set(self):
+        asked = mock.Mock(hero=["haze"], quality="high", game_hero=None, volume=None, no_autostart=False, no_addon=False, gpu=None)
         window = self.window(args=asked)
         self.assertEqual(window.session.ticked, {"haze"})
-        self.assertEqual([line.voices for line in window.session.menu], [1, 6, 12, 4])
-        self.assertEqual(window.read().voices, 4)
+        self.assertEqual(window.read().quality, "high")
 
     def test_signs_are_spelt_out_where_the_font_has_none(self):
         window = self.window()

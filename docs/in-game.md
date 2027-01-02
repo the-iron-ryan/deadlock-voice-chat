@@ -43,7 +43,7 @@ can be run by itself:
 
 ```sh
 uv run dlv-install --yes --game-hero viper      # everything, asking nothing
-uv run dlv-install --yes --hero haze --hero bebop --voices 6 --no-addon
+uv run dlv-install --yes --hero haze --hero bebop --quality low --no-addon
 uv run dlv-install --yes --train --start-training   # train the voices here, download none
 scripts/update.sh                               # again, with the choices made before
 ```
@@ -134,13 +134,15 @@ for every chat row the game reports and what was done with it:
   it such messages are not spoken.
 - `--volume 0` to `100` sets the loudness. It is the same setting as the
   in-game slider ([How loud](#how-loud)) and is remembered.
-- `--voices N` sets how many heroes' voices are kept on the graphics card at
-  once (default 12, a full match; about 0.8 GiB each). Fewer are kept when
-  the card is short of room. The installer offers 1 (cards under 12 GB), 6
-  (12 and 16 GB) and 12 (20 GB and more). `--voices 0` means "what suits the
-  card in use": the server asks each time it starts, so a PC used with two
-  cards in turn gets each card's number. The installer saves 0 when its
-  recommended line is kept.
+- `--quality high` holds the voices in full precision and `--quality low` in
+  half precision, which takes a little over half the video memory for each
+  voice. Either way up to twelve voices, a full match, are kept on the
+  graphics card, and fewer when the card is short of room. Half precision is
+  only used on the RX 7000 series; on other cards `low` holds full precision
+  too. Without the option the server asks which card is in use each time it
+  starts (high from 20 GB of memory), so a PC used with two cards in turn
+  gets each card's setting. The installer saves `auto`, which means the
+  same, when its recommended line is kept.
 - Sinclair is two people, Henry and Savannah, each with a voice. Each of
   Sinclair's messages is spoken whole in one of the two, picked at random.
   The chat page lists them separately.
@@ -392,7 +394,7 @@ Measured on the same machine, a 24 GiB card:
   difference is a model that is only needed for Chinese text (1.2 GiB, now
   kept off the card) and the parts of each voice that only training uses.
 - The card is never filled on purpose. A voice is loaded only while that
-  leaves 1.5 GiB free; past that, or past `--voices`, the voice used longest
+  leaves 1.5 GiB free; past that, or past twelve voices, the voice used longest
   ago gives way to the new one. If the game later grows to within 0.75 GiB of
   the card's limit, voices are let go, oldest first, as messages arrive. How
   full the card is comes from the driver, AMD's or NVIDIA's.
@@ -405,7 +407,14 @@ Measured on the same machine, a 24 GiB card:
   took 0.59 s parked against 1.41 s from disk (median; 2 of 18 parked changes
   took over 2 s), and the same line came out the same, sample for sample. A
   parked voice takes about 0.6 GiB of the computer's memory.
-- That is what makes a small card possible. With `--voices 1` the server
+- In half precision (`--quality low`, RX 7000 series) PyTorch holds 4.9 GiB
+  for twelve voices against 8.0 GiB in full precision, 1.2 against 1.5 GiB
+  for one, and a line took 0.49 s against 0.55 s (median, twelve voices held,
+  24 GiB card, the game closed). A speech recogniser got 36.3% of the words
+  of 91 real chat lines wrong in six voices against 36.1% in full precision,
+  and no take failed or was silent. The takes for a seed are not the ones
+  full precision writes. Not listened to, and not tried on an 8 GB card.
+- That is what makes a small card possible. With one voice loaded the server
   peaks at 2.3 GiB, or 2.6 GiB while one voice takes over from another, and
   every hero still speaks: loading a voice took 1.2 to 1.7 s without the game
   running. On an 8 GB card that leaves about 5.5 GiB for the game and the

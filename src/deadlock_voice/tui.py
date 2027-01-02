@@ -119,7 +119,7 @@ class Installer(App[int]):
                         yield RadioButton(Text.assemble(
                             ("★ " if line.recommended else "  ", PALETTE.cream), (line.label.ljust(26), "bold"),
                             (line.cards.ljust(24), "dim"), (line.memory, "dim")),
-                            value=line.voices == session.choices.voices)
+                            value=line.quality == session.choices.quality)
                 yield Static(id="suits")
                 yield Static(VOICES_HELP, classes="dim")
                 with Collapsible(title="More options", id="more"):
@@ -321,7 +321,7 @@ class Installer(App[int]):
         session = self.session
         pressed = self.query_one("#tiers", RadioSet).pressed_index
         if pressed >= 0:
-            session.choices.voices = session.menu[pressed].voices
+            session.choices.quality = session.menu[pressed].quality
         session.choices.game_hero = self.query_one("#unknown", Select).value or None
         typed = self.query_one("#volume", Input).value.strip()
         session.choose_volume(int(typed) if typed.lstrip("-").isdigit() else session.facts.volume)

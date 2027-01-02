@@ -2,18 +2,13 @@
 # time, memory and disk space, the look of its two front ends, and the longer texts
 # that the terminal wizard and the window both show.
 
-video_memory:
-  # What the voice server takes while it speaks with one voice loaded (docs/in-game.md).
-  # Each further voice adds what the voice server itself counts for one (voice_gib in engine.yaml).
-  first_voice_gib: 2.3
-
-# The choices of how many voices to keep on the graphics card, as the settings page
-# words them. The numbers of voices, and the card memory from which each one is
-# recommended, are the tiers in hardware.yaml: keep the two in step.
-voice_tiers:
-  - {voices: 1, label: "1 voice", cards: "for cards under 12 GB"}
-  - {voices: 6, label: "6 voices (one team)", cards: "for 12 and 16 GB cards"}
-  - {voices: 12, label: "12 voices (a full match)", cards: "for 20 GB and more"}
+# The two ways to hold the voices on the graphics card, as the settings page words
+# them, with the video memory a full match's twelve voices take (docs/in-game.md).
+# The card memory from which "high" is recommended is in hardware.yaml: keep the
+# two in step.
+qualities:
+  - {key: high, label: "High quality", cards: "for 20 GB cards and up", memory: "about 10 GB"}
+  - {key: low, label: "Low quality", cards: "for 8 to 16 GB cards", memory: "up to 6 GB"}
 
 # What the review page counts as taken on disk, in GB of a thousand million bytes.
 disk:
@@ -75,14 +70,17 @@ texts:
     Tick the heroes whose voices you want. A hero without a voice is not spoken in the
     game; you can add more later by running this again.
   tiers_lead: >-
-    How many heroes' voices to keep loaded on your graphics card, and the video memory
+    How the heroes' voices are held on your graphics card, and the video memory
     they take
   recommended: "recommended for your card"
   voices_help: >-
-    Every hero still speaks whichever you pick. A hero whose voice is not loaded takes
-    a second or two longer the first time, and more voices kept loaded leave less
-    video memory for the game. The recommended choice follows the graphics card: with
-    another card connected later, that card's number is used.
+    Both keep the voices of a full match ready. High quality holds them in full
+    precision. Low quality holds them in half precision, which takes about half the
+    video memory and leaves more for the game; a voice can sound slightly different.
+    Half precision needs a Radeon RX 7000 card: on other cards both choices hold full
+    precision, and a small card keeps fewer voices loaded. The recommended choice
+    follows the graphics card: with another card connected later, that card's choice
+    is used.
   volume_help: "You can also change this later in Deadlock's Audio settings menu, under {slider}."
   addon_tick: "Put the add-on into the game's folder, so that the game's chat is spoken"
   disk_short: "That is more than the disk has free: untick some voices, or make room first."

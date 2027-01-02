@@ -17,19 +17,14 @@ MIB = 2**20
 
 
 class Voices(unittest.TestCase):
-    def test_voices_kept_loaded_go_by_the_cards_memory(self):
+    def test_the_quality_goes_by_the_cards_memory(self):
         # Cards as they report themselves: a little under the size on the box.
-        for mib, voices in ((4096, 1), (6144, 1), (8176, 1), (8192, 1), (10240, 1), (11264, 1), (12282, 6),
-                            (16376, 6), (20464, 12), (24560, 12), (32768, 12)):
-            self.assertEqual(install.recommended_voices(mib * MIB), voices, f"{mib} MiB")
+        for mib, quality in ((4096, "low"), (8176, "low"), (8192, "low"), (12282, "low"), (16376, "low"),
+                             (20464, "high"), (24560, "high"), (32768, "high")):
+            self.assertEqual(install.recommended_quality(mib * MIB), quality, f"{mib} MiB")
 
-    def test_there_are_three_choices(self):
-        self.assertEqual([voices for _, voices in install.VOICE_TIERS], [1, 6, 12])
-
-    def test_memory_the_voices_take(self):
-        self.assertAlmostEqual(install.voices_memory(1) / 2**30, 2.3, places=2)
-        self.assertAlmostEqual(install.voices_memory(6) / 2**30, 6.3, places=2)
-        self.assertAlmostEqual(install.voices_memory(12) / 2**30, 11.1, places=2)
+    def test_there_are_two_choices(self):
+        self.assertEqual(install.QUALITIES, ("high", "low"))
 
     def test_only_chosen_heroes_are_fetched_and_nothing_else_is_touched(self):
         self.assertEqual(install.wanted_voices(["haze", "atlas"], voiced=["haze", "bebop"], behind=["bebop", "haze"]),
@@ -268,15 +263,15 @@ class Main(unittest.TestCase):
                          [*install.STEPS, install.REPORT])
         steps.get_voices.assert_called_once_with(True, None)
         steps.put_in_game.assert_called_once()
-        steps.autostart.assert_called_once_with({"game_hero": None, "voices": None})  # None: as saved
+        steps.autostart.assert_called_once_with({"game_hero": None, "quality": None})  # None: as saved
 
     def test_chosen_heroes_and_no_addon(self):
-        steps, printed, saved = self.run_main("--yes", "--hero", "haze", "--hero", "atlas", "--no-addon", "--voices", "6")
+        steps, printed, saved = self.run_main("--yes", "--hero", "haze", "--hero", "atlas", "--no-addon", "--quality", "low")
         chosen = [hero for hero in HEROES if hero in ("haze", "atlas")]
         steps.get_voices.assert_called_once_with(True, chosen)
         steps.put_in_game.assert_not_called()
         self.assertIn("--no-addon", printed)
-        steps.autostart.assert_called_once_with({"game_hero": None, "voices": 6})
+        steps.autostart.assert_called_once_with({"game_hero": None, "quality": "low"})
         self.assertEqual(saved, {"heroes": chosen, "addon": False, "autostart": True, "train": False})
 
     def test_update_refuses_where_nothing_was_installed(self):
