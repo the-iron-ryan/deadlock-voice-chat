@@ -79,6 +79,7 @@ VRAM_HEADROOM: int = int(SERVER["vram_headroom_gib"] * GIB)
 VRAM_FLOOR: int = int(SERVER["vram_floor_gib"] * GIB)
 RAM_VOICES: int = SERVER["ram_voices"]
 RAM_FLOOR_GIB: float = SERVER["ram_floor_gib"]
+HALF_VOICES: bool = SERVER["half_voices"]
 
 # One letter of a spoken line: the letter, and where it starts and ends in seconds.
 Letter = tuple[str, float, float]
@@ -511,6 +512,7 @@ class GsvServer:
                 # (What is set already wins, which is how a test turns parking off.)
                 "DLV_RAM_VOICES": os.environ.get("DLV_RAM_VOICES", str(RAM_VOICES)),
                 "DLV_RAM_FLOOR_GIB": os.environ.get("DLV_RAM_FLOOR_GIB", str(RAM_FLOOR_GIB)),
+                "DLV_HALF_VOICES": os.environ.get("DLV_HALF_VOICES", str(int(HALF_VOICES))),
             }),
             stdout=log, stderr=subprocess.STDOUT,
         )

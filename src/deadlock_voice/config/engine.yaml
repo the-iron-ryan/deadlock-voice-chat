@@ -65,9 +65,9 @@ model:
   # convolutions segfaulted inside MIOpen on an AMD card with PyTorch 2.8, and
   # a voice trained otherwise would not be the one that was measured. The GPT
   # half is a pure transformer and trains under 16-bit autocast whatever this
-  # says. Speaking is another matter: on the cards where it was tried the
-  # server holds each voice in half precision itself (scripts/gsv_api.py,
-  # `card_takes_half`), and leaves this switch off.
+  # says. Speaking is another matter: the server can hold each voice
+  # in half precision itself (`server.half_voices` below), and leaves this
+  # switch off.
   conv_half_precision: false
   # Where the base models are, relative to the engine's folder ...
   pretrained_dir: GPT_SoVITS/pretrained_models
@@ -156,3 +156,9 @@ server:
   # ... and none that would leave the computer less than this much memory
   # free: the game comes first, and the voices parked longest ago are forgotten.
   ram_floor_gib: 4
+  # Whether each voice is held in half precision: a little over half the video
+  # memory for a voice (0.34 GiB, not 0.6), for cards too small to hold a match's
+  # voices otherwise. The takes differ from full precision's for the same seed.
+  # Only the RX 7000 series does it; other cards hold full precision whatever
+  # this says.
+  half_voices: false
