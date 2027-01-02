@@ -164,3 +164,6 @@ server:
   # Only the RX 7000 series does it; other cards hold full precision whatever
   # is asked.
   half_voices: false
+  # The most voices such another card keeps when half precision was asked of
+  # it: six in full precision take about what twelve do in half.
+  max_voices_without_half: 6

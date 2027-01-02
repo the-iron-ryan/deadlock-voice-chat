@@ -449,6 +449,8 @@ def main() -> None:
                         help="high: the voices in full precision. low: in half precision, which takes a little over "
                              "half the video memory (on the RX 7000 series; other cards hold full precision). "
                              "Default: what suits the card in use, high from 20 GB of memory")
+    # Taken and ignored: start-up entries and scripts written before there were two qualities have it.
+    parser.add_argument("--voices", type=int, help=argparse.SUPPRESS)
     args = parser.parse_args()
     state.game_hero = args.game_hero
     if args.volume is not None:

@@ -1,5 +1,6 @@
 """When the voices are started and stopped with the game:  uv run python -m unittest discover tests"""
 import json
+import sys
 import tempfile
 import unittest
 import uuid
@@ -43,6 +44,10 @@ class Service(unittest.TestCase):
         # "auto", and the number of voices an older install saved, are left to the server.
         self.assertEqual(server_command({"quality": "auto", "voices": 6})[3:], [])
         unit = unit_text(options)
+        with mock.patch.object(sys, "argv", ["dlv-autostart", "status", "--voices", "0"]), \
+                mock.patch.object(autostart, "status") as asked:  # an older install's start-up entry still runs
+            autostart.main()
+        asked.assert_called_once()
         self.assertIn("-m deadlock_voice.autostart run --game-hero viper --quality low\n", unit)
         self.assertIn("WantedBy=default.target", unit)
 

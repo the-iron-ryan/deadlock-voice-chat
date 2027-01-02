@@ -331,6 +331,8 @@ def arguments_parser() -> argparse.ArgumentParser:
                         help="high: the voices in full precision. low: in half precision, which takes a little over "
                              "half the video memory. auto: what suits the card in use each time the voices start, "
                              "which the wizard's recommended line means (default: as last time, and auto the first)")
+    # Taken and ignored: start-up entries and scripts written before there were two qualities have it.
+    parser.add_argument("--voices", type=int, help=argparse.SUPPRESS)
     parser.add_argument("--gpu", choices=["nvidia", "amd", "cpu"],
                         help="the make of graphics card to install for (default: what is found)")
     parser.add_argument("--no-autostart", action="store_true", help="leave starting `dlv-chat` to you")

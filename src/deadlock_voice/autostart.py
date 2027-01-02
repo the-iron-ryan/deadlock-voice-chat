@@ -420,6 +420,8 @@ def main() -> None:
     parser.add_argument("--quality", choices=[*QUALITIES, "auto"],
                         help="high: the voices in full precision. low: in half precision, for less video memory. "
                              "auto: what suits the card in use (default: as last chosen, or auto)")
+    # Taken and ignored: start-up entries and scripts written before there were two qualities have it.
+    parser.add_argument("--voices", type=int, help=argparse.SUPPRESS)
     args = parser.parse_args()
     options: Options = {"game_hero": args.game_hero, "quality": args.quality}
     if args.volume is not None and args.action in ("install", "run"):

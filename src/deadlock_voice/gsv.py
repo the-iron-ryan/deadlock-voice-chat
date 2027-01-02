@@ -80,6 +80,7 @@ VRAM_FLOOR: int = int(SERVER["vram_floor_gib"] * GIB)
 RAM_VOICES: int = SERVER["ram_voices"]
 RAM_FLOOR_GIB: float = SERVER["ram_floor_gib"]
 HALF_VOICES: bool = SERVER["half_voices"]
+MAX_VOICES_WITHOUT_HALF: int = SERVER["max_voices_without_half"]
 
 # One letter of a spoken line: the letter, and where it starts and ends in seconds.
 Letter = tuple[str, float, float]
@@ -525,11 +526,21 @@ class GsvServer:
                 raise RuntimeError(f"GPT-SoVITS exited on start-up, see {log.name}")
             try:
                 self.http.get(self.url + "/docs", timeout=2)
+                self.keep_to_the_card()
                 return
             except httpx.TransportError:
                 if time.monotonic() > deadline:
                     raise RuntimeError(f"GPT-SoVITS did not come up, see {log.name}") from None
                 time.sleep(0.5)
+
+    def keep_to_the_card(self) -> None:
+        """Hold fewer voices where half precision was asked for and the card cannot give what that saves."""
+        if not self.half_voices:
+            return
+        if self.free_vram() == float("inf"):  # nothing to go by: one voice, which every card takes
+            self.max_voices = 1
+        elif not self.memory().get("half_voices"):
+            self.max_voices = min(self.max_voices, MAX_VOICES_WITHOUT_HALF)
 
     @property
     def held(self) -> list[str]:

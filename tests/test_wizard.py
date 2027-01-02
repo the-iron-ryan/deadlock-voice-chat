@@ -158,7 +158,7 @@ class Review(unittest.TestCase):
             "--hero", "haze", "--hero", "atlas", "--volume", "70", "--gpu", "amd", "--no-autostart", "--no-addon"])
         # Downloading is said too, or the installer would go by what was chosen the time before.
         self.assertEqual(wizard.command(wizard.Choices())[1:], [
-            "-u", "-m", "deadlock_voice.install", "--yes", "--quality", "high", "--game-hero", "none", "--download",
+            "-u", "-m", "deadlock_voice.install", "--yes", "--quality", "auto", "--game-hero", "none", "--download",
             "--hero", "all"])
         trained = wizard.command(wizard.Choices(train=True))
         self.assertIn("--train", trained)
@@ -177,6 +177,14 @@ class Review(unittest.TestCase):
         self.assertEqual(arguments[arguments.index("--quality") + 1], "high")
         # Chosen so last time: the menu starts on this card's line again.
         self.assertEqual(wizard.quality_menu(fakes.facts(saved={"quality": "auto"}))[1], "low")
+        # No card to go by: nothing is pinned, whatever was saved, unless the user picks the other line.
+        asked = mock.Mock(quality="auto", game_hero=None, volume=None, no_autostart=False, no_addon=False, gpu=None)
+        blind = wizard.Choices.at_first(fakes.facts(card=None, saved={"quality": "low"}), asked)
+        arguments = wizard.command(blind)
+        self.assertEqual(arguments[arguments.index("--quality") + 1], "auto")
+        blind.quality = "low"
+        arguments = wizard.command(blind)
+        self.assertEqual(arguments[arguments.index("--quality") + 1], "low")
         self.assertIn("follows the graphics card", wizard.VOICES_HELP)
 
     def test_choices_start_from_last_time_and_the_command_line(self):

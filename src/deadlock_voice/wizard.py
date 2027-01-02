@@ -502,7 +502,7 @@ class Choices:
             if args.quality in QUALITY_LABELS:
                 chosen.quality = args.quality
             elif args.quality == "auto":
-                chosen.quality = chosen.suits or chosen.quality
+                chosen.quality = chosen.suits or gpu.QUALITY_WHEN_CARD_UNKNOWN
             if args.game_hero:
                 chosen.game_hero = None if args.game_hero == "none" else args.game_hero
             chosen.volume = args.volume
@@ -516,7 +516,8 @@ def command(choices: Choices) -> list[str]:
     """Give the plain installer's command line, told everything, so that it asks nothing."""
     # The line recommended for the card is passed on as "auto", what suits the card in use: the voice
     # server then asks each time it starts, and a PC with two cards in turn gets each card's quality.
-    quality = "auto" if choices.quality == choices.suits else choices.quality
+    # (Without a card to go by, the quality for an unknown card stands for the same.)
+    quality = "auto" if choices.quality == (choices.suits or gpu.QUALITY_WHEN_CARD_UNKNOWN) else choices.quality
     made = [sys.executable, "-u", "-m", "deadlock_voice.install", "--yes", "--quality", quality,
             "--game-hero", choices.game_hero or "none", "--train" if choices.train else "--download"]
     for hero in choices.heroes if choices.heroes is not None else ["all"]:

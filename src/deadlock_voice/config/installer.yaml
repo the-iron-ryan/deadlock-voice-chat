@@ -77,8 +77,8 @@ texts:
     Both keep the voices of a full match ready. High quality holds them in full
     precision. Low quality holds them in half precision, which takes about half the
     video memory and leaves more for the game; a voice can sound slightly different.
-    Half precision needs a Radeon RX 7000 card: on other cards both choices hold full
-    precision, and a small card keeps fewer voices loaded. The recommended choice
+    Half precision needs a Radeon RX 7000 card: on other cards low quality keeps six
+    voices loaded in full precision instead. The recommended choice
     follows the graphics card: with another card connected later, that card's choice
     is used.
   volume_help: "You can also change this later in Deadlock's Audio settings menu, under {slider}."

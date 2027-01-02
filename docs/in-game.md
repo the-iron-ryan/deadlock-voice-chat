@@ -138,8 +138,8 @@ for every chat row the game reports and what was done with it:
   half precision, which takes a little over half the video memory for each
   voice. Either way up to twelve voices, a full match, are kept on the
   graphics card, and fewer when the card is short of room. Half precision is
-  only used on the RX 7000 series; on other cards `low` holds full precision
-  too. Without the option the server asks which card is in use each time it
+  only used on the RX 7000 series; on other cards `low` holds six voices in
+  full precision instead, which take about as much. Without the option the server asks which card is in use each time it
   starts (high from 20 GB of memory), so a PC used with two cards in turn
   gets each card's setting. The installer saves `auto`, which means the
   same, when its recommended line is kept.

@@ -493,6 +493,7 @@ def status() -> dict[str, Any]:
         "held": [list(key) for key in held_voices],
         "parked": [list(key) for key in parked_voices],
         "ram_free": ram_free(),
+        "half_voices": HALF_VOICES,
         "parks": can_park() and len(parked_voices) < RAM_VOICES,  # without another being forgotten for it
         "references": {key[0]: len(voice.prompts) for key, voice in held_voices.items()},
         **video_memory(),
