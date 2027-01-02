@@ -31,8 +31,8 @@ The other differences cannot be heard and are explained where they are made:
 the model for Chinese text is kept off the card, a voice is held without the
 parts only training uses, upstream's tidying waits until the server is idle,
 all work for the card is on one thread, most of the sound of several takes is
-made at once, and on cards where that was tried the waveform is made in half
-precision (docs/research.md, section 14).
+made at once, and on cards where that was tried a voice's two models are held
+and run in half precision (docs/research.md, section 14).
 
 All of this is done by replacing methods on upstream's objects as this file
 is read from top to bottom, not by editing upstream's files, so the order of
@@ -129,10 +129,12 @@ async def run_on_card(work: Callable[..., Result], *args: Any) -> Result:
 
 
 def card_takes_half() -> bool:
-    """Say whether convolutions may run in half precision, which is three times as fast.
+    """Say whether a voice may be held and run in half precision.
 
-    Only where it has been tried: the RX 7000 series. With PyTorch 2.8 it
-    crashed even there, and NVIDIA's GTX 16 series is known for wrong results.
+    Its convolutions are then three times as fast and it takes a little over
+    half the video memory. Only where it has been tried: the RX 7000 series.
+    With PyTorch 2.8 it crashed even there, and NVIDIA's GTX 16 series is
+    known for wrong results.
     """
     if not torch.version.hip or not torch.cuda.is_available():
         return False
@@ -140,20 +142,39 @@ def card_takes_half() -> bool:
 
 
 HALF_PRECISION: bool = os.environ.get("DLV_HALF", "1") != "0" and card_takes_half()
+if HALF_PRECISION:
+    # What upstream hands a voice's models (the text's features, the reference clip's
+    # spectrogram) comes in this. Upstream's own `is_half` stays off: it would also
+    # halve the models that listen to the reference clip, and the clip itself, which
+    # moves the speaker embedding by 4% where this moves nothing (section 14).
+    pipeline.precision = torch.float16
+
+
+def hold_in_half(vits: torch.nn.Module) -> None:
+    """Put a voice's two models, which upstream has just loaded, in half precision where the card takes that.
+
+    The SoVITS model is still handed full precision by the model that listens
+    to the reference clip, and takes that too.
+    """
+    if not HALF_PRECISION or hasattr(vits, "in_half"):
+        return
+    vits.in_half = True
+    vits.half()
+    pipeline.t2s_model.half()
+    latent = vits.extract_latent
+    vits.extract_latent = lambda heard: latent(heard.half())
 
 
 def work_in_steps(vits: torch.nn.Module) -> None:
     """Make a SoVITS model's sound half work on whole steps of `FRAME_STEP` frames, once for each model.
 
     Its flow and its decoder are given input made up to a whole number of
-    steps and what they return is cut back to the length asked for. The
-    decoder runs in half precision where the card takes that.
+    steps and what they return is cut back to the length asked for, in full
+    precision whatever the decoder runs in.
     """
     if not FRAME_STEP or hasattr(vits, "in_steps"):
         return
     vits.in_steps = True
-    if HALF_PRECISION:
-        vits.dec.half()
     flow, sound = vits.flow.forward, vits.dec.forward
     samples = math.prod(vits.upsample_rates)  # to a frame
 
@@ -176,6 +197,7 @@ def work_in_steps(vits: torch.nn.Module) -> None:
 def prepare(vits: torch.nn.Module) -> None:
     """Make a SoVITS model that upstream has just loaded as small and as quick as this server holds them."""
     slim(vits)
+    hold_in_half(vits)
     work_in_steps(vits)
 
 
@@ -188,9 +210,10 @@ def meet(step: int, takes: int) -> None:
     device = vits.dec.conv_pre.weight.device
     with torch.inference_mode():
         tokens = [torch.zeros(step * FRAME_STEP // 2, dtype=torch.long, device=device)] * takes
+        kind = vits.dec.conv_pre.weight.dtype
         decode_all(vits, tokens, torch.zeros(1, PHONE_STEP, dtype=torch.long, device=device),
-                   torch.zeros(1, pipeline.configs.filter_length // 2 + 1, 100, device=device), 0.5, 1,
-                   torch.zeros(1, 20480, device=device))
+                   torch.zeros(1, pipeline.configs.filter_length // 2 + 1, 100, device=device, dtype=kind), 0.5, 1,
+                   torch.zeros(1, 20480, device=device, dtype=kind))
     torch.cuda.synchronize()
 
 
@@ -588,6 +611,8 @@ def decode(self: Any, codes: torch.Tensor, text: torch.Tensor, refer: list[torch
 
     Anything but the takes of a v2Pro voice with one reference clip is left to upstream's own `decode`.
     """
+    kind = self.ref_enc.spectral[0].fc.weight.dtype  # the speaker embedding comes in full precision
+    refer, sv_emb = [r.to(kind) for r in refer], sv_emb and [e.to(kind) for e in sv_emb]
     if len(written_tokens) != copies or len(refer) != 1 or not self.is_v2pro:
         return upstream_decode(self, codes, text, refer, noise_scale, speed, sv_emb)
     if not spoken_takes:

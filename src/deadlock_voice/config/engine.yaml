@@ -60,11 +60,14 @@ downloads:
 model:
   # The generation of GPT-SoVITS model that is trained and spoken with.
   version: v2ProPlus
-  # Whether the parts with convolution layers run in half precision. They do
-  # not: half-precision convolutions segfaulted inside MIOpen on an AMD card
-  # when this was set up. NVIDIA cards could do without the rule, but then a
-  # voice would not be the one that was measured. The GPT half is a pure
-  # transformer and trains under 16-bit autocast whatever this says.
+  # Whether training, and upstream's own switch for speaking, run the parts with
+  # convolution layers in half precision. They do not: half-precision
+  # convolutions segfaulted inside MIOpen on an AMD card with PyTorch 2.8, and
+  # a voice trained otherwise would not be the one that was measured. The GPT
+  # half is a pure transformer and trains under 16-bit autocast whatever this
+  # says. Speaking is another matter: on the cards where it was tried the
+  # server holds each voice in half precision itself (scripts/gsv_api.py,
+  # `card_takes_half`), and leaves this switch off.
   conv_half_precision: false
   # Where the base models are, relative to the engine's folder ...
   pretrained_dir: GPT_SoVITS/pretrained_models
