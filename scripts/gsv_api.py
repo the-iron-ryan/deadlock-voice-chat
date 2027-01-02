@@ -205,16 +205,16 @@ async def meet_steps() -> None:
     print(f"gsv_api: has met every length after {time.perf_counter() - started:.1f} s", flush=True)
 
 
-def moved(value: Any, device: Any, seen: dict[int, Any]) -> Any:
-    """Give `value` with every tensor inside it on `device`; a tensor met twice stays one tensor."""
+def moved(value: Any, place: Callable[[torch.Tensor], torch.Tensor], seen: dict[int, Any]) -> Any:
+    """Give `value` with every tensor inside it put through `place`; a tensor met twice stays one tensor."""
     if id(value) in seen:
         return seen[id(value)]
     if isinstance(value, torch.Tensor):
-        new = value.to(device)
+        new = place(value)
     elif isinstance(value, (list, tuple)):
-        new = type(value)(moved(item, device, seen) for item in value)
+        new = type(value)(moved(item, place, seen) for item in value)
     elif isinstance(value, dict):
-        new = {key: moved(item, device, seen) for key, item in value.items()}
+        new = {key: moved(item, place, seen) for key, item in value.items()}
     else:
         return value
     seen[id(value)] = new
@@ -266,20 +266,35 @@ class Voice:
             self.accel.close()
             self.accel = None
 
-    def move(self, device: Any) -> None:
-        """Move both models, and what is known about each reference clip, to `device`."""
+    def move(self, device: Any, place: Callable[[torch.Tensor], torch.Tensor]) -> None:
+        """Move both models to `device`, and put what is known about each reference clip through `place`."""
         self.t2s_model.to(device)
         self.vits_model.to(device)
         seen: dict[int, Any] = {}
-        self.prompts = collections.OrderedDict((key, moved(cache, device, seen))
+        self.prompts = collections.OrderedDict((key, moved(cache, place, seen))
                                                for key, cache in self.prompts.items())
+
+    def park(self) -> None:
+        """Take this voice off the card and keep it in the computer's own memory."""
+        off_card: set[int] = set()  # what to put back: a clip's text features were never on the card
+
+        def off(tensor: torch.Tensor) -> torch.Tensor:
+            if not tensor.is_cuda:
+                return tensor
+            tensor = tensor.cpu()
+            off_card.add(id(tensor))
+            return tensor
+
+        self.move("cpu", off)
+        self.off_card = off_card
 
     def unpark(self) -> None:
         """Put this voice back on the card, or leave it parked, whole, if the card has no room."""
+        device = pipeline.configs.device
         try:
-            self.move(pipeline.configs.device)
+            self.move(device, lambda tensor: tensor.to(device) if id(tensor) in self.off_card else tensor)
         except BaseException:
-            self.move("cpu")
+            self.park()
             raise
 
 
@@ -371,7 +386,7 @@ def drop_voice(key: VoiceKey, even_current: bool = False, park: bool = True) -> 
     voice.close()
     if park and key != current_voice and can_park():
         try:
-            voice.move("cpu")
+            voice.park()
             parked_voices[key] = voice
         except Exception as error:  # no memory for it after all: forgotten, as without parking
             print(f"gsv_api: a voice could not be parked: {error}", flush=True)

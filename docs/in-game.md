@@ -400,7 +400,11 @@ Measured on the same machine, a 24 GiB card:
   (`server.ram_voices` in `engine.yaml`, twelve at most) and copied back when
   its hero speaks, unless that would leave the computer less than
   `server.ram_floor_gib` free. Only a voice that was forgotten costs its
-  second of loading from disk again. Not timed yet.
+  second of loading from disk again. Measured with one voice on a 24 GiB
+  card and six heroes speaking in turn, the game closed: a change of voice
+  took 0.59 s parked against 1.41 s from disk (median; 2 of 18 parked changes
+  took over 2 s), and the same line came out the same, sample for sample. A
+  parked voice takes about 0.6 GiB of the computer's memory.
 - That is what makes a small card possible. With `--voices 1` the server
   peaks at 2.3 GiB, or 2.6 GiB while one voice takes over from another, and
   every hero still speaks: loading a voice took 1.2 to 1.7 s without the game
