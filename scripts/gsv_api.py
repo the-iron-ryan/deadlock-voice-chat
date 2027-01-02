@@ -46,7 +46,6 @@ import base64
 import collections
 import concurrent.futures
 import functools
-import gc
 import math
 import os
 import re
@@ -275,11 +274,6 @@ class Voice:
         self.prompts = collections.OrderedDict((key, moved(cache, device, seen))
                                                for key, cache in self.prompts.items())
 
-    def park(self) -> None:
-        """Take this voice off the card and keep it in the computer's own memory."""
-        self.close()
-        self.move("cpu")
-
     def unpark(self) -> None:
         """Put this voice back on the card, or leave it parked, whole, if the card has no room."""
         try:
@@ -357,11 +351,9 @@ def ram_free() -> int:
     return psutil.virtual_memory().available
 
 
-def trim_parked() -> None:
-    """Forget the voices parked longest ago while there are too many, or the computer runs short of memory."""
-    while parked_voices and (len(parked_voices) > RAM_VOICES or ram_free() < RAM_FLOOR):
-        parked_voices.popitem(last=False)
-        gc.collect()  # a model refers to itself, so only this frees it
+def can_park() -> bool:
+    """Say whether the computer has the memory for one more parked voice."""
+    return RAM_VOICES > 0 and ram_free() >= RAM_FLOOR + PARKED_BYTES
 
 
 def drop_voice(key: VoiceKey, even_current: bool = False, park: bool = True) -> bool:
@@ -376,12 +368,17 @@ def drop_voice(key: VoiceKey, even_current: bool = False, park: bool = True) -> 
     if key not in held_voices or (key == current_voice and not even_current):
         return False
     voice = held_voices.pop(key)
-    if park and RAM_VOICES and key != current_voice:
-        voice.park()
-        parked_voices[key] = voice
-        trim_parked()
-    else:
-        voice.close()
+    voice.close()
+    if park and key != current_voice and can_park():
+        try:
+            voice.move("cpu")
+            parked_voices[key] = voice
+        except Exception as error:  # no memory for it after all: forgotten, as without parking
+            print(f"gsv_api: a voice could not be parked: {error}", flush=True)
+    del voice  # or the tidying below would not free it
+    # One at a time: memory a forgotten voice gives back does not show as free at once.
+    if parked_voices and (len(parked_voices) > RAM_VOICES or ram_free() < RAM_FLOOR):
+        parked_voices.popitem(last=False)
     upstream_tidy()  # now: the point of dropping a voice is to free its memory
     return True
 
@@ -444,7 +441,7 @@ def status() -> dict[str, Any]:
         "held": [list(key) for key in held_voices],
         "parked": [list(key) for key in parked_voices],
         "ram_free": ram_free(),
-        "parks": RAM_VOICES > 0 and ram_free() >= RAM_FLOOR + PARKED_BYTES,
+        "parks": can_park() and len(parked_voices) < RAM_VOICES,  # without another being forgotten for it
         "references": {key[0]: len(voice.prompts) for key, voice in held_voices.items()},
         **video_memory(),
     }

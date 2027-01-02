@@ -394,9 +394,13 @@ Measured on the same machine, a 24 GiB card:
 - The card is never filled on purpose. A voice is loaded only while that
   leaves 1.5 GiB free; past that, or past `--voices`, the voice used longest
   ago gives way to the new one. If the game later grows to within 0.75 GiB of
-  the card's limit, voices are let go, oldest first, as messages arrive. A
-  voice that has been let go costs its second of loading the next time its
-  hero speaks. How full the card is comes from the driver, AMD's or NVIDIA's.
+  the card's limit, voices are let go, oldest first, as messages arrive. How
+  full the card is comes from the driver, AMD's or NVIDIA's.
+- A voice that is let go is parked in the computer's own memory
+  (`server.ram_voices` in `engine.yaml`, twelve at most) and copied back when
+  its hero speaks, unless that would leave the computer less than
+  `server.ram_floor_gib` free. Only a voice that was forgotten costs its
+  second of loading from disk again. Not timed yet.
 - That is what makes a small card possible. With `--voices 1` the server
   peaks at 2.3 GiB, or 2.6 GiB while one voice takes over from another, and
   every hero still speaks: loading a voice took 1.2 to 1.7 s without the game

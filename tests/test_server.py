@@ -38,11 +38,8 @@ class FakeEngine:
     def __init__(self, room, parks):
         self.held, self.room, self.can_park, self.used = [], room, parks, []
 
-    def has_room(self):
-        return len(self.held) < self.room
-
-    def parks(self):
-        return self.can_park
+    def takes_another(self):
+        return len(self.held) < self.room or self.can_park
 
     def use(self, hero):
         self.used.append(hero)

@@ -225,7 +225,7 @@ def make_ready(heroes: list[str], still_wanted: Callable[[], bool]) -> None:
         with gsv_lock:
             if not still_wanted():
                 return
-            if hero not in gsv.held and not gsv.has_room() and not gsv.parks():
+            if hero not in gsv.held and not gsv.takes_another():
                 continue
             if gsv.use(hero):
                 loaded.append(hero)

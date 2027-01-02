@@ -124,6 +124,24 @@ class Parked(unittest.TestCase):
         s.http.parks = True
         self.assertTrue(s.parks())
 
+    def test_a_full_card_takes_another_voice_only_if_one_can_be_parked_for_it(self):
+        s, free, patch = server(max_voices=2, free_gib=10.0)
+        self.addCleanup(patch.stop)
+        s.use("b")
+        self.assertFalse(s.takes_another())
+        s.http.parks = True
+        self.assertTrue(s.takes_another())
+        free["gib"] = (VRAM_HEADROOM - 1) / GIB  # the game has filled the card: parking one would not be enough
+        self.assertFalse(s.takes_another())
+
+    def test_beside_a_lone_speaker_the_new_voice_needs_room_of_its_own(self):
+        s, free, patch = server(max_voices=1, free_gib=10.0)
+        self.addCleanup(patch.stop)
+        s.http.parks = True
+        self.assertTrue(s.takes_another())
+        free["gib"] = (VOICE_BYTES + VRAM_FLOOR - 1) / GIB
+        self.assertFalse(s.takes_another())
+
     def test_a_server_that_does_not_answer_parks_nothing(self):
         s, _, patch = server()
         self.addCleanup(patch.stop)

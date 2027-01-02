@@ -580,6 +580,20 @@ class GsvServer:
         except (httpx.HTTPError, ValueError):
             return False
 
+    def takes_another(self) -> bool:
+        """Tell whether a voice that is not held could be loaded without any voice being forgotten.
+
+        Either there is room, or one held voice can be parked to make it. With
+        only the speaker held, the new voice is on the card beside it for a moment.
+        """
+        if self.has_room():
+            return True
+        if not self.parks():
+            return False
+        if len(self.held_weights) > 1:
+            return self.free_vram() >= VRAM_HEADROOM
+        return self.free_vram() >= VOICE_BYTES + VRAM_FLOOR
+
     def make_room(self, hero: str) -> None:
         """Let go of the voices used longest ago, as far as needed, before `hero` speaks.
 
