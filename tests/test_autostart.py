@@ -88,6 +88,20 @@ class SavedOptions(unittest.TestCase):
             with mock.patch.object(autostart, "OPTIONS_FILE", file):
                 return autostart.saved_options()
 
+    def test_installing_again_replaces_the_voice_number_of_an_older_install(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "autostart.json"
+            file.write_text('{"game_hero": "viper", "voices": 1}', encoding="utf-8")
+            with mock.patch.object(autostart, "OPTIONS_FILE", file), mock.patch.object(autostart, "WINDOWS", False), \
+                    mock.patch.object(autostart, "has_systemd", lambda: True), \
+                    mock.patch.object(autostart, "volume_file", lambda: file), \
+                    mock.patch.object(autostart, "install_linux", lambda chosen: "the unit") as _, \
+                    mock.patch("builtins.print"):
+                autostart.install({"game_hero": None, "quality": "low"})
+                kept = autostart.saved_options()
+        self.assertEqual(kept, {"game_hero": "viper", "quality": "low"})
+        self.assertEqual(server_command(kept)[3:], ["--game-hero", "viper", "--quality", "low"])
+
     def test_what_was_chosen_is_read_back(self):
         self.assertEqual(self.saved('{"game_hero": "viper", "quality": "low"}'), {"game_hero": "viper", "quality": "low"})
 

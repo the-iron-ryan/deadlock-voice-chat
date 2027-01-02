@@ -325,6 +325,7 @@ def install(options: Options) -> None:
     # The loudness is not the watcher's to hold: the slider in the game's
     # settings changes it too, so it is kept in one place (addon.volume). One
     # saved here before that was so is carried over.
+    chosen.pop("voices", None)  # how many voices to keep, from before there were two qualities
     earlier = chosen.pop("volume", None)
     if earlier is not None and not volume_file().is_file():
         set_volume(earlier)

@@ -180,3 +180,24 @@ class Boot(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Quality(unittest.TestCase):
+    """The quality on the command line, or the card's own, decides the precision the voices are held in."""
+
+    def half_voices(self, *arguments: str, suited: str = "high") -> bool:
+        running = mock.Mock(started=True)
+        with mock.patch("sys.argv", ["dlv-chat", *arguments]), mock.patch.object(server.uvicorn, "Server", lambda config: running), \
+                mock.patch.object(server.gpu, "suited_quality", lambda: suited), \
+                mock.patch.object(server.gsv, "half_voices", None), mock.patch.object(server.state, "failed", False):
+            server.main()
+            return server.gsv.half_voices
+
+    def test_low_is_half_precision_and_high_is_full(self):
+        self.assertTrue(self.half_voices("--quality", "low"))
+        self.assertFalse(self.half_voices("--quality", "high", suited="low"))
+
+    def test_unsaid_it_follows_the_card_in_use(self):
+        self.assertTrue(self.half_voices(suited="low"))
+        self.assertFalse(self.half_voices(suited="high"))
+        self.assertTrue(self.half_voices("--voices", "1", suited="low"))  # an older start-up entry: the number is ignored
